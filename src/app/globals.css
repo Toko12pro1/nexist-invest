@@ -1,0 +1,160 @@
+@import "tailwindcss";
+
+@theme {
+  --color-navy-950: #050d1f;
+  --color-navy-900: #0B1B3F;
+  --color-navy-800: #0f2554;
+  --color-navy-700: #163168;
+  --color-navy-600: #1e3f80;
+  --color-navy-500: #2a5298;
+  --color-navy-400: #4070b8;
+  --color-navy-300: #6a94cf;
+  --color-navy-200: #a0bde3;
+  --color-navy-100: #d0def1;
+  --color-navy-50: #eaf0f8;
+
+  --color-emerald-500: #10B981;
+  --color-emerald-400: #34D399;
+  --color-emerald-600: #059669;
+  --color-emerald-700: #047857;
+  --color-emerald-300: #6EE7B7;
+
+  --color-gold-500: #F5B93A;
+  --color-gold-400: #F7C85A;
+  --color-gold-600: #D4982B;
+  --color-gold-300: #FBDA8B;
+  --color-gold-700: #A87721;
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-heading: "Plus Jakarta Sans", var(--font-sans);
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-navy-950);
+    color: #e2e8f0;
+  }
+
+  ::selection {
+    background-color: var(--color-emerald-500);
+    color: var(--color-navy-950);
+  }
+
+  input, textarea, select {
+    color-scheme: dark;
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply bg-emerald-500 text-navy-950 font-semibold px-6 py-3 rounded-lg
+           hover:bg-emerald-400 active:bg-emerald-600
+           transition-colors duration-150 cursor-pointer
+           disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-secondary {
+    @apply border border-navy-600 text-navy-100 font-medium px-6 py-3 rounded-lg
+           hover:border-navy-400 hover:bg-navy-800/60
+           transition-colors duration-150 cursor-pointer;
+  }
+
+  .btn-gold {
+    @apply bg-gold-500 text-navy-950 font-semibold px-6 py-3 rounded-lg
+           hover:bg-gold-400 active:bg-gold-600
+           transition-colors duration-150 cursor-pointer;
+  }
+
+  .btn-danger {
+    @apply bg-red-600 text-white font-semibold px-6 py-3 rounded-lg
+           hover:bg-red-500 active:bg-red-700
+           transition-colors duration-150 cursor-pointer;
+  }
+
+  .card {
+    @apply bg-navy-900 border border-navy-700/50 rounded-2xl p-6;
+  }
+
+  .card-hover {
+    @apply card hover:border-emerald-500/30 hover:shadow-lg hover:shadow-emerald-500/5
+           transition-all duration-200;
+  }
+
+  .input-field {
+    @apply w-full bg-navy-800 border border-navy-600 rounded-lg px-4 py-3
+           text-navy-50 placeholder:text-navy-400
+           focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/30
+           transition-colors duration-150;
+  }
+
+  .label {
+    @apply block text-sm font-medium text-navy-200 mb-1.5;
+  }
+
+  .stat-value {
+    @apply text-3xl font-bold tracking-tight font-heading;
+  }
+
+  .badge {
+    @apply inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full;
+  }
+
+  .badge-success {
+    @apply badge bg-emerald-500/15 text-emerald-400;
+  }
+
+  .badge-warning {
+    @apply badge bg-gold-500/15 text-gold-400;
+  }
+
+  .badge-danger {
+    @apply badge bg-red-500/15 text-red-400;
+  }
+
+  .badge-neutral {
+    @apply badge bg-navy-700 text-navy-300;
+  }
+
+  .table-container {
+    @apply w-full overflow-x-auto;
+  }
+
+  .table-container table {
+    @apply w-full text-sm;
+  }
+
+  .table-container thead {
+    @apply border-b border-navy-700;
+  }
+
+  .table-container th {
+    @apply text-left text-xs font-medium text-navy-400 uppercase tracking-wider px-4 py-3;
+  }
+
+  .table-container td {
+    @apply px-4 py-3.5 text-navy-200 border-b border-navy-800;
+  }
+
+  .table-container tr:hover td {
+    @apply bg-navy-800/40;
+  }
+
+  .page-header {
+    @apply mb-8;
+  }
+
+  .page-header h1 {
+    @apply text-2xl font-bold text-white font-heading tracking-tight;
+  }
+
+  .page-header p {
+    @apply text-navy-300 mt-1;
+  }
+}
