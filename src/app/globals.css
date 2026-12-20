@@ -83,7 +83,8 @@
   }
 
   .card-hover {
-    @apply card hover:border-emerald-500/30 hover:shadow-lg hover:shadow-emerald-500/5
+    @apply bg-navy-900 border border-navy-700/50 rounded-2xl p-6
+           hover:border-emerald-500/30 hover:shadow-lg hover:shadow-emerald-500/5
            transition-all duration-200;
   }
 
@@ -107,19 +108,19 @@
   }
 
   .badge-success {
-    @apply badge bg-emerald-500/15 text-emerald-400;
+    @apply inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400;
   }
 
   .badge-warning {
-    @apply badge bg-gold-500/15 text-gold-400;
+    @apply inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full bg-gold-500/15 text-gold-400;
   }
 
   .badge-danger {
-    @apply badge bg-red-500/15 text-red-400;
+    @apply inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full bg-red-500/15 text-red-400;
   }
 
   .badge-neutral {
-    @apply badge bg-navy-700 text-navy-300;
+    @apply inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full bg-navy-700 text-navy-300;
   }
 
   .table-container {

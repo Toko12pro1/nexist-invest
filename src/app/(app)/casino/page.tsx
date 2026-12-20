@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney } from "@/lib/utils";
 
-const GAME_META: Record<string, { title: string; desc: string; color: string; icon: JSX.Element }> = {
+const GAME_META: Record<string, { title: string; desc: string; color: string; icon: ReactNode }> = {
   dice: {
     title: "Dice",
     desc: "Roll over or under a target number. Adjust risk and reward with the slider.",
