@@ -104,7 +104,7 @@ export default function AdminMachinesPage() {
           <h2 className="text-sm font-semibold text-white mb-4">{editing ? "Edit Machine" : "New Machine"}</h2>
           <form onSubmit={saveMachine} className="space-y-4">
             <div><label className="label">Name</label><input type="text" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input-field text-sm" required /></div>
-            <div><label className="label">Price (USD)</label><input type="number" min="0.01" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className="input-field text-sm" required /></div>
+            <div><label className="label">Price (FCFA)</label><input type="number" min="100" step="100" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className="input-field text-sm" required /></div>
             <div><label className="label">Rate (%)</label><input type="number" min="0" step="0.01" value={form.rate} onChange={(e) => setForm({ ...form, rate: e.target.value })} className="input-field text-sm" required /></div>
             <div><label className="label">Period (days)</label><input type="number" min="1" value={form.period} onChange={(e) => setForm({ ...form, period: e.target.value })} className="input-field text-sm" required /></div>
             <div><label className="label">Max Per User</label><input type="number" min="1" value={form.max} onChange={(e) => setForm({ ...form, max: e.target.value })} className="input-field text-sm" required /></div>

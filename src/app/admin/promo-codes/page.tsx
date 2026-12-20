@@ -85,7 +85,7 @@ export default function AdminPromoCodesPage() {
               <div><label className="label">Waiver (% of fee)</label><input type="number" min="1" max="100" value={String(parseInt(form.waiverBps) / 100)} onChange={(e) => setForm({ ...form, waiverBps: String(parseFloat(e.target.value) * 100) })} className="input-field text-sm" required /></div>
             )}
             {form.kind === "bonus_credit" && (
-              <div><label className="label">Bonus (USD)</label><input type="number" min="0.01" step="0.01" value={form.bonusCents} onChange={(e) => setForm({ ...form, bonusCents: e.target.value })} className="input-field text-sm" required /></div>
+              <div><label className="label">Bonus (FCFA)</label><input type="number" min="1" step="1" value={form.bonusCents} onChange={(e) => setForm({ ...form, bonusCents: e.target.value })} className="input-field text-sm" required /></div>
             )}
             <div><label className="label">Max Uses <span className="text-navy-500">(blank = unlimited)</span></label><input type="number" min="1" value={form.maxUses} onChange={(e) => setForm({ ...form, maxUses: e.target.value })} className="input-field text-sm" /></div>
             <div><label className="label">Expires At <span className="text-navy-500">(optional)</span></label><input type="date" value={form.expiresAt} onChange={(e) => setForm({ ...form, expiresAt: e.target.value })} className="input-field text-sm" /></div>

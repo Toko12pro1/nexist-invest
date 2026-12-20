@@ -103,19 +103,19 @@ export default function WithdrawPage() {
 
             <form onSubmit={handleSubmit} className="space-y-5">
               <div>
-                <label className="label">Amount (USD)</label>
+                <label className="label">Amount (FCFA)</label>
                 <div className="relative">
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-navy-400">$</span>
                   <input
                     type="number"
-                    min="0.01"
-                    step="0.01"
+                    min="100"
+                    step="100"
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
-                    className="input-field pl-8"
-                    placeholder="0.00"
+                    className="input-field pr-16"
+                    placeholder="0"
                     required
                   />
+                  <span className="absolute right-4 top-1/2 -translate-y-1/2 text-navy-400 text-sm font-medium">FCFA</span>
                 </div>
               </div>
 

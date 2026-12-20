@@ -2,9 +2,9 @@
 
 ## Stack & Constraints
 - **Next.js 15** (App Router), TypeScript, Tailwind CSS v4, Supabase (no local scaffolding; code on GitHub, DB hosted)
-- **Money:** Always bigint cents, never floats. Every wallet change writes `ledger_entries` in the same transaction with `SELECT...FOR UPDATE` row locking.
+- **Money:** Always bigint, never floats. Stored as 1/100 of a franc internally (hence the `_cents` column names); the currency is **FCFA**, displayed as whole francs via `formatMoney` (e.g. `25 000 FCFA`, space-grouped). User/admin inputs are whole francs and converted with `* 100` on save. Every wallet change writes `ledger_entries` in the same transaction with `SELECT...FOR UPDATE` row locking.
 - **Auth:** Supabase email+password, middleware at `/src/lib/supabase/middleware.ts`, admin role check
-- **Database:** PostgreSQL, 20 tables + 9 RPC functions across migrations `0001`, `0002`, `0003`
+- **Database:** PostgreSQL, 20 tables + 14 RPC functions. Migrations: `0001` (schema), `0002` (9 core RPCs), `0003` (5 casino RPCs)
 
 ## Code Style
 - No unnecessary comments; only WHY when non-obvious

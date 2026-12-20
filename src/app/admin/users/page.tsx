@@ -156,7 +156,7 @@ export default function AdminUsersPage() {
               <div className="card">
                 <h3 className="text-sm font-semibold text-white mb-3">Adjust Balance</h3>
                 <div className="space-y-3">
-                  <input type="number" step="0.01" value={adjustAmount} onChange={(e) => setAdjustAmount(e.target.value)} className="input-field text-sm" placeholder="Amount (+/-)" />
+                  <input type="number" step="1" value={adjustAmount} onChange={(e) => setAdjustAmount(e.target.value)} className="input-field text-sm" placeholder="Amount in FCFA (+/-)" />
                   <input type="text" value={adjustReason} onChange={(e) => setAdjustReason(e.target.value)} className="input-field text-sm" placeholder="Reason (required)" />
                   <button onClick={adjustBalance} disabled={!adjustReason.trim()} className="btn-gold w-full text-sm !py-2">Apply Adjustment</button>
                 </div>

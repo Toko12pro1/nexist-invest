@@ -6,7 +6,7 @@ import { formatMoney, formatDateTime, statusColor } from "@/lib/utils";
 
 export default function DepositPage() {
   const [amount, setAmount] = useState("");
-  const [method, setMethod] = useState("bank_transfer");
+  const [method, setMethod] = useState("mobile_money");
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState("");
@@ -79,26 +79,26 @@ export default function DepositPage() {
 
             <form onSubmit={handleSubmit} className="space-y-5">
               <div>
-                <label className="label">Amount (USD)</label>
+                <label className="label">Amount (FCFA)</label>
                 <div className="relative">
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-navy-400 font-medium">$</span>
                   <input
                     type="number"
-                    min="1"
-                    step="0.01"
+                    min="500"
+                    step="100"
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
-                    className="input-field pl-8"
-                    placeholder="0.00"
+                    className="input-field pr-16"
+                    placeholder="0"
                     required
                   />
+                  <span className="absolute right-4 top-1/2 -translate-y-1/2 text-navy-400 text-sm font-medium">FCFA</span>
                 </div>
               </div>
               <div>
                 <label className="label">Payment Method</label>
                 <select value={method} onChange={(e) => setMethod(e.target.value)} className="input-field">
-                  <option value="bank_transfer">Bank Transfer</option>
                   <option value="mobile_money">Mobile Money</option>
+                  <option value="bank_transfer">Bank Transfer</option>
                   <option value="crypto">Cryptocurrency</option>
                 </select>
               </div>

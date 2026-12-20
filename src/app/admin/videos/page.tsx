@@ -81,7 +81,7 @@ export default function AdminVideosPage() {
             <div><label className="label">Title</label><input type="text" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="input-field text-sm" required /></div>
             <div><label className="label">URL</label><input type="url" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} className="input-field text-sm" required /></div>
             <div><label className="label">Duration (sec)</label><input type="number" min="1" value={form.duration} onChange={(e) => setForm({ ...form, duration: e.target.value })} className="input-field text-sm" required /></div>
-            <div><label className="label">Reward (USD)</label><input type="number" min="0.01" step="0.01" value={form.reward} onChange={(e) => setForm({ ...form, reward: e.target.value })} className="input-field text-sm" required /></div>
+            <div><label className="label">Reward (FCFA)</label><input type="number" min="1" step="1" value={form.reward} onChange={(e) => setForm({ ...form, reward: e.target.value })} className="input-field text-sm" required /></div>
             <div><label className="label">Daily Cap</label><input type="number" min="1" value={form.dailyCap} onChange={(e) => setForm({ ...form, dailyCap: e.target.value })} className="input-field text-sm" required /></div>
             <button type="submit" className="btn-primary w-full text-sm !py-2">{editing ? "Update" : "Add Video"}</button>
           </form>

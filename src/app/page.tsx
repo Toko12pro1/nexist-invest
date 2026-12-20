@@ -149,9 +149,9 @@ function HowItWorks() {
 
 function MachinePreview() {
   const tiers = [
-    { name: "Starter Engine", price: "$50", rate: "2.5%", period: "7 days", accent: "emerald" },
-    { name: "Growth Turbine", price: "$200", rate: "4.0%", period: "14 days", accent: "gold" },
-    { name: "Elite Reactor", price: "$1,000", rate: "6.5%", period: "30 days", accent: "emerald" },
+    { name: "Starter Engine", price: "25 000 FCFA", rate: "2.5%", period: "7 days", accent: "emerald" },
+    { name: "Growth Turbine", price: "100 000 FCFA", rate: "4.0%", period: "14 days", accent: "gold" },
+    { name: "Elite Reactor", price: "500 000 FCFA", rate: "6.5%", period: "30 days", accent: "emerald" },
   ];
 
   return (

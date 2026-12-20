@@ -6,7 +6,7 @@ import { formatMoney } from "@/lib/utils";
 
 export default function AdminCasinoPage() {
   const [games, setGames] = useState<any[]>([]);
-  const [form, setForm] = useState({ slug: "dice", name: "Dice", houseEdge: "2", minBet: "1", maxBet: "100" });
+  const [form, setForm] = useState({ slug: "dice", name: "Dice", houseEdge: "2", minBet: "500", maxBet: "100000" });
   const [editing, setEditing] = useState<any>(null);
 
   useEffect(() => { load(); }, []);
@@ -32,7 +32,7 @@ export default function AdminCasinoPage() {
     } else {
       await supabase.from("casino_games").insert(payload);
     }
-    setForm({ slug: "dice", name: "Dice", houseEdge: "2", minBet: "1", maxBet: "100" });
+    setForm({ slug: "dice", name: "Dice", houseEdge: "2", minBet: "500", maxBet: "100000" });
     setEditing(null);
     load();
   }
@@ -81,8 +81,8 @@ export default function AdminCasinoPage() {
             <div><label className="label">Slug</label><input type="text" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} className="input-field text-sm" required /></div>
             <div><label className="label">Name</label><input type="text" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input-field text-sm" required /></div>
             <div><label className="label">House Edge (%)</label><input type="number" min="0" max="50" step="0.01" value={form.houseEdge} onChange={(e) => setForm({ ...form, houseEdge: e.target.value })} className="input-field text-sm" required /></div>
-            <div><label className="label">Min Bet (USD)</label><input type="number" min="0.01" step="0.01" value={form.minBet} onChange={(e) => setForm({ ...form, minBet: e.target.value })} className="input-field text-sm" required /></div>
-            <div><label className="label">Max Bet (USD)</label><input type="number" min="0.01" step="0.01" value={form.maxBet} onChange={(e) => setForm({ ...form, maxBet: e.target.value })} className="input-field text-sm" required /></div>
+            <div><label className="label">Min Bet (FCFA)</label><input type="number" min="100" step="100" value={form.minBet} onChange={(e) => setForm({ ...form, minBet: e.target.value })} className="input-field text-sm" required /></div>
+            <div><label className="label">Max Bet (FCFA)</label><input type="number" min="100" step="100" value={form.maxBet} onChange={(e) => setForm({ ...form, maxBet: e.target.value })} className="input-field text-sm" required /></div>
             <button type="submit" className="btn-gold w-full text-sm !py-2">{editing ? "Update" : "Create Game"}</button>
           </form>
         </div>

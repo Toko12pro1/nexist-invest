@@ -72,7 +72,7 @@ export default function AdminTasksPage() {
           <form onSubmit={save} className="space-y-4">
             <div><label className="label">Title</label><input type="text" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="input-field text-sm" required /></div>
             <div><label className="label">Description</label><textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={3} className="input-field text-sm resize-y" /></div>
-            <div><label className="label">Reward (USD)</label><input type="number" min="0.01" step="0.01" value={form.reward} onChange={(e) => setForm({ ...form, reward: e.target.value })} className="input-field text-sm" required /></div>
+            <div><label className="label">Reward (FCFA)</label><input type="number" min="1" step="1" value={form.reward} onChange={(e) => setForm({ ...form, reward: e.target.value })} className="input-field text-sm" required /></div>
             <button type="submit" className="btn-primary w-full text-sm !py-2">{editing ? "Update" : "Add Task"}</button>
           </form>
         </div>

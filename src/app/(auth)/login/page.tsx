@@ -62,7 +62,7 @@ export default function LoginPage() {
             <div className="flex items-start justify-between mb-5">
               <div>
                 <div className="text-xs text-navy-400 mb-1.5">Total portfolio value</div>
-                <div className="font-heading font-extrabold text-3xl text-white tracking-tight tabular-nums">$48,250.00</div>
+                <div className="font-heading font-extrabold text-3xl text-white tracking-tight tabular-nums">1 250 000 FCFA</div>
               </div>
               <div className="flex items-center gap-1 text-emerald-400 text-sm font-semibold bg-emerald-500/10 px-2.5 py-1 rounded-lg">
                 <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
@@ -110,7 +110,7 @@ export default function LoginPage() {
                 <div className="text-sm text-white font-medium">Payout received</div>
                 <div className="text-xs text-navy-400">Growth Machine · cycle 14</div>
               </div>
-              <div className="text-emerald-400 font-semibold text-sm tabular-nums">+$340.00</div>
+              <div className="text-emerald-400 font-semibold text-sm tabular-nums">+45 000 FCFA</div>
             </div>
           </div>
 

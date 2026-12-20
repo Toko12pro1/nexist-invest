@@ -131,14 +131,14 @@ export default function CoinFlipPage() {
 
               <div className="space-y-5">
                 <div>
-                  <label className="label">Bet Amount (USD)</label>
+                  <label className="label">Bet Amount (FCFA)</label>
                   <div className="relative">
-                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-navy-400">$</span>
-                    <input type="number" min="0.01" step="0.01" value={betAmount} onChange={(e) => setBetAmount(e.target.value)} className="input-field pl-8" placeholder="0.00" />
+                    <input type="number" min="100" step="100" value={betAmount} onChange={(e) => setBetAmount(e.target.value)} className="input-field pr-16" placeholder="0" />
+                    <span className="absolute right-4 top-1/2 -translate-y-1/2 text-navy-400 text-sm font-medium">FCFA</span>
                   </div>
                   <div className="flex gap-2 mt-2">
-                    {[1, 5, 10, 25].map((v) => (
-                      <button key={v} onClick={() => setBetAmount(String(v))} className="text-xs px-3 py-1.5 rounded-md bg-navy-800 border border-navy-600 text-navy-300 hover:text-white hover:border-navy-500 transition-colors">${v}</button>
+                    {[500, 1000, 5000, 25000].map((v) => (
+                      <button key={v} onClick={() => setBetAmount(String(v))} className="text-xs px-3 py-1.5 rounded-md bg-navy-800 border border-navy-600 text-navy-300 hover:text-white hover:border-navy-500 transition-colors">{v.toLocaleString("en-US").replace(/,/g, " ")}</button>
                     ))}
                   </div>
                 </div>

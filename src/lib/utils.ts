@@ -1,9 +1,10 @@
+// Amounts are stored as 1/100 of a franc for internal precision; FCFA is
+// displayed as whole francs with space-grouped thousands (francophone format).
 export function formatMoney(cents: number): string {
-  const abs = Math.abs(cents);
   const sign = cents < 0 ? "-" : "";
-  const dollars = Math.floor(abs / 100);
-  const remaining = abs % 100;
-  return `${sign}$${dollars.toLocaleString()}.${String(remaining).padStart(2, "0")}`;
+  const francs = Math.round(Math.abs(cents) / 100);
+  const grouped = francs.toLocaleString("en-US").replace(/,/g, " ");
+  return `${sign}${grouped} FCFA`;
 }
 
 export function formatDate(date: string | Date): string {

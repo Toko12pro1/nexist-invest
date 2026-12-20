@@ -61,16 +61,16 @@ export default function AdminWithdrawalRulesPage() {
 
         <form onSubmit={save} className="card space-y-5">
           <div className="grid grid-cols-2 gap-4">
-            <div><label className="label">Min Withdrawal (USD)</label><input type="number" min="0" step="0.01" value={form.min} onChange={(e) => setForm({ ...form, min: e.target.value })} className="input-field" required /></div>
-            <div><label className="label">Max Withdrawal (USD)</label><input type="number" min="0" step="0.01" value={form.max} onChange={(e) => setForm({ ...form, max: e.target.value })} className="input-field" required /></div>
+            <div><label className="label">Min Withdrawal (FCFA)</label><input type="number" min="0" step="100" value={form.min} onChange={(e) => setForm({ ...form, min: e.target.value })} className="input-field" required /></div>
+            <div><label className="label">Max Withdrawal (FCFA)</label><input type="number" min="0" step="100" value={form.max} onChange={(e) => setForm({ ...form, max: e.target.value })} className="input-field" required /></div>
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div><label className="label">Fee (%)</label><input type="number" min="0" step="0.01" value={form.feeBps} onChange={(e) => setForm({ ...form, feeBps: e.target.value })} className="input-field" required /></div>
-            <div><label className="label">Flat Fee (USD)</label><input type="number" min="0" step="0.01" value={form.flatFee} onChange={(e) => setForm({ ...form, flatFee: e.target.value })} className="input-field" required /></div>
+            <div><label className="label">Flat Fee (FCFA)</label><input type="number" min="0" step="100" value={form.flatFee} onChange={(e) => setForm({ ...form, flatFee: e.target.value })} className="input-field" required /></div>
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div><label className="label">Lock Days After Deposit</label><input type="number" min="0" value={form.lockDays} onChange={(e) => setForm({ ...form, lockDays: e.target.value })} className="input-field" required /></div>
-            <div><label className="label">KYC Threshold (USD)</label><input type="number" min="0" step="0.01" value={form.kycThreshold} onChange={(e) => setForm({ ...form, kycThreshold: e.target.value })} className="input-field" required /></div>
+            <div><label className="label">KYC Threshold (FCFA)</label><input type="number" min="0" step="100" value={form.kycThreshold} onChange={(e) => setForm({ ...form, kycThreshold: e.target.value })} className="input-field" required /></div>
           </div>
           <div>
             <label className="label">Conditions Text (shown to user)</label>
