@@ -1,34 +1,63 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney } from "@/lib/utils";
 
-interface Game {
-  id: string;
-  slug: string;
-  name: string;
-  min_bet_cents: number;
-  max_bet_cents: number;
-}
+const GAME_META: Record<string, { title: string; desc: string; color: string; icon: JSX.Element }> = {
+  dice: {
+    title: "Dice",
+    desc: "Roll over or under a target number. Adjust risk and reward with the slider.",
+    color: "emerald",
+    icon: (
+      <svg className="w-10 h-10" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" />
+      </svg>
+    ),
+  },
+  coinflip: {
+    title: "Coin Flip",
+    desc: "Heads or tails — classic 50/50 odds with near-2x payout.",
+    color: "gold",
+    icon: (
+      <svg className="w-10 h-10" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v12m-3-2.818l.879.659c1.171.879 3.07.879 4.242 0 1.172-.879 1.172-2.303 0-3.182C13.536 12.219 12.768 12 12 12c-.725 0-1.45-.22-2.003-.659-1.106-.879-1.106-2.303 0-3.182s2.9-.879 4.006 0l.415.33M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+      </svg>
+    ),
+  },
+  mines: {
+    title: "Mines",
+    desc: "Reveal tiles on a 5×5 grid. Avoid hidden mines. Cash out anytime for increasing multiplier.",
+    color: "red",
+    icon: (
+      <svg className="w-10 h-10" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z" />
+      </svg>
+    ),
+  },
+  roulette: {
+    title: "Roulette",
+    desc: "Bet on red, black, green, odd, even, or exact numbers. Classic wheel action.",
+    color: "purple",
+    icon: (
+      <svg className="w-10 h-10" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" />
+      </svg>
+    ),
+  },
+};
 
-interface RoundResult {
-  roll: number;
-  won: boolean;
-  payout: number;
-}
+const COLORS: Record<string, { bg: string; border: string; text: string; badge: string }> = {
+  emerald: { bg: "bg-emerald-500/10", border: "border-emerald-500/20", text: "text-emerald-400", badge: "bg-emerald-500/15 text-emerald-400" },
+  gold: { bg: "bg-gold-500/10", border: "border-gold-500/20", text: "text-gold-400", badge: "bg-gold-500/15 text-gold-400" },
+  red: { bg: "bg-red-500/10", border: "border-red-500/20", text: "text-red-400", badge: "bg-red-500/15 text-red-400" },
+  purple: { bg: "bg-purple-500/10", border: "border-purple-500/20", text: "text-purple-400", badge: "bg-purple-500/15 text-purple-400" },
+};
 
 export default function CasinoPage() {
-  const [games, setGames] = useState<Game[]>([]);
   const [balance, setBalance] = useState(0);
-  const [selectedGame, setSelectedGame] = useState<Game | null>(null);
-  const [betAmount, setBetAmount] = useState("");
-  const [target, setTarget] = useState(50);
-  const [betOver, setBetOver] = useState(true);
-  const [playing, setPlaying] = useState(false);
-  const [result, setResult] = useState<RoundResult | null>(null);
-  const [history, setHistory] = useState<any[]>([]);
-  const [error, setError] = useState("");
+  const [stats, setStats] = useState({ totalBets: 0, totalWon: 0 });
 
   useEffect(() => {
     async function load() {
@@ -36,70 +65,22 @@ export default function CasinoPage() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
 
-      const [gamesRes, walletRes, historyRes] = await Promise.all([
-        supabase.from("casino_games").select("*").eq("enabled", true),
+      const [walletRes, roundsRes] = await Promise.all([
         supabase.from("wallets").select("balance_cents").eq("user_id", user.id).single(),
-        supabase.from("casino_rounds").select("*").eq("user_id", user.id).order("created_at", { ascending: false }).limit(20),
+        supabase.from("casino_rounds").select("stake_cents, payout_cents").eq("user_id", user.id),
       ]);
 
-      setGames(gamesRes.data || []);
       setBalance(walletRes.data?.balance_cents || 0);
-      setHistory(historyRes.data || []);
-      if (gamesRes.data?.length) setSelectedGame(gamesRes.data[0]);
+      const rounds = roundsRes.data || [];
+      setStats({
+        totalBets: rounds.reduce((s, r) => s + r.stake_cents, 0),
+        totalWon: rounds.reduce((s, r) => s + r.payout_cents, 0),
+      });
     }
     load();
   }, []);
 
-  const winChance = betOver ? (100 - target) : target;
-  const multiplier = winChance > 0 ? (98 / winChance) : 0;
-
-  const placeBet = useCallback(async () => {
-    if (!selectedGame) return;
-    setError("");
-    setResult(null);
-    const cents = Math.round(parseFloat(betAmount) * 100);
-    if (isNaN(cents) || cents <= 0) { setError("Enter a valid bet amount."); return; }
-    if (cents < selectedGame.min_bet_cents) { setError(`Minimum bet is ${formatMoney(selectedGame.min_bet_cents)}.`); return; }
-    if (cents > selectedGame.max_bet_cents) { setError(`Maximum bet is ${formatMoney(selectedGame.max_bet_cents)}.`); return; }
-    if (cents > balance) { setError("Insufficient balance."); return; }
-
-    setPlaying(true);
-
-    const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) { setPlaying(false); return; }
-
-    const clientSeed = crypto.randomUUID();
-
-    const { data, error: rpcError } = await supabase.rpc("play_dice", {
-      p_user_id: user.id,
-      p_game_id: selectedGame.id,
-      p_stake_cents: cents,
-      p_client_seed: clientSeed,
-      p_target: target,
-      p_bet_over: betOver,
-    });
-
-    if (rpcError) {
-      setError(rpcError.message);
-      setPlaying(false);
-      return;
-    }
-
-    const roll = data?.roll ?? Math.floor(Math.random() * 100) + 1;
-    const won = betOver ? roll > target : roll < target;
-    const payout = won ? Math.floor(cents * multiplier) : 0;
-
-    setResult({ roll, won, payout });
-    setBalance((prev) => prev - cents + payout);
-    setPlaying(false);
-
-    const walletRes = await supabase.from("wallets").select("balance_cents").eq("user_id", user.id).single();
-    if (walletRes.data) setBalance(walletRes.data.balance_cents);
-
-    const historyRes = await supabase.from("casino_rounds").select("*").eq("user_id", user.id).order("created_at", { ascending: false }).limit(20);
-    setHistory(historyRes.data || []);
-  }, [selectedGame, betAmount, target, betOver, balance, multiplier]);
+  const slugs = ["dice", "coinflip", "mines", "roulette"];
 
   return (
     <div>
@@ -108,148 +89,48 @@ export default function CasinoPage() {
         <p>Provably fair games. All results are verifiable using server and client seeds.</p>
       </div>
 
-      {games.length === 0 ? (
-        <div className="card max-w-lg">
-          <div className="text-center py-8">
-            <div className="w-16 h-16 mx-auto rounded-2xl bg-navy-800 border border-navy-600 flex items-center justify-center mb-4">
-              <svg className="w-8 h-8 text-navy-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" />
-              </svg>
-            </div>
-            <h3 className="font-heading font-bold text-white mb-2">Casino Coming Soon</h3>
-            <p className="text-sm text-navy-400">Casino games are currently being configured by the administrator. Check back soon.</p>
-          </div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
+        <div className="card text-center">
+          <div className="text-xs text-navy-400 mb-1">Balance</div>
+          <div className="stat-value text-white">{formatMoney(balance)}</div>
         </div>
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Game panel */}
-          <div className="lg:col-span-2">
-            <div className="card">
-              <div className="flex items-center justify-between mb-6">
-                <h2 className="font-heading font-bold text-white text-lg">Dice Game</h2>
-                <div className="text-sm text-navy-400">
-                  Balance: <span className="text-white font-semibold">{formatMoney(balance)}</span>
-                </div>
-              </div>
-
-              {error && (
-                <div className="mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-sm text-red-400">{error}</div>
-              )}
-
-              {/* Result display */}
-              {result && (
-                <div className={`mb-6 p-6 rounded-xl text-center ${result.won ? "bg-emerald-500/10 border border-emerald-500/20" : "bg-red-500/10 border border-red-500/20"}`}>
-                  <div className="text-5xl font-heading font-extrabold mb-2">{result.roll}</div>
-                  <div className={`text-lg font-semibold ${result.won ? "text-emerald-400" : "text-red-400"}`}>
-                    {result.won ? `You won ${formatMoney(result.payout)}!` : "No luck this time"}
-                  </div>
-                </div>
-              )}
-
-              {/* Controls */}
-              <div className="space-y-5">
-                <div>
-                  <label className="label">Bet Amount (USD)</label>
-                  <div className="relative">
-                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-navy-400">$</span>
-                    <input
-                      type="number"
-                      min="0.01"
-                      step="0.01"
-                      value={betAmount}
-                      onChange={(e) => setBetAmount(e.target.value)}
-                      className="input-field pl-8"
-                      placeholder="0.00"
-                    />
-                  </div>
-                  <div className="flex gap-2 mt-2">
-                    {[1, 5, 10, 25].map((v) => (
-                      <button key={v} onClick={() => setBetAmount(String(v))} className="text-xs px-3 py-1.5 rounded-md bg-navy-800 border border-navy-600 text-navy-300 hover:text-white hover:border-navy-500 transition-colors">
-                        ${v}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="label">Roll {betOver ? "Over" : "Under"}: {target}</label>
-                  <input
-                    type="range"
-                    min="2"
-                    max="98"
-                    value={target}
-                    onChange={(e) => setTarget(Number(e.target.value))}
-                    className="w-full accent-emerald-500"
-                  />
-                  <div className="flex justify-between text-xs text-navy-400 mt-1">
-                    <span>2</span>
-                    <span>50</span>
-                    <span>98</span>
-                  </div>
-                </div>
-
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => setBetOver(true)}
-                    className={`flex-1 py-2.5 rounded-lg text-sm font-medium transition-colors ${betOver ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30" : "bg-navy-800 text-navy-300 border border-navy-600"}`}
-                  >
-                    Roll Over
-                  </button>
-                  <button
-                    onClick={() => setBetOver(false)}
-                    className={`flex-1 py-2.5 rounded-lg text-sm font-medium transition-colors ${!betOver ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30" : "bg-navy-800 text-navy-300 border border-navy-600"}`}
-                  >
-                    Roll Under
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-3 gap-4 bg-navy-800/50 rounded-xl p-4">
-                  <div className="text-center">
-                    <div className="text-xs text-navy-400 mb-1">Win Chance</div>
-                    <div className="text-sm font-semibold text-white">{winChance.toFixed(0)}%</div>
-                  </div>
-                  <div className="text-center">
-                    <div className="text-xs text-navy-400 mb-1">Multiplier</div>
-                    <div className="text-sm font-semibold text-gold-400">{multiplier.toFixed(4)}x</div>
-                  </div>
-                  <div className="text-center">
-                    <div className="text-xs text-navy-400 mb-1">Potential Win</div>
-                    <div className="text-sm font-semibold text-emerald-400">
-                      {formatMoney(Math.floor((parseFloat(betAmount) || 0) * 100 * multiplier))}
-                    </div>
-                  </div>
-                </div>
-
-                <button onClick={placeBet} disabled={playing} className="btn-primary w-full text-base">
-                  {playing ? "Rolling..." : "Roll Dice"}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* History */}
-          <div>
-            <h2 className="text-sm font-semibold text-white mb-4">Recent Bets</h2>
-            {history.length === 0 ? (
-              <div className="card"><p className="text-sm text-navy-400">No bets yet. Place your first roll.</p></div>
-            ) : (
-              <div className="space-y-2">
-                {history.map((r) => (
-                  <div key={r.id} className="card !p-3 flex items-center justify-between">
-                    <div>
-                      <div className="text-sm font-semibold text-white">{formatMoney(r.stake_cents)}</div>
-                      <div className="text-xs text-navy-400">Roll: {r.result?.roll || "—"}</div>
-                    </div>
-                    <span className={`text-sm font-semibold ${r.payout_cents > 0 ? "text-emerald-400" : "text-red-400"}`}>
-                      {r.payout_cents > 0 ? `+${formatMoney(r.payout_cents)}` : `-${formatMoney(r.stake_cents)}`}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+        <div className="card text-center">
+          <div className="text-xs text-navy-400 mb-1">Total Wagered</div>
+          <div className="stat-value text-navy-200">{formatMoney(stats.totalBets)}</div>
         </div>
-      )}
+        <div className="card text-center">
+          <div className="text-xs text-navy-400 mb-1">Total Won</div>
+          <div className="stat-value text-emerald-400">{formatMoney(stats.totalWon)}</div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+        {slugs.map((slug) => {
+          const meta = GAME_META[slug];
+          const c = COLORS[meta.color];
+          return (
+            <Link key={slug} href={`/casino/${slug}`} className="group">
+              <div className={`card-hover relative overflow-hidden ${c.bg} ${c.border} border`}>
+                <div className="flex items-start gap-4">
+                  <div className={`shrink-0 p-3 rounded-xl ${c.bg} ${c.text}`}>
+                    {meta.icon}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 mb-1">
+                      <h3 className="font-heading font-bold text-white text-lg">{meta.title}</h3>
+                      <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${c.badge}`}>Provably Fair</span>
+                    </div>
+                    <p className="text-sm text-navy-300 leading-relaxed">{meta.desc}</p>
+                  </div>
+                  <svg className={`w-5 h-5 mt-1 shrink-0 ${c.text} opacity-0 group-hover:opacity-100 transition-opacity`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+                  </svg>
+                </div>
+              </div>
+            </Link>
+          );
+        })}
+      </div>
     </div>
   );
 }
