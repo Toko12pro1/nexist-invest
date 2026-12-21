@@ -11,6 +11,7 @@ export default function DicePage() {
   const [gameId, setGameId] = useState("");
   const [minBet, setMinBet] = useState(100);
   const [maxBet, setMaxBet] = useState(10000);
+  const [houseEdgeBps, setHouseEdgeBps] = useState(200);
   const [betAmount, setBetAmount] = useState("");
   const [target, setTarget] = useState(50);
   const [betOver, setBetOver] = useState(true);
@@ -36,6 +37,7 @@ export default function DicePage() {
         setGameId(gameRes.data.id);
         setMinBet(gameRes.data.min_bet_cents);
         setMaxBet(gameRes.data.max_bet_cents);
+        setHouseEdgeBps(gameRes.data.house_edge_bps);
       }
       setBalance(walletRes.data?.balance_cents || 0);
       setHistory(historyRes.data || []);
@@ -43,8 +45,8 @@ export default function DicePage() {
     load();
   }, []);
 
-  const winChance = betOver ? (100 - target) : target;
-  const multiplier = winChance > 0 ? (98 / winChance) : 0;
+  const winChance = betOver ? 100 - target : target - 1;
+  const multiplier = winChance > 0 ? (100 / winChance) * ((10000 - houseEdgeBps) / 10000) : 0;
 
   const placeBet = useCallback(async () => {
     if (!gameId || !userId) return;

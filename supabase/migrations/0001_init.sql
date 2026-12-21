@@ -2,9 +2,12 @@
 -- Money tables are read-only for users; all writes go through security-definer
 -- functions added in later migrations.
 
+create extension if not exists pgcrypto with schema extensions;
+
 create table public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   email text not null,
+  phone text,
   full_name text,
   role text not null default 'user' check (role in ('user', 'admin')),
   kyc_status text not null default 'none' check (kyc_status in ('none', 'pending', 'verified', 'rejected')),
@@ -26,7 +29,7 @@ create table public.ledger_entries (
   amount_cents bigint not null,
   balance_after_cents bigint not null check (balance_after_cents >= 0),
   entry_type text not null check (entry_type in (
-    'deposit', 'withdrawal', 'withdrawal_fee', 'machine_purchase', 'machine_payout',
+    'deposit', 'withdrawal', 'withdrawal_fee', 'withdrawal_refund', 'machine_purchase', 'machine_payout',
     'video_reward', 'task_reward', 'casino_stake', 'casino_win', 'promo_bonus', 'admin_adjustment'
   )),
   ref_type text,
@@ -61,6 +64,8 @@ create table public.deposits (
 create table public.machines (
   id uuid primary key default gen_random_uuid(),
   name text not null,
+  category text not null default 'solar' check (category in ('solar', 'wind', 'hydro', 'biogas')),
+  description text not null default '',
   price_cents bigint not null check (price_cents > 0),
   rate_bps integer not null check (rate_bps >= 0),
   period_days integer not null check (period_days > 0),
@@ -269,8 +274,13 @@ security definer
 set search_path = public
 as $$
 begin
-  insert into public.profiles (id, email, full_name)
-  values (new.id, coalesce(new.email, ''), new.raw_user_meta_data->>'full_name');
+  insert into public.profiles (id, email, phone, full_name)
+  values (
+    new.id,
+    coalesce(new.email, ''),
+    new.raw_user_meta_data->>'phone',
+    new.raw_user_meta_data->>'full_name'
+  );
 
   insert into public.wallets (user_id) values (new.id);
 
@@ -329,6 +339,9 @@ create policy deposits_admin_write on public.deposits for update to authenticate
 
 create policy machines_select on public.machines for select to authenticated
   using (active or public.is_admin());
+-- The public landing page lists active machines and their current rates.
+create policy machines_public_select on public.machines for select to anon
+  using (active);
 create policy machines_admin_write on public.machines for all to authenticated
   using (public.is_admin()) with check (public.is_admin());
 
@@ -380,8 +393,12 @@ create policy casino_games_select on public.casino_games for select to authentic
 create policy casino_games_admin_write on public.casino_games for all to authenticated
   using (public.is_admin()) with check (public.is_admin());
 
+-- An active Mines round stores its mine positions; hide it until the round ends.
 create policy casino_rounds_select on public.casino_rounds for select to authenticated
-  using (user_id = auth.uid() or public.is_admin());
+  using (
+    (user_id = auth.uid() and coalesce(result->>'status', 'done') <> 'active')
+    or public.is_admin()
+  );
 
 create policy announcements_select on public.announcements for select to authenticated
   using (publish_at <= now() or public.is_admin());

@@ -27,14 +27,8 @@ export default function AdminWithdrawalsPage() {
   async function reviewWithdrawal(id: string, status: "approved" | "rejected" | "paid") {
     setProcessing(id);
     const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-
-    await supabase.from("withdrawals").update({
-      status,
-      reviewed_by: user?.id,
-      reviewed_at: new Date().toISOString(),
-    }).eq("id", id);
-
+    const { error } = await supabase.rpc("review_withdrawal", { p_withdrawal_id: id, p_status: status });
+    if (error) alert(error.message);
     setProcessing(null);
     load();
   }

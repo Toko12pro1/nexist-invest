@@ -5,4 +5,6 @@ next-env.d.ts
 .env*.local
 .env
 *.tsbuildinfo
+# Demo seed contains login passwords — never commit it.
+supabase/seed_demo.sql
 .DS_Store

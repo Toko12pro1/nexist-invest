@@ -56,6 +56,18 @@ export default function MinesPage() {
         setMaxBet(gameRes.data.max_bet_cents);
       }
       setBalance(walletRes.data?.balance_cents || 0);
+
+      const { data: active } = await supabase.rpc("get_active_mines_round", { p_user_id: user.id });
+      if (active) {
+        const revealed: number[] = active.revealed || [];
+        const resumed: TileState[] = Array(GRID_SIZE).fill("hidden");
+        revealed.forEach((i) => { resumed[i] = "safe"; });
+        setRoundId(active.round_id);
+        setMineCount(active.mine_count);
+        setBetAmount(String(active.stake_cents / 100));
+        setTiles(resumed);
+        setRevealedCount(revealed.length);
+      }
     }
     load();
   }, []);

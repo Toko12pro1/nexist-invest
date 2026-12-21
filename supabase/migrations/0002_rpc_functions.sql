@@ -1,19 +1,20 @@
 -- RPC functions called by the frontend.
--- Every money-moving function uses a single transaction with SELECT ... FOR UPDATE
--- on the wallet row to prevent concurrent overdraw.
+-- Every money-moving function runs in one transaction, locks the wallet row with
+-- SELECT ... FOR UPDATE, and writes a ledger entry. The caller is always
+-- identified by auth.uid(); a p_user_id argument is only accepted when it matches.
+-- Prices, rates and fees are always read from the database, never from the client.
+
 
 -- ============================================================
 -- BUY MACHINE
--- Deducts the price from the user's wallet, creates a user_machine,
--- and writes a ledger entry — all in one transaction.
 -- ============================================================
 create or replace function public.buy_machine(
   p_user_id uuid,
   p_machine_id uuid,
-  p_price bigint,
-  p_rate_bps integer,
-  p_period_days integer,
-  p_next_payout_at timestamptz
+  p_price bigint default null,          -- ignored; kept for client compatibility
+  p_rate_bps integer default null,      -- ignored
+  p_period_days integer default null,   -- ignored
+  p_next_payout_at timestamptz default null  -- ignored
 )
 returns void
 language plpgsql
@@ -21,56 +22,53 @@ security definer
 set search_path = public
 as $$
 declare
+  v_machine record;
   v_balance bigint;
   v_new_balance bigint;
-  v_machine_active boolean;
   v_owned_count integer;
-  v_max_per_user integer;
 begin
-  -- Verify machine is active and get its limit
-  select active, max_per_user into v_machine_active, v_max_per_user
-    from machines where id = p_machine_id;
-  if not found or not v_machine_active then
+  if p_user_id is distinct from auth.uid() then raise exception 'Not authorized.'; end if;
+
+  if exists (select 1 from profiles where id = p_user_id and frozen) then
+    raise exception 'Your account is frozen.';
+  end if;
+
+  select * into v_machine from machines where id = p_machine_id;
+  if not found or not v_machine.active then
     raise exception 'Machine not available.';
   end if;
 
-  -- Check ownership cap
   select count(*) into v_owned_count
     from user_machines
    where user_id = p_user_id and machine_id = p_machine_id and status = 'active';
-  if v_owned_count >= v_max_per_user then
+  if v_owned_count >= v_machine.max_per_user then
     raise exception 'You already own the maximum number of this machine.';
   end if;
 
-  -- Lock wallet row
-  select balance_cents into v_balance
-    from wallets where user_id = p_user_id for update;
-  if v_balance < p_price then
+  select balance_cents into v_balance from wallets where user_id = p_user_id for update;
+  if v_balance < v_machine.price_cents then
     raise exception 'Insufficient balance.';
   end if;
 
-  v_new_balance := v_balance - p_price;
-
-  update wallets set balance_cents = v_new_balance, updated_at = now()
-   where user_id = p_user_id;
+  v_new_balance := v_balance - v_machine.price_cents;
+  update wallets set balance_cents = v_new_balance, updated_at = now() where user_id = p_user_id;
 
   insert into user_machines (user_id, machine_id, price_paid_cents, rate_bps, period_days, next_payout_at)
-  values (p_user_id, p_machine_id, p_price, p_rate_bps, p_period_days, p_next_payout_at);
+  values (p_user_id, p_machine_id, v_machine.price_cents, v_machine.rate_bps, v_machine.period_days,
+          now() + make_interval(days => v_machine.period_days));
 
   insert into ledger_entries (user_id, amount_cents, balance_after_cents, entry_type, ref_type, ref_id)
-  values (p_user_id, -p_price, v_new_balance, 'machine_purchase', 'machines', p_machine_id::text);
+  values (p_user_id, -v_machine.price_cents, v_new_balance, 'machine_purchase', 'machines', p_machine_id::text);
 end;
 $$;
 
 
 -- ============================================================
--- APPROVE DEPOSIT
--- Marks a deposit as approved, credits the user's wallet, and
--- writes a ledger entry.
+-- APPROVE DEPOSIT (admin only)
 -- ============================================================
 create or replace function public.approve_deposit(
   p_deposit_id uuid,
-  p_admin_id uuid
+  p_admin_id uuid default null  -- ignored; the admin is auth.uid()
 )
 returns void
 language plpgsql
@@ -78,44 +76,42 @@ security definer
 set search_path = public
 as $$
 declare
+  v_admin uuid := auth.uid();
   v_deposit record;
   v_balance bigint;
   v_new_balance bigint;
 begin
+  if not public.is_admin() then raise exception 'Not authorized.'; end if;
+
   select * into v_deposit from deposits where id = p_deposit_id for update;
   if not found then raise exception 'Deposit not found.'; end if;
   if v_deposit.status <> 'pending' then raise exception 'Deposit already reviewed.'; end if;
 
-  -- Credit the user
-  select balance_cents into v_balance
-    from wallets where user_id = v_deposit.user_id for update;
-
+  select balance_cents into v_balance from wallets where user_id = v_deposit.user_id for update;
   v_new_balance := v_balance + v_deposit.amount_cents;
+  update wallets set balance_cents = v_new_balance, updated_at = now() where user_id = v_deposit.user_id;
 
-  update wallets set balance_cents = v_new_balance, updated_at = now()
-   where user_id = v_deposit.user_id;
-
-  update deposits set status = 'approved', reviewed_by = p_admin_id, reviewed_at = now()
+  update deposits set status = 'approved', reviewed_by = v_admin, reviewed_at = now()
    where id = p_deposit_id;
 
   insert into ledger_entries (user_id, amount_cents, balance_after_cents, entry_type, ref_type, ref_id)
   values (v_deposit.user_id, v_deposit.amount_cents, v_new_balance, 'deposit', 'deposits', p_deposit_id::text);
 
   insert into audit_logs (admin_id, action, target_table, target_id, reason)
-  values (p_admin_id, 'approve_deposit', 'deposits', p_deposit_id::text, 'Approved deposit of ' || v_deposit.amount_cents || ' cents');
+  values (v_admin, 'approve_deposit', 'deposits', p_deposit_id::text,
+          'Approved deposit of ' || v_deposit.amount_cents || ' cents');
 end;
 $$;
 
 
 -- ============================================================
 -- REQUEST WITHDRAWAL
--- Validates against withdrawal rules, deducts amount from wallet,
--- optionally applies a promo code fee waiver, and writes ledger entries.
+-- The fee is computed here from withdrawal_rules; the client value is ignored.
 -- ============================================================
 create or replace function public.request_withdrawal(
   p_user_id uuid,
   p_amount_cents bigint,
-  p_fee_cents bigint,
+  p_fee_cents bigint default null,  -- ignored; fee computed server-side
   p_promo_code text default null
 )
 returns void
@@ -124,92 +120,150 @@ security definer
 set search_path = public
 as $$
 declare
-  v_balance bigint;
-  v_new_balance bigint;
-  v_net_cents bigint;
-  v_promo record;
-  v_actual_fee bigint;
   v_rules record;
   v_profile record;
+  v_promo record;
+  v_fee bigint;
+  v_balance bigint;
+  v_new_balance bigint;
   v_withdrawal_id uuid;
   v_promo_id uuid := null;
 begin
-  -- Load rules
-  select * into v_rules from withdrawal_rules where id = 1;
+  if p_user_id is distinct from auth.uid() then raise exception 'Not authorized.'; end if;
 
-  -- Check feature flag
   if not exists (select 1 from feature_flags where key = 'withdrawals_enabled' and enabled) then
     raise exception 'Withdrawals are currently disabled.';
   end if;
 
-  -- Check user is not frozen
+  select * into v_rules from withdrawal_rules where id = 1;
   select * into v_profile from profiles where id = p_user_id;
   if v_profile.frozen then raise exception 'Your account is frozen.'; end if;
 
-  -- Validate amount
+  if p_amount_cents is null or p_amount_cents <= 0 then raise exception 'Invalid amount.'; end if;
   if p_amount_cents < v_rules.min_cents then raise exception 'Below minimum withdrawal.'; end if;
   if p_amount_cents > v_rules.max_cents then raise exception 'Above maximum withdrawal.'; end if;
 
-  -- KYC check
-  if p_amount_cents >= v_rules.kyc_threshold_cents and v_rules.kyc_threshold_cents > 0 then
-    if v_profile.kyc_status <> 'verified' then
-      raise exception 'KYC verification required for this amount.';
-    end if;
+  if not (extract(isodow from now())::smallint = any(v_rules.allowed_weekdays)) then
+    raise exception 'Withdrawals are not available today.';
   end if;
 
-  v_actual_fee := p_fee_cents;
+  if v_rules.lock_days > 0 and exists (
+    select 1 from deposits
+     where user_id = p_user_id and status = 'approved'
+       and reviewed_at > now() - make_interval(days => v_rules.lock_days)
+  ) then
+    raise exception 'Funds are locked for % days after a deposit.', v_rules.lock_days;
+  end if;
 
-  -- Apply promo code if provided
-  if p_promo_code is not null and p_promo_code <> '' then
+  if v_rules.kyc_threshold_cents > 0 and p_amount_cents >= v_rules.kyc_threshold_cents
+     and v_profile.kyc_status <> 'verified' then
+    raise exception 'KYC verification required for this amount.';
+  end if;
+
+  v_fee := floor(p_amount_cents::numeric * v_rules.fee_bps / 10000) + v_rules.flat_fee_cents;
+
+  if p_promo_code is not null and trim(p_promo_code) <> '' then
     select * into v_promo from promo_codes
-     where code = p_promo_code and active and (expires_at is null or expires_at > now())
-       and (max_uses is null or uses < max_uses);
+     where code = upper(trim(p_promo_code)) and active and kind = 'fee_waiver'
+       and (expires_at is null or expires_at > now())
+       and (max_uses is null or uses < max_uses)
+     for update;
 
-    if found then
-      -- Check one-per-user
-      if not exists (select 1 from promo_redemptions where promo_id = v_promo.id and user_id = p_user_id) then
-        if v_promo.kind = 'fee_waiver' then
-          v_actual_fee := greatest(0, v_actual_fee - (v_actual_fee * v_promo.waiver_bps / 10000));
-        end if;
-        v_promo_id := v_promo.id;
-
-        insert into promo_redemptions (promo_id, user_id) values (v_promo.id, p_user_id);
-        update promo_codes set uses = uses + 1 where id = v_promo.id;
-      end if;
+    if found and not exists (
+      select 1 from promo_redemptions where promo_id = v_promo.id and user_id = p_user_id
+    ) then
+      v_fee := greatest(0, v_fee - floor(v_fee::numeric * v_promo.waiver_bps / 10000));
+      v_promo_id := v_promo.id;
+      insert into promo_redemptions (promo_id, user_id) values (v_promo.id, p_user_id);
+      update promo_codes set uses = uses + 1 where id = v_promo.id;
     end if;
   end if;
 
-  v_net_cents := p_amount_cents - v_actual_fee;
-  if v_net_cents < 0 then v_net_cents := 0; end if;
+  v_fee := least(v_fee, p_amount_cents);
 
-  -- Lock wallet
   select balance_cents into v_balance from wallets where user_id = p_user_id for update;
   if v_balance < p_amount_cents then raise exception 'Insufficient balance.'; end if;
 
   v_new_balance := v_balance - p_amount_cents;
-
   update wallets set balance_cents = v_new_balance, updated_at = now() where user_id = p_user_id;
 
   insert into withdrawals (user_id, amount_cents, fee_cents, net_cents, promo_id)
-  values (p_user_id, p_amount_cents, v_actual_fee, v_net_cents, v_promo_id)
+  values (p_user_id, p_amount_cents, v_fee, p_amount_cents - v_fee, v_promo_id)
   returning id into v_withdrawal_id;
 
   insert into ledger_entries (user_id, amount_cents, balance_after_cents, entry_type, ref_type, ref_id)
   values (p_user_id, -p_amount_cents, v_new_balance, 'withdrawal', 'withdrawals', v_withdrawal_id::text);
-
-  if v_actual_fee > 0 then
-    insert into ledger_entries (user_id, amount_cents, balance_after_cents, entry_type, ref_type, ref_id)
-    values (p_user_id, 0, v_new_balance, 'withdrawal_fee', 'withdrawals', v_withdrawal_id::text);
-  end if;
 end;
 $$;
 
 
 -- ============================================================
+-- REVIEW WITHDRAWAL (admin only)
+-- requested -> approved | rejected ; approved -> paid | rejected.
+-- Rejecting refunds the full amount to the user's wallet.
+-- ============================================================
+create or replace function public.review_withdrawal(
+  p_withdrawal_id uuid,
+  p_status text
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_admin uuid := auth.uid();
+  v_w record;
+  v_balance bigint;
+  v_new_balance bigint;
+begin
+  if not public.is_admin() then raise exception 'Not authorized.'; end if;
+
+  select * into v_w from withdrawals where id = p_withdrawal_id for update;
+  if not found then raise exception 'Withdrawal not found.'; end if;
+
+  if not (
+    (v_w.status = 'requested' and p_status in ('approved', 'rejected')) or
+    (v_w.status = 'approved'  and p_status in ('paid', 'rejected'))
+  ) then
+    raise exception 'Cannot move a % withdrawal to %.', v_w.status, p_status;
+  end if;
+
+  update withdrawals set status = p_status, reviewed_by = v_admin, reviewed_at = now()
+   where id = p_withdrawal_id;
+
+  if p_status = 'rejected' then
+    select balance_cents into v_balance from wallets where user_id = v_w.user_id for update;
+    v_new_balance := v_balance + v_w.amount_cents;
+    update wallets set balance_cents = v_new_balance, updated_at = now() where user_id = v_w.user_id;
+
+    insert into ledger_entries (user_id, amount_cents, balance_after_cents, entry_type, ref_type, ref_id)
+    values (v_w.user_id, v_w.amount_cents, v_new_balance, 'withdrawal_refund', 'withdrawals', p_withdrawal_id::text);
+  end if;
+
+  insert into audit_logs (admin_id, action, target_table, target_id, reason)
+  values (v_admin, 'withdrawal_' || p_status, 'withdrawals', p_withdrawal_id::text,
+          'Withdrawal of ' || v_w.amount_cents || ' cents marked ' || p_status);
+end;
+$$;
+
+
+-- ============================================================
+-- PROVABLY FAIR HELPER
+-- First 32 bits of HMAC-SHA256(key = server seed, message), as 0 .. 2^32-1.
+-- ============================================================
+create or replace function public.fair_uint32(p_server_seed text, p_message text)
+returns bigint
+language sql
+immutable
+set search_path = public, extensions
+as $$
+  select ('x' || lpad(substring(encode(hmac(p_message, p_server_seed, 'sha256'), 'hex') from 1 for 8), 16, '0'))::bit(64)::bigint;
+$$;
+
+
+-- ============================================================
 -- PLAY DICE (provably fair)
--- Server generates a seed, commits its hash, combines with client
--- seed + nonce to produce a verifiable roll. Deducts stake, pays
--- out winnings. All in one transaction.
 -- ============================================================
 create or replace function public.play_dice(
   p_user_id uuid,
@@ -222,123 +276,93 @@ create or replace function public.play_dice(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_game record;
+  v_profile record;
   v_balance bigint;
   v_new_balance bigint;
   v_server_seed text;
   v_server_seed_hash text;
   v_nonce integer;
-  v_combined text;
-  v_hash text;
   v_roll integer;
   v_won boolean;
   v_win_chance numeric;
   v_multiplier numeric;
   v_payout bigint := 0;
-  v_house_edge_factor numeric;
   v_round_id uuid;
-  v_profile record;
 begin
-  -- Check feature flags
+  if p_user_id is distinct from auth.uid() then raise exception 'Not authorized.'; end if;
+
   if not exists (select 1 from feature_flags where key = 'casino_enabled' and enabled) then
     raise exception 'Casino is currently disabled.';
   end if;
 
-  -- Check user
   select * into v_profile from profiles where id = p_user_id;
   if v_profile.frozen then raise exception 'Account frozen.'; end if;
   if v_profile.casino_self_excluded_until is not null and v_profile.casino_self_excluded_until > now() then
-    raise exception 'You are self-excluded until ' || v_profile.casino_self_excluded_until::text;
+    raise exception 'You are self-excluded until %.', v_profile.casino_self_excluded_until;
   end if;
 
-  -- Load game config
   select * into v_game from casino_games where id = p_game_id and enabled;
   if not found then raise exception 'Game not available.'; end if;
-
   if p_stake_cents < v_game.min_bet_cents then raise exception 'Below minimum bet.'; end if;
   if p_stake_cents > v_game.max_bet_cents then raise exception 'Above maximum bet.'; end if;
+  if p_target is null or p_target < 2 or p_target > 98 then raise exception 'Target must be between 2 and 98.'; end if;
+  if p_client_seed is null or length(p_client_seed) = 0 or length(p_client_seed) > 128 then
+    raise exception 'Invalid client seed.';
+  end if;
 
-  -- Generate provably fair seeds
-  v_server_seed := gen_random_uuid()::text || gen_random_uuid()::text;
-  v_server_seed_hash := encode(sha256(v_server_seed::bytea), 'hex');
+  v_server_seed := encode(gen_random_bytes(32), 'hex');
+  v_server_seed_hash := encode(sha256(convert_to(v_server_seed, 'UTF8')), 'hex');
 
-  -- Get nonce (round count for this user+game)
   select coalesce(max(nonce), -1) + 1 into v_nonce
     from casino_rounds where user_id = p_user_id and game_id = p_game_id;
 
-  -- Generate roll: HMAC-SHA256(server_seed, client_seed:nonce) -> first 4 bytes -> mod 100 + 1
-  v_combined := p_client_seed || ':' || v_nonce::text;
-  v_hash := encode(
-    hmac(v_combined::bytea, v_server_seed::bytea, 'sha256'),
-    'hex'
-  );
-  v_roll := (('x' || substring(v_hash from 1 for 8))::bit(32)::integer % 100) + 1;
-  if v_roll < 1 then v_roll := v_roll + 100; end if;
+  v_roll := (public.fair_uint32(v_server_seed, p_client_seed || ':' || v_nonce) % 100)::integer + 1;
 
-  -- Determine win
   if p_bet_over then
     v_won := v_roll > p_target;
-    v_win_chance := 100.0 - p_target;
+    v_win_chance := 100 - p_target;
   else
     v_won := v_roll < p_target;
-    v_win_chance := p_target::numeric;
+    v_win_chance := p_target - 1;
   end if;
 
-  v_house_edge_factor := (10000.0 - v_game.house_edge_bps) / 10000.0;
+  v_multiplier := (100.0 / v_win_chance) * ((10000 - v_game.house_edge_bps)::numeric / 10000);
+  if v_won then v_payout := floor(p_stake_cents::numeric * v_multiplier); end if;
 
-  if v_win_chance > 0 then
-    v_multiplier := (100.0 / v_win_chance) * v_house_edge_factor;
-  else
-    v_multiplier := 0;
-  end if;
-
-  if v_won then
-    v_payout := floor(p_stake_cents::numeric * v_multiplier);
-  end if;
-
-  -- Lock wallet and process
   select balance_cents into v_balance from wallets where user_id = p_user_id for update;
   if v_balance < p_stake_cents then raise exception 'Insufficient balance.'; end if;
 
   v_new_balance := v_balance - p_stake_cents;
-
-  -- Deduct stake
   update wallets set balance_cents = v_new_balance, updated_at = now() where user_id = p_user_id;
 
   insert into casino_rounds (user_id, game_id, stake_cents, payout_cents, server_seed_hash, server_seed, client_seed, nonce, result)
   values (p_user_id, p_game_id, p_stake_cents, v_payout, v_server_seed_hash, v_server_seed, p_client_seed, v_nonce,
-    jsonb_build_object('roll', v_roll, 'target', p_target, 'bet_over', p_bet_over, 'won', v_won, 'multiplier', round(v_multiplier, 4)))
+    jsonb_build_object('game_type', 'dice', 'roll', v_roll, 'target', p_target, 'bet_over', p_bet_over,
+                       'won', v_won, 'multiplier', round(v_multiplier, 4)))
   returning id into v_round_id;
 
   insert into ledger_entries (user_id, amount_cents, balance_after_cents, entry_type, ref_type, ref_id)
   values (p_user_id, -p_stake_cents, v_new_balance, 'casino_stake', 'casino_rounds', v_round_id::text);
 
-  -- Pay winnings
   if v_payout > 0 then
     v_new_balance := v_new_balance + v_payout;
     update wallets set balance_cents = v_new_balance, updated_at = now() where user_id = p_user_id;
-
     insert into ledger_entries (user_id, amount_cents, balance_after_cents, entry_type, ref_type, ref_id)
     values (p_user_id, v_payout, v_new_balance, 'casino_win', 'casino_rounds', v_round_id::text);
   end if;
 
-  return jsonb_build_object(
-    'round_id', v_round_id,
-    'roll', v_roll,
-    'won', v_won,
-    'payout', v_payout,
-    'server_seed_hash', v_server_seed_hash
-  );
+  return jsonb_build_object('round_id', v_round_id, 'roll', v_roll, 'won', v_won,
+                            'payout', v_payout, 'server_seed_hash', v_server_seed_hash);
 end;
 $$;
 
 
 -- ============================================================
--- CLAIM VIDEO REWARD
--- Marks a video as watched and rewards the user (once per video).
+-- CLAIM VIDEO REWARD (once per video)
 -- ============================================================
 create or replace function public.claim_video_reward(
   p_user_id uuid,
@@ -353,22 +377,20 @@ declare
   v_video record;
   v_balance bigint;
   v_new_balance bigint;
-  v_view_id uuid;
 begin
+  if p_user_id is distinct from auth.uid() then raise exception 'Not authorized.'; end if;
+
   select * into v_video from videos where id = p_video_id and active;
   if not found then raise exception 'Video not available.'; end if;
 
-  -- Check if already rewarded
   if exists (select 1 from video_views where user_id = p_user_id and video_id = p_video_id and rewarded) then
     raise exception 'Already claimed.';
   end if;
 
-  -- Upsert the view record
   insert into video_views (user_id, video_id, completed_at, rewarded)
   values (p_user_id, p_video_id, now(), true)
   on conflict (user_id, video_id) do update set completed_at = now(), rewarded = true;
 
-  -- Credit wallet
   select balance_cents into v_balance from wallets where user_id = p_user_id for update;
   v_new_balance := v_balance + v_video.reward_cents;
   update wallets set balance_cents = v_new_balance, updated_at = now() where user_id = p_user_id;
@@ -380,8 +402,7 @@ $$;
 
 
 -- ============================================================
--- COMPLETE TASK
--- Marks a task as completed and rewards the user (once per task).
+-- COMPLETE TASK (once per task)
 -- ============================================================
 create or replace function public.complete_task(
   p_user_id uuid,
@@ -397,6 +418,8 @@ declare
   v_balance bigint;
   v_new_balance bigint;
 begin
+  if p_user_id is distinct from auth.uid() then raise exception 'Not authorized.'; end if;
+
   select * into v_task from tasks where id = p_task_id and active;
   if not found then raise exception 'Task not available.'; end if;
 
@@ -417,8 +440,7 @@ $$;
 
 
 -- ============================================================
--- ADMIN ADJUST BALANCE
--- Admin credits or debits a user's wallet with a mandatory reason.
+-- ADMIN ADJUST BALANCE (admin only, reason required)
 -- ============================================================
 create or replace function public.admin_adjust_balance(
   p_user_id uuid,
@@ -431,13 +453,13 @@ security definer
 set search_path = public
 as $$
 declare
+  v_admin uuid := auth.uid();
   v_balance bigint;
   v_new_balance bigint;
-  v_admin_id uuid;
 begin
-  v_admin_id := auth.uid();
   if not public.is_admin() then raise exception 'Not authorized.'; end if;
   if p_reason is null or trim(p_reason) = '' then raise exception 'Reason is required.'; end if;
+  if p_amount_cents is null or p_amount_cents = 0 then raise exception 'Amount must not be zero.'; end if;
 
   select balance_cents into v_balance from wallets where user_id = p_user_id for update;
   if not found then raise exception 'User not found.'; end if;
@@ -451,16 +473,15 @@ begin
   values (p_user_id, p_amount_cents, v_new_balance, 'admin_adjustment', 'profiles', p_user_id::text);
 
   insert into audit_logs (admin_id, action, target_table, target_id, reason, before_data, after_data)
-  values (v_admin_id, 'adjust_balance', 'wallets', p_user_id::text, p_reason,
-    jsonb_build_object('balance_cents', v_balance),
-    jsonb_build_object('balance_cents', v_new_balance));
+  values (v_admin, 'adjust_balance', 'wallets', p_user_id::text, p_reason,
+          jsonb_build_object('balance_cents', v_balance),
+          jsonb_build_object('balance_cents', v_new_balance));
 end;
 $$;
 
 
 -- ============================================================
--- PREVIEW PAYOUTS
--- Returns a list of payouts due on a given date without committing anything.
+-- PREVIEW PAYOUTS (admin only, read-only)
 -- ============================================================
 create or replace function public.preview_payouts(p_date date)
 returns table (
@@ -481,32 +502,29 @@ begin
   return query
     select
       um.user_id,
-      p.email,
-      m.name as machine_name,
+      coalesce(p.phone, p.email),
+      m.name,
       um.machine_id,
-      um.id as user_machine_id,
-      floor(um.price_paid_cents::numeric * um.rate_bps / 10000)::bigint as amount_cents
+      um.id,
+      floor(um.price_paid_cents::numeric * um.rate_bps / 10000)::bigint
     from user_machines um
     join profiles p on p.id = um.user_id
     join machines m on m.id = um.machine_id
     where um.status = 'active'
       and um.next_payout_at::date <= p_date
       and not exists (
-        select 1 from payouts po
-        where po.user_machine_id = um.id and po.payout_date = p_date
+        select 1 from payouts po where po.user_machine_id = um.id and po.payout_date = p_date
       );
 end;
 $$;
 
 
 -- ============================================================
--- CONFIRM PAYOUTS
--- Creates a payout batch, writes individual payouts, credits each
--- user's wallet, advances the next_payout_at date.
+-- CONFIRM PAYOUTS (admin only)
 -- ============================================================
 create or replace function public.confirm_payouts(
   p_date date,
-  p_admin_id uuid
+  p_admin_id uuid default null  -- ignored; the admin is auth.uid()
 )
 returns void
 language plpgsql
@@ -514,6 +532,7 @@ security definer
 set search_path = public
 as $$
 declare
+  v_admin uuid := auth.uid();
   v_batch_id uuid;
   v_total bigint := 0;
   v_row record;
@@ -523,69 +542,74 @@ declare
 begin
   if not public.is_admin() then raise exception 'Not authorized.'; end if;
 
-  -- Prevent duplicate batches
-  if exists (select 1 from payout_batches where payout_date = p_date and status = 'confirmed') then
+  if exists (select 1 from payout_batches where payout_date = p_date) then
     raise exception 'Payouts for this date have already been confirmed.';
   end if;
 
-  -- Create batch
   insert into payout_batches (payout_date, status, created_by)
-  values (p_date, 'confirmed', p_admin_id)
+  values (p_date, 'confirmed', v_admin)
   returning id into v_batch_id;
 
-  -- Process each due machine
   for v_row in
     select um.*
-    from user_machines um
-    where um.status = 'active'
-      and um.next_payout_at::date <= p_date
-      and not exists (
-        select 1 from payouts po
-        where po.user_machine_id = um.id and po.payout_date = p_date
-      )
-    for update
+      from user_machines um
+     where um.status = 'active'
+       and um.next_payout_at::date <= p_date
+       and not exists (
+         select 1 from payouts po where po.user_machine_id = um.id and po.payout_date = p_date
+       )
+     for update
   loop
     v_payout_amount := floor(v_row.price_paid_cents::numeric * v_row.rate_bps / 10000);
+    continue when v_payout_amount <= 0;
 
-    -- Credit user wallet
     select balance_cents into v_balance from wallets where user_id = v_row.user_id for update;
     v_new_balance := v_balance + v_payout_amount;
     update wallets set balance_cents = v_new_balance, updated_at = now() where user_id = v_row.user_id;
 
-    -- Write payout record (idempotent via unique constraint)
     insert into payouts (batch_id, user_machine_id, user_id, payout_date, amount_cents)
     values (v_batch_id, v_row.id, v_row.user_id, p_date, v_payout_amount);
 
-    -- Write ledger entry
     insert into ledger_entries (user_id, amount_cents, balance_after_cents, entry_type, ref_type, ref_id)
     values (v_row.user_id, v_payout_amount, v_new_balance, 'machine_payout', 'user_machines', v_row.id::text);
 
-    -- Advance next payout date
-    update user_machines set next_payout_at = next_payout_at + (v_row.period_days || ' days')::interval
+    update user_machines
+       set next_payout_at = next_payout_at + make_interval(days => v_row.period_days)
      where id = v_row.id;
 
     v_total := v_total + v_payout_amount;
   end loop;
 
-  -- Update batch total
   update payout_batches set total_cents = v_total where id = v_batch_id;
 
   insert into audit_logs (admin_id, action, target_table, target_id, reason)
-  values (p_admin_id, 'confirm_payouts', 'payout_batches', v_batch_id::text,
-    'Confirmed payouts for ' || p_date::text || ', total: ' || v_total || ' cents');
+  values (v_admin, 'confirm_payouts', 'payout_batches', v_batch_id::text,
+          'Confirmed payouts for ' || p_date || ', total: ' || v_total || ' cents');
 end;
 $$;
 
 
 -- ============================================================
--- Grant execute to authenticated users (Supabase convention)
+-- Permissions: signed-in users only (never anonymous visitors).
 -- ============================================================
-grant execute on function public.buy_machine to authenticated;
-grant execute on function public.approve_deposit to authenticated;
-grant execute on function public.request_withdrawal to authenticated;
-grant execute on function public.play_dice to authenticated;
-grant execute on function public.claim_video_reward to authenticated;
-grant execute on function public.complete_task to authenticated;
-grant execute on function public.admin_adjust_balance to authenticated;
-grant execute on function public.preview_payouts to authenticated;
-grant execute on function public.confirm_payouts to authenticated;
+revoke execute on function public.buy_machine(uuid, uuid, bigint, integer, integer, timestamptz) from public, anon;
+revoke execute on function public.approve_deposit(uuid, uuid) from public, anon;
+revoke execute on function public.request_withdrawal(uuid, bigint, bigint, text) from public, anon;
+revoke execute on function public.review_withdrawal(uuid, text) from public, anon;
+revoke execute on function public.play_dice(uuid, uuid, bigint, text, integer, boolean) from public, anon;
+revoke execute on function public.claim_video_reward(uuid, uuid) from public, anon;
+revoke execute on function public.complete_task(uuid, uuid) from public, anon;
+revoke execute on function public.admin_adjust_balance(uuid, bigint, text) from public, anon;
+revoke execute on function public.preview_payouts(date) from public, anon;
+revoke execute on function public.confirm_payouts(date, uuid) from public, anon;
+
+grant execute on function public.buy_machine(uuid, uuid, bigint, integer, integer, timestamptz) to authenticated;
+grant execute on function public.approve_deposit(uuid, uuid) to authenticated;
+grant execute on function public.request_withdrawal(uuid, bigint, bigint, text) to authenticated;
+grant execute on function public.review_withdrawal(uuid, text) to authenticated;
+grant execute on function public.play_dice(uuid, uuid, bigint, text, integer, boolean) to authenticated;
+grant execute on function public.claim_video_reward(uuid, uuid) to authenticated;
+grant execute on function public.complete_task(uuid, uuid) to authenticated;
+grant execute on function public.admin_adjust_balance(uuid, bigint, text) to authenticated;
+grant execute on function public.preview_payouts(date) to authenticated;
+grant execute on function public.confirm_payouts(date, uuid) to authenticated;
