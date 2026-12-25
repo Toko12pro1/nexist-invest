@@ -4,13 +4,15 @@ import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney } from "@/lib/utils";
-import { useT } from "@/i18n/LanguageProvider";
+import { useLanguage } from "@/i18n/LanguageProvider";
+import { friendlyError } from "@/lib/friendly-error";
+import { formatMultiplier, formatPercent } from "../format";
 import styles from "../casino.module.css";
 
 const QUICK_AMOUNTS = [500, 1000, 5000, 25000];
 
 export default function DicePage() {
-  const t = useT();
+  const { t, locale } = useLanguage();
   const [balance, setBalance] = useState(0);
   const [userId, setUserId] = useState("");
   const [gameId, setGameId] = useState("");
@@ -37,7 +39,7 @@ export default function DicePage() {
       const [gameRes, walletRes, historyRes] = await Promise.all([
         supabase.from("casino_games").select("*").eq("slug", "dice").eq("enabled", true).single(),
         supabase.from("wallets").select("balance_cents").eq("user_id", user.id).single(),
-        supabase.from("casino_rounds").select("*").eq("user_id", user.id).order("created_at", { ascending: false }).limit(20),
+        supabase.from("casino_rounds").select("*").eq("user_id", user.id).eq("result->>game_type", "dice").order("created_at", { ascending: false }).limit(20),
       ]);
 
       if (gameRes.data) {
@@ -66,7 +68,7 @@ export default function DicePage() {
     if (!gameId || !userId) return;
     setError("");
     setResult(null);
-    const cents = Math.round(parseFloat(betAmount) * 100);
+    const cents = Math.floor(parseFloat(betAmount)) * 100; // whole francs
     if (isNaN(cents) || cents <= 0) { setError(t("casino.common.invalidAmount")); return; }
     if (cents < minBet) { setError(t("casino.common.minBet", { amount: formatMoney(minBet) })); return; }
     if (cents > maxBet) { setError(t("casino.common.maxBet", { amount: formatMoney(maxBet) })); return; }
@@ -85,7 +87,7 @@ export default function DicePage() {
       p_bet_over: betOver,
     });
 
-    if (rpcError) { setError(rpcError.message); setPlaying(false); return; }
+    if (rpcError) { setError(friendlyError(t, rpcError)); setPlaying(false); return; }
 
     setResult({ roll: data.roll, won: data.won, payout: data.payout });
     setPlaying(false);
@@ -93,7 +95,7 @@ export default function DicePage() {
     const walletRes = await supabase.from("wallets").select("balance_cents").eq("user_id", userId).single();
     if (walletRes.data) setBalance(walletRes.data.balance_cents);
 
-    const historyRes = await supabase.from("casino_rounds").select("*").eq("user_id", userId).order("created_at", { ascending: false }).limit(20);
+    const historyRes = await supabase.from("casino_rounds").select("*").eq("user_id", userId).eq("result->>game_type", "dice").order("created_at", { ascending: false }).limit(20);
     setHistory(historyRes.data || []);
   }, [gameId, userId, betAmount, target, betOver, balance, minBet, maxBet, t]);
 
@@ -259,8 +261,8 @@ export default function DicePage() {
                 </div>
 
                 <div className="grid grid-cols-3 gap-px overflow-hidden rounded-xl border border-metal-100 bg-metal-100">
-                  <div className="bg-metal-50 px-2 py-3 text-center"><div className="mb-1 text-xs text-metal-500">{t("casino.common.winChance")}</div><div className="text-sm font-semibold tabular-nums text-metal-900">{winChance.toFixed(0)}%</div></div>
-                  <div className="bg-metal-50 px-2 py-3 text-center"><div className="mb-1 text-xs text-metal-500">{t("casino.common.multiplier")}</div><div className="text-sm font-semibold tabular-nums text-amber-700">{multiplier.toFixed(4)}x</div></div>
+                  <div className="bg-metal-50 px-2 py-3 text-center"><div className="mb-1 text-xs text-metal-500">{t("casino.common.winChance")}</div><div className="text-sm font-semibold tabular-nums text-metal-900">{formatPercent(locale, winChance)}</div></div>
+                  <div className="bg-metal-50 px-2 py-3 text-center"><div className="mb-1 text-xs text-metal-500">{t("casino.common.multiplier")}</div><div className="text-sm font-semibold tabular-nums text-amber-700">{formatMultiplier(locale, multiplier, 4)}</div></div>
                   <div className="bg-metal-50 px-2 py-3 text-center"><div className="mb-1 text-xs text-metal-500">{t("casino.common.potentialWin")}</div><div className="text-sm font-semibold tabular-nums text-emerald-700">{formatMoney(Math.floor((parseFloat(betAmount) || 0) * 100 * multiplier))}</div></div>
                 </div>
 

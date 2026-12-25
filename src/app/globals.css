@@ -38,20 +38,31 @@
   --color-metal-900: #1B2128;
 
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Calm, precise deceleration used by most of the motion system. */
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
 
-  --animate-nx-rise: nx-rise 0.9s var(--ease-out-expo) both;
-  --animate-nx-fade: nx-fade 0.8s ease-out both;
-  --animate-nx-float: nx-float 7s ease-in-out infinite;
-  --animate-nx-float-slow: nx-float 11s ease-in-out infinite;
-  --animate-nx-marquee: nx-marquee 40s linear infinite;
-  --animate-nx-pulse-ring: nx-pulse-ring 2.4s ease-out infinite;
+  /* Motion language: short (150–600 ms), ease-out, small distances (6–12 px).
+     Only quiet ambient elements loop. Curves are written out so they never depend
+     on an unused theme variable being emitted. */
+  --animate-nx-rise: nx-rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-nx-fade: nx-fade 0.45s ease-out both;
+  --animate-nx-float: nx-float 8s ease-in-out infinite;
+  --animate-nx-float-slow: nx-float 12s ease-in-out infinite;
+  --animate-nx-marquee: nx-marquee 60s linear infinite;
+  --animate-nx-pulse-ring: nx-pulse-ring 3.2s ease-out infinite;
   --animate-nx-flow: nx-flow 1.6s linear infinite;
+  /* Bars that fill to their real width: pair with origin-left on the fill element. */
+  --animate-nx-grow-x: nx-grow-x 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-nx-drop: nx-drop 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-nx-indicator: nx-grow-y 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Keyframes live outside @theme so they always ship, even when referenced from plain CSS. */
+/* Keyframes live outside @theme so they always ship, even when referenced from plain CSS.
+   Entrances end on `transform: none` so a finished element keeps no layer or stacking
+   context (cheap on low-end phones, and fixed/sticky children behave normally). */
 @keyframes nx-rise {
-  from { opacity: 0; transform: translateY(0.6em); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
 }
 @keyframes nx-fade {
   from { opacity: 0; }
@@ -59,15 +70,32 @@
 }
 @keyframes nx-float {
   0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-10px); }
+  50% { transform: translateY(-6px); }
 }
 @keyframes nx-marquee {
   from { transform: translateX(0); }
   to { transform: translateX(-50%); }
 }
+/* One soft pulse, then a rest: a "live" signal, not an alarm. */
 @keyframes nx-pulse-ring {
-  0% { transform: scale(0.8); opacity: 0.6; }
-  100% { transform: scale(2.2); opacity: 0; }
+  0% { transform: scale(0.8); opacity: 0.5; }
+  60%, 100% { transform: scale(2); opacity: 0; }
+}
+@keyframes nx-drop {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes nx-grow-y {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+@keyframes nx-shimmer {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+@keyframes nx-stagger-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
 }
 /* Moving dashes along a stroked SVG path (pair with stroke-dasharray: 6 10). */
 @keyframes nx-flow {
@@ -237,29 +265,31 @@
   }
 
   /* ---------- Light theme (public pages) ---------- */
-  /* emerald-700 keeps white button text above 4.5:1 contrast. */
+  /* emerald-700 keeps white button text above 4.5:1 contrast.
+     Press feedback: a quick 2% press-in (75 ms), released over 200 ms. */
   .l-btn-primary {
     @apply inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-6 py-3
            font-semibold text-white shadow-sm shadow-emerald-900/10
-           hover:bg-emerald-800 active:translate-y-px
+           hover:bg-emerald-800 active:scale-[0.98] active:duration-75
            focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-600/25
-           transition duration-200 cursor-pointer
-           disabled:opacity-50 disabled:cursor-not-allowed;
+           transition duration-200 ease-out cursor-pointer
+           disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100;
   }
 
   .l-btn-ink {
     @apply inline-flex items-center justify-center gap-2 rounded-xl bg-metal-900 px-6 py-3
-           font-semibold text-white hover:bg-metal-800 active:translate-y-px
+           font-semibold text-white hover:bg-metal-800 active:scale-[0.98] active:duration-75
            focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-metal-500/30
-           transition duration-200 cursor-pointer
-           disabled:opacity-50 disabled:cursor-not-allowed;
+           transition duration-200 ease-out cursor-pointer
+           disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100;
   }
 
   .l-btn-ghost {
     @apply inline-flex items-center justify-center gap-2 rounded-xl border border-metal-200 bg-white px-6 py-3
            font-semibold text-metal-800 hover:border-metal-300 hover:bg-metal-50
+           active:scale-[0.98] active:duration-75
            focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-metal-500/20
-           transition duration-200 cursor-pointer;
+           transition duration-200 ease-out cursor-pointer;
   }
 
   .l-card {
@@ -282,6 +312,23 @@
     @apply inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-emerald-700;
   }
 
+  /* Loading placeholder with a soft light sweep (transform only). Size and round it
+     with utilities: <span class="nx-skeleton block h-4 w-24 rounded-full" />. */
+  .nx-skeleton {
+    position: relative;
+    overflow: hidden;
+    background-color: var(--color-metal-100, #E6EAEE);
+    border-radius: 0.5rem;
+  }
+  .nx-skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background-image: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.7) 50%, rgba(255, 255, 255, 0) 100%);
+    animation: nx-shimmer 1.6s ease-in-out infinite;
+  }
+
   /* ---------- Shared app classes, re-skinned inside the light theme ---------- */
   .theme-light .card {
     @apply bg-white border-metal-100 shadow-[0_1px_2px_rgba(27,33,40,0.04),0_8px_24px_-16px_rgba(27,33,40,0.16)];
@@ -298,10 +345,12 @@
     @apply text-metal-700;
   }
   .theme-light .btn-primary {
-    @apply bg-emerald-700 text-white rounded-xl hover:bg-emerald-800 active:bg-emerald-800;
+    @apply bg-emerald-700 text-white rounded-xl hover:bg-emerald-800 active:bg-emerald-800
+           transition duration-150 ease-out active:scale-[0.98] active:duration-75 disabled:active:scale-100;
   }
   .theme-light .btn-secondary {
-    @apply border-metal-200 bg-white text-metal-800 rounded-xl hover:border-metal-300 hover:bg-metal-50;
+    @apply border-metal-200 bg-white text-metal-800 rounded-xl hover:border-metal-300 hover:bg-metal-50
+           transition duration-150 ease-out active:scale-[0.98] active:duration-75;
   }
   .theme-light .btn-gold {
     @apply rounded-xl text-metal-900;
@@ -341,16 +390,79 @@
   }
 }
 
-/* ---------- Scroll reveal (see components/motion/Reveal.tsx) ---------- */
-.reveal {
-  opacity: 0;
-  transform: translateY(24px);
-  transition: opacity 0.7s var(--ease-out-expo), transform 0.7s var(--ease-out-expo);
-  transition-delay: var(--reveal-delay, 0ms);
+:root {
+  --nx-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
-.reveal.is-visible {
+
+/* ---------- Scroll reveal (see components/motion/Reveal.tsx) ----------
+   Visible by default. Reveal.tsx adds .is-armed (hidden, instantly) only while an
+   element is off screen and JS + IntersectionObserver work, then .is-visible to
+   transition it in. Without JS nothing is ever hidden. */
+.reveal.is-armed {
+  opacity: 0;
+  transform: translateY(12px);
+}
+.reveal.reveal--fade.is-armed {
+  transform: none;
+}
+.reveal.is-armed.is-visible {
   opacity: 1;
   transform: none;
+  transition: opacity 0.6s var(--nx-ease), transform 0.6s var(--nx-ease);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+
+/* Children of a Reveal that follow it in, one step later each: class="reveal-item"
+   with style="--nx-i: 1" (2, 3…). */
+.reveal.is-armed .reveal-item {
+  opacity: 0;
+  transform: translateY(10px);
+}
+.reveal.is-armed.is-visible .reveal-item {
+  opacity: 1;
+  transform: none;
+  transition: opacity 0.55s var(--nx-ease), transform 0.55s var(--nx-ease);
+  transition-delay: calc(var(--reveal-delay, 0ms) + var(--nx-i, 1) * 90ms);
+}
+
+/* A photo inside a Reveal settles from 104% to its natural size. Its frame must clip. */
+.reveal.is-armed .reveal-media {
+  transform: scale(1.04);
+}
+.reveal.is-armed.is-visible .reveal-media {
+  transform: none;
+  transition: transform 0.9s var(--nx-ease);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+
+/* ---------- Lists that arrive with data (CSS only, ends visible) ----------
+   style="--nx-i: <index, capped>" sets the stagger step. */
+.nx-stagger {
+  animation: nx-stagger-in 0.45s var(--nx-ease) both;
+  animation-delay: calc(var(--nx-i, 0) * 40ms);
+}
+/* Table rows: opacity only, the safest property on <tr> in every browser. */
+.nx-stagger-fade {
+  animation: nx-fade 0.4s ease-out both;
+  animation-delay: calc(var(--nx-i, 0) * 30ms);
+}
+
+/* ---------- Card lift: desktop pointers only, never on touch ----------
+   Uses the `translate` property, so it composes with any transform-based entrance. */
+@media (hover: hover) and (pointer: fine) {
+  .nx-lift {
+    transition-property: translate, scale, box-shadow, border-color, background-color, color;
+    transition-duration: 0.25s;
+    transition-timing-function: var(--nx-ease);
+  }
+  .nx-lift:hover {
+    translate: 0 -2px;
+  }
+  /* Pressing settles the card back down, quickly. */
+  .nx-lift:active {
+    translate: 0 0;
+    transition-duration: 0.075s;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -362,8 +474,23 @@
     transition-delay: 0s !important;
     scroll-behavior: auto !important;
   }
-  .reveal {
+  .reveal.is-armed,
+  .reveal.is-armed .reveal-item,
+  .reveal.is-armed .reveal-media {
     opacity: 1;
     transform: none;
+  }
+  .nx-lift:hover {
+    translate: none;
+  }
+}
+
+/* Never print a blank section because it was waiting to scroll into view. */
+@media print {
+  .reveal.is-armed,
+  .reveal.is-armed .reveal-item,
+  .reveal.is-armed .reveal-media {
+    opacity: 1 !important;
+    transform: none !important;
   }
 }

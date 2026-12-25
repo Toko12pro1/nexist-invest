@@ -1,6 +1,6 @@
 /**
  * Credits for the photos in public/images/.
- * All come from Wikimedia Commons under free licences (public domain, CC BY, CC BY-SA).
+ * All come from Wikimedia Commons under free licences (public domain, CC0, CC BY, CC BY-SA).
  * CC BY / CC BY-SA require attribution: keep this list in sync with the files and shown in the footer.
  */
 export type PhotoCredit = {
@@ -49,6 +49,27 @@ export const PHOTO_CREDITS: readonly PhotoCredit[] = [
     author: "Threecharlie",
     license: "CC BY-SA 3.0",
     sourceUrl: "https://commons.wikimedia.org/wiki/File:Biogas_plant_(Costa_di_Rovigo).jpg",
+  },
+  {
+    file: "/images/machine-mining.jpg",
+    title: "Bitcoin mining farm",
+    author: "Marko Ahtisaari",
+    license: "CC BY 2.0",
+    sourceUrl: "https://commons.wikimedia.org/wiki/File:Bitcoin_mining_farm.jpg",
+  },
+  {
+    file: "/images/machine-agriculture.jpg",
+    title: "Tea plantation, Western Rwanda",
+    author: "Synkubito",
+    license: "CC0 1.0",
+    sourceUrl: "https://commons.wikimedia.org/wiki/File:Tea_plantation,_Western_Rwanda.jpg",
+  },
+  {
+    file: "/images/machine-real_estate.jpg",
+    title: "Residential building in Accra",
+    author: "Kwameghana",
+    license: "CC BY-SA 4.0",
+    sourceUrl: "https://commons.wikimedia.org/wiki/File:Residential_building_in_Accra.jpg",
   },
   {
     file: "/images/people-phone.jpg",

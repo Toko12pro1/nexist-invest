@@ -3,8 +3,9 @@
 export function formatMoney(cents: number): string {
   const sign = cents < 0 ? "-" : "";
   const francs = Math.round(Math.abs(cents) / 100);
-  const grouped = francs.toLocaleString("en-US").replace(/,/g, " ");
-  return `${sign}${grouped} FCFA`;
+  // No-break spaces, so "3 750 FCFA" never wraps across two lines.
+  const grouped = francs.toLocaleString("en-US").replace(/,/g, " ");
+  return `${sign}${grouped} FCFA`;
 }
 
 // Dates follow the language the user picked. LanguageProvider keeps this in sync;
@@ -34,7 +35,11 @@ export function formatDateTime(date: string | Date): string {
 }
 
 export function bpsToPercent(bps: number): string {
-  return `${(bps / 100).toFixed(2)}%`;
+  return new Intl.NumberFormat(dateLocale, {
+    style: "percent",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(bps / 10000);
 }
 
 export function cn(...classes: (string | false | null | undefined)[]): string {

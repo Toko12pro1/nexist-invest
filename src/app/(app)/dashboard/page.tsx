@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { formatDate, formatMoney } from "@/lib/utils";
 import NexisLogo from "@/components/brand/NexisLogo";
+import CountUp from "@/components/motion/CountUp";
 import Reveal from "@/components/motion/Reveal";
 import { useT } from "@/i18n/LanguageProvider";
 
@@ -58,6 +59,58 @@ function SectionTitle({ children, action }: { children: ReactNode; action?: Reac
   );
 }
 
+/** Stagger index for a list item that arrives with data (see .nx-stagger in globals.css). */
+const staggerStyle = (i: number): CSSProperties => ({ "--nx-i": Math.min(i, 8) }) as CSSProperties;
+
+function Bone({ className }: { className: string }) {
+  return <span aria-hidden="true" className={`nx-skeleton block ${className}`} />;
+}
+
+/** Same shapes as the loaded dashboard, so nothing jumps when the data arrives. */
+function DashboardSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" aria-busy="true">
+      <span className="sr-only">{label}</span>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <div className="sm:col-span-2 lg:col-span-1 rounded-2xl bg-metal-100 p-6">
+          <Bone className="h-3 w-28 rounded-full bg-metal-200" />
+          <Bone className="mt-4 h-8 w-40 rounded-lg bg-metal-200" />
+          <Bone className="mt-5 h-3 w-20 rounded-full bg-metal-200" />
+        </div>
+        {[0, 1, 2].map((i: number) => (
+          <div key={i} className="card !p-5">
+            <div className="flex items-start justify-between gap-3 mb-3">
+              <Bone className="mt-1 h-3 w-24 rounded-full" />
+              <Bone className="h-9 w-9 rounded-xl" />
+            </div>
+            <Bone className="h-7 w-20 rounded-lg" />
+            <Bone className="mt-4 h-3 w-16 rounded-full" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ActivitySkeleton() {
+  return (
+    <div aria-hidden="true">
+      {[0, 1, 2, 3].map((i: number) => (
+        <div key={i} className="flex items-center justify-between gap-4 py-3 border-b border-metal-100 last:border-0">
+          <div className="flex items-center gap-3">
+            <Bone className="h-9 w-9 rounded-full" />
+            <div>
+              <Bone className="h-3.5 w-28 rounded-full" />
+              <Bone className="mt-2 h-3 w-20 rounded-full" />
+            </div>
+          </div>
+          <Bone className="h-3.5 w-20 rounded-full" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function DashboardPage() {
   const t = useT();
   const [data, setData] = useState<DashboardData | null>(null);
@@ -93,21 +146,17 @@ export default function DashboardPage() {
     load();
   }, []);
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="w-8 h-8 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
-  }
+  // The header and quick actions don't depend on data, so they render at once;
+  // only the figures wait behind skeletons of the same shape.
+  const ready = !loading && data !== null;
 
-  if (!data) return null;
-
-  const statCards: { label: string; value: string; href: string; hint: string; icon: string; chip: string }[] = [
-    { label: t("app.dashboard.totalEarned"), value: formatMoney(data.totalEarned), href: "/wallet", hint: t("app.dashboard.viewWallet"), icon: ICONS.trend, chip: "bg-emerald-50 text-emerald-700 ring-emerald-600/10" },
-    { label: t("app.dashboard.activeMachines"), value: String(data.activeMachines), href: "/machines", hint: t("app.dashboard.manageMachines"), icon: ICONS.cpu, chip: "bg-amber-50 text-amber-700 ring-amber-600/15" },
-    { label: t("app.dashboard.pendingWithdrawals"), value: String(data.pendingWithdrawals), href: "/withdraw", hint: t("app.dashboard.viewWithdrawals"), icon: ICONS.clock, chip: "bg-metal-100 text-metal-600 ring-metal-500/10" },
-  ];
+  const statCards: { label: string; value: string; href: string; hint: string; icon: string; chip: string }[] = data
+    ? [
+        { label: t("app.dashboard.totalEarned"), value: formatMoney(data.totalEarned), href: "/wallet", hint: t("app.dashboard.viewWallet"), icon: ICONS.trend, chip: "bg-emerald-50 text-emerald-700 ring-emerald-600/10" },
+        { label: t("app.dashboard.activeMachines"), value: String(data.activeMachines), href: "/machines", hint: t("app.dashboard.manageMachines"), icon: ICONS.cpu, chip: "bg-amber-50 text-amber-700 ring-amber-600/15" },
+        { label: t("app.dashboard.pendingWithdrawals"), value: String(data.pendingWithdrawals), href: "/withdraw", hint: t("app.dashboard.viewWithdrawals"), icon: ICONS.clock, chip: "bg-metal-100 text-metal-600 ring-metal-500/10" },
+      ]
+    : [];
 
   const quickActions: { label: string; href: string; icon: string }[] = [
     { label: t("app.dashboard.quickDeposit"), href: "/deposit", icon: ICONS.plus },
@@ -124,11 +173,14 @@ export default function DashboardPage() {
       </div>
 
       {/* Balance + stats */}
+      {!ready || !data ? (
+        <DashboardSkeleton label={t("common.status.loading")} />
+      ) : (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <Reveal className="sm:col-span-2 lg:col-span-1 h-full">
           <Link
             href="/wallet"
-            className="group relative block h-full overflow-hidden rounded-2xl bg-gradient-to-br from-metal-900 to-metal-700 p-6 text-white shadow-[0_12px_32px_-16px_rgba(27,33,40,0.55)] ring-1 ring-metal-900/10 transition-shadow hover:shadow-[0_18px_40px_-16px_rgba(27,33,40,0.65)]"
+            className="nx-lift group relative block h-full overflow-hidden rounded-2xl bg-gradient-to-br from-metal-900 to-metal-700 p-6 text-white shadow-[0_12px_32px_-16px_rgba(27,33,40,0.55)] ring-1 ring-metal-900/10 transition-shadow hover:shadow-[0_18px_40px_-16px_rgba(27,33,40,0.65)]"
           >
             <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-16 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
             <div aria-hidden="true" className="pointer-events-none absolute -bottom-3 -right-4 w-36 opacity-[0.12]">
@@ -136,7 +188,10 @@ export default function DashboardPage() {
             </div>
             <div className="relative">
               <div className="text-xs font-medium uppercase tracking-wider text-metal-200 mb-3">{t("app.dashboard.availableBalance")}</div>
-              <div className="text-2xl sm:text-3xl font-semibold tracking-tight tabular-nums break-words">{formatMoney(data.balance)}</div>
+              <div className="text-2xl sm:text-3xl font-semibold tracking-tight tabular-nums break-words">
+                {/* Counts up from 0 once per visit to the app (not on every return to the dashboard). */}
+                <CountUp value={data.balance} format={formatMoney} onceKey="dashboard-balance" delayMs={150} durationMs={1000} />
+              </div>
               <div className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-metal-200 group-hover:text-white transition-colors">
                 {t("app.dashboard.openWallet")}
                 <Icon d={ICONS.chevron} className="w-3.5 h-3.5" />
@@ -147,7 +202,7 @@ export default function DashboardPage() {
 
         {statCards.map((s, i) => (
           <Reveal key={s.label} delay={(i + 1) * 60} className="h-full">
-            <Link href={s.href} className="card-hover group block h-full !p-5">
+            <Link href={s.href} className="nx-lift card-hover group block h-full !p-5">
               <div className="flex items-start justify-between gap-3 mb-3">
                 <div className="text-xs font-medium text-metal-500 uppercase tracking-wider pt-1">{s.label}</div>
                 <span className={`w-9 h-9 shrink-0 rounded-xl ring-1 flex items-center justify-center ${s.chip}`}>
@@ -163,6 +218,7 @@ export default function DashboardPage() {
           </Reveal>
         ))}
       </div>
+      )}
 
       {/* Quick actions */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
@@ -170,7 +226,7 @@ export default function DashboardPage() {
           <Link
             key={a.label}
             href={a.href}
-            className="group flex items-center gap-3 rounded-xl border border-metal-200 bg-white px-4 py-3 text-sm font-medium text-metal-800 transition-colors hover:border-emerald-200 hover:bg-emerald-50/50 hover:text-emerald-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-600/15"
+            className="nx-lift group flex items-center gap-3 rounded-xl border border-metal-200 bg-white px-4 py-3 text-sm font-medium text-metal-800 transition duration-200 ease-out hover:border-emerald-200 hover:bg-emerald-50/50 hover:text-emerald-800 active:scale-[0.98] active:duration-75 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-600/15"
           >
             <span className="w-8 h-8 shrink-0 rounded-lg bg-metal-50 text-metal-600 flex items-center justify-center transition-colors group-hover:bg-white group-hover:text-emerald-700">
               <Icon d={a.icon} className="w-4 h-4" />
@@ -186,14 +242,16 @@ export default function DashboardPage() {
           <div className="card">
             <SectionTitle
               action={
-                data.recentLedger.length > 0 ? (
+                data && data.recentLedger.length > 0 ? (
                   <Link href="/wallet" className="text-xs font-medium text-emerald-700 hover:text-emerald-800">{t("common.action.seeAll")}</Link>
                 ) : undefined
               }
             >
               {t("app.dashboard.recentActivity")}
             </SectionTitle>
-            {data.recentLedger.length === 0 ? (
+            {!ready || !data ? (
+              <ActivitySkeleton />
+            ) : data.recentLedger.length === 0 ? (
               <div className="py-8 text-center">
                 <div className="mx-auto mb-3 w-11 h-11 rounded-full bg-metal-50 text-metal-500 flex items-center justify-center">
                   <Icon d={ICONS.clock} />
@@ -204,10 +262,14 @@ export default function DashboardPage() {
               </div>
             ) : (
               <div>
-                {data.recentLedger.map((entry) => {
+                {data.recentLedger.map((entry, i) => {
                   const positive = entry.amount_cents >= 0;
                   return (
-                    <div key={entry.id} className="flex items-center justify-between gap-4 py-3 border-b border-metal-100 last:border-0">
+                    <div
+                      key={entry.id}
+                      className="nx-stagger flex items-center justify-between gap-4 py-3 border-b border-metal-100 last:border-0"
+                      style={staggerStyle(i + 2)}
+                    >
                       <div className="flex items-center gap-3 min-w-0">
                         <span className={`w-9 h-9 shrink-0 rounded-full flex items-center justify-center ${positive ? "bg-emerald-50 text-emerald-700" : "bg-metal-50 text-metal-600"}`}>
                           <Icon d={positive ? ICONS.arrowIn : ICONS.arrowOut} className="w-4 h-4" />
@@ -231,7 +293,14 @@ export default function DashboardPage() {
         {/* Announcements */}
         <div>
           <SectionTitle>{t("app.dashboard.announcements")}</SectionTitle>
-          {data.announcements.length === 0 ? (
+          {!ready || !data ? (
+            <div className="card" aria-hidden="true">
+              <div className="flex items-center gap-3">
+                <Bone className="h-9 w-9 shrink-0 rounded-full" />
+                <Bone className="h-3.5 w-40 rounded-full" />
+              </div>
+            </div>
+          ) : data.announcements.length === 0 ? (
             <div className="card">
               <div className="flex items-center gap-3">
                 <span className="w-9 h-9 shrink-0 rounded-full bg-metal-50 text-metal-500 flex items-center justify-center">

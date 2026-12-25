@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { formatMoney } from "@/lib/utils";
 import styles from "../casino.module.css";
 import { useT } from "@/i18n/LanguageProvider";
+import { friendlyError } from "@/lib/friendly-error";
 
 const RED_NUMBERS = [1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36];
 
@@ -17,13 +18,13 @@ function numberColor(n: number): "red" | "black" | "green" {
 type BetType = "red" | "black" | "green" | "odd" | "even" | "1-18" | "19-36" | "number";
 
 const BET_OPTIONS: { type: BetType; labelKey: string; payout: string; color: string }[] = [
-  { type: "red", labelKey: "casino.roulette.bet.red", payout: "2x", color: "bg-red-600" },
-  { type: "black", labelKey: "casino.roulette.bet.black", payout: "2x", color: "bg-metal-900" },
-  { type: "green", labelKey: "casino.roulette.bet.green", payout: "36x", color: "bg-emerald-700" },
-  { type: "odd", labelKey: "casino.roulette.bet.odd", payout: "2x", color: "bg-metal-300" },
-  { type: "even", labelKey: "casino.roulette.bet.even", payout: "2x", color: "bg-metal-300" },
-  { type: "1-18", labelKey: "casino.roulette.bet.low", payout: "2x", color: "bg-metal-300" },
-  { type: "19-36", labelKey: "casino.roulette.bet.high", payout: "2x", color: "bg-metal-300" },
+  { type: "red", labelKey: "casino.roulette.bet.red", payout: "2×", color: "bg-red-600" },
+  { type: "black", labelKey: "casino.roulette.bet.black", payout: "2×", color: "bg-metal-900" },
+  { type: "green", labelKey: "casino.roulette.bet.green", payout: "36×", color: "bg-emerald-700" },
+  { type: "odd", labelKey: "casino.roulette.bet.odd", payout: "2×", color: "bg-metal-300" },
+  { type: "even", labelKey: "casino.roulette.bet.even", payout: "2×", color: "bg-metal-300" },
+  { type: "1-18", labelKey: "casino.roulette.bet.low", payout: "2×", color: "bg-metal-300" },
+  { type: "19-36", labelKey: "casino.roulette.bet.high", payout: "2×", color: "bg-metal-300" },
 ];
 
 const QUICK_AMOUNTS = [500, 1000, 5000, 25000];
@@ -89,7 +90,7 @@ export default function RoulettePage() {
       const [gameRes, walletRes, historyRes] = await Promise.all([
         supabase.from("casino_games").select("*").eq("slug", "roulette").eq("enabled", true).single(),
         supabase.from("wallets").select("balance_cents").eq("user_id", user.id).single(),
-        supabase.from("casino_rounds").select("*").eq("user_id", user.id).order("created_at", { ascending: false }).limit(20),
+        supabase.from("casino_rounds").select("*").eq("user_id", user.id).eq("result->>game_type", "roulette").order("created_at", { ascending: false }).limit(20),
       ]);
 
       if (gameRes.data) {
@@ -98,7 +99,7 @@ export default function RoulettePage() {
         setMaxBet(gameRes.data.max_bet_cents);
       }
       setBalance(walletRes.data?.balance_cents || 0);
-      setHistory((historyRes.data || []).filter((r: any) => r.result?.game_type === "roulette"));
+      setHistory(historyRes.data || []);
     }
     load();
   }, []);
@@ -107,7 +108,7 @@ export default function RoulettePage() {
     if (!gameId || !userId) return;
     setError("");
     setResult(null);
-    const cents = Math.round(parseFloat(betAmount) * 100);
+    const cents = Math.floor(parseFloat(betAmount)) * 100; // whole francs
     if (isNaN(cents) || cents <= 0) { setError(t("casino.common.invalidAmount")); return; }
     if (cents < minBet) { setError(t("casino.common.minBet", { amount: formatMoney(minBet) })); return; }
     if (cents > maxBet) { setError(t("casino.common.maxBet", { amount: formatMoney(maxBet) })); return; }
@@ -126,7 +127,7 @@ export default function RoulettePage() {
       p_bet_value: betType === "number" ? betNumber : 0,
     });
 
-    if (rpcError) { setError(rpcError.message); setSpinning(false); return; }
+    if (rpcError) { setError(friendlyError(t, rpcError)); setSpinning(false); return; }
 
     // Matches the 1.1s wheel-landing animation, so the wheel doesn't keep
     // spinning after it has already settled on the server's number.
@@ -138,8 +139,8 @@ export default function RoulettePage() {
     const walletRes = await supabase.from("wallets").select("balance_cents").eq("user_id", userId).single();
     if (walletRes.data) setBalance(walletRes.data.balance_cents);
 
-    const historyRes = await supabase.from("casino_rounds").select("*").eq("user_id", userId).order("created_at", { ascending: false }).limit(20);
-    setHistory((historyRes.data || []).filter((r: any) => r.result?.game_type === "roulette"));
+    const historyRes = await supabase.from("casino_rounds").select("*").eq("user_id", userId).eq("result->>game_type", "roulette").order("created_at", { ascending: false }).limit(20);
+    setHistory(historyRes.data || []);
   }, [gameId, userId, betAmount, betType, betNumber, balance, minBet, maxBet, t]);
 
   const resultColor = result ? numberColor(result.number) : null;
@@ -313,7 +314,7 @@ export default function RoulettePage() {
                       }`}
                     >
                       <span className="font-semibold">{t("casino.roulette.bet.number")}</span>
-                      <span className="mt-0.5 block text-[10px] text-metal-500">36x</span>
+                      <span className="mt-0.5 block text-[10px] text-metal-500">36×</span>
                     </button>
                   </div>
                 </div>
@@ -384,11 +385,11 @@ export default function RoulettePage() {
             <div className="card">
               <h3 className="mb-3 text-sm font-semibold text-metal-900">{t("casino.roulette.payouts")}</h3>
               <div className="divide-y divide-metal-100 text-sm">
-                <div className="flex justify-between py-2"><span className="text-metal-500">{t("casino.roulette.payout.redBlack")}</span><span className="font-semibold tabular-nums text-metal-900">2x</span></div>
-                <div className="flex justify-between py-2"><span className="text-metal-500">{t("casino.roulette.payout.oddEven")}</span><span className="font-semibold tabular-nums text-metal-900">2x</span></div>
-                <div className="flex justify-between py-2"><span className="text-metal-500">{t("casino.roulette.payout.ranges")}</span><span className="font-semibold tabular-nums text-metal-900">2x</span></div>
-                <div className="flex justify-between py-2"><span className="text-metal-500">{t("casino.roulette.payout.green")}</span><span className="font-semibold tabular-nums text-emerald-700">36x</span></div>
-                <div className="flex justify-between py-2"><span className="text-metal-500">{t("casino.roulette.payout.exact")}</span><span className="font-semibold tabular-nums text-amber-700">36x</span></div>
+                <div className="flex justify-between py-2"><span className="text-metal-500">{t("casino.roulette.payout.redBlack")}</span><span className="font-semibold tabular-nums text-metal-900">2×</span></div>
+                <div className="flex justify-between py-2"><span className="text-metal-500">{t("casino.roulette.payout.oddEven")}</span><span className="font-semibold tabular-nums text-metal-900">2×</span></div>
+                <div className="flex justify-between py-2"><span className="text-metal-500">{t("casino.roulette.payout.ranges")}</span><span className="font-semibold tabular-nums text-metal-900">2×</span></div>
+                <div className="flex justify-between py-2"><span className="text-metal-500">{t("casino.roulette.payout.green")}</span><span className="font-semibold tabular-nums text-emerald-700">36×</span></div>
+                <div className="flex justify-between py-2"><span className="text-metal-500">{t("casino.roulette.payout.exact")}</span><span className="font-semibold tabular-nums text-amber-700">36×</span></div>
               </div>
             </div>
           </div>

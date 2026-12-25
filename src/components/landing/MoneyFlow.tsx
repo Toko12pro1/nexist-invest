@@ -35,23 +35,18 @@ export default function MoneyFlow() {
         />
 
         <div className="relative mx-auto mt-16 max-w-6xl sm:mt-20">
-          {/* Desktop connector: draws left to right, then dashes keep flowing toward the payout. */}
-          <Reveal className="pointer-events-none absolute left-[10%] right-[10%] top-7 hidden lg:block">
-            <div aria-hidden="true" className={`h-0.5 ${styles.flowLineX}`}>
-              <svg className="block h-full w-full overflow-visible">
-                <line x1="0" y1="1" x2="100%" y2="1" className="stroke-metal-200" strokeWidth="2" />
-                <line
-                  x1="0"
-                  y1="1"
-                  x2="100%"
-                  y2="1"
-                  className="animate-nx-flow stroke-emerald-600"
-                  strokeWidth="2"
-                  strokeDasharray="6 10"
-                  strokeLinecap="round"
-                />
-              </svg>
-            </div>
+          {/* Desktop connector: a silver track; the emerald line draws once, left to right,
+              reaching each step as it arrives (timing in landing.module.css). The box spans
+              the node row so it scrolls into view at the same moment as the steps. */}
+          <Reveal
+            variant="fade"
+            className="pointer-events-none absolute left-[10%] right-[10%] top-0 hidden h-14 lg:block"
+          >
+            <div aria-hidden="true" className="absolute inset-x-0 top-7 h-0.5 rounded-full bg-metal-200" />
+            <div
+              aria-hidden="true"
+              className={`absolute inset-x-0 top-7 h-0.5 rounded-full bg-linear-to-r from-emerald-600/40 to-emerald-600 ${styles.flowLineX}`}
+            />
           </Reveal>
 
           <ol className="relative grid lg:grid-cols-5">
@@ -68,29 +63,15 @@ export default function MoneyFlow() {
                   style={{ "--step": i } as CSSProperties}
                 >
                   {!last && (
-                    <div
-                      aria-hidden="true"
-                      className={`absolute bottom-0 left-7 top-14 w-0.5 -translate-x-1/2 lg:hidden ${styles.flowLineY}`}
-                    >
-                      <svg className="block h-full w-full overflow-visible">
-                        <line x1="1" y1="0" x2="1" y2="100%" className="stroke-metal-200" strokeWidth="2" />
-                        <line
-                          x1="1"
-                          y1="0"
-                          x2="1"
-                          y2="100%"
-                          className="animate-nx-flow stroke-emerald-600"
-                          strokeWidth="2"
-                          strokeDasharray="6 10"
-                          strokeLinecap="round"
-                        />
-                      </svg>
+                    <div aria-hidden="true" className="absolute bottom-0 left-7 top-14 w-0.5 -translate-x-1/2 lg:hidden">
+                      <div className="absolute inset-0 rounded-full bg-metal-200" />
+                      <div className={`absolute inset-0 rounded-full bg-emerald-600/70 ${styles.flowLineY}`} />
                     </div>
                   )}
 
                   <div className={`relative z-10 shrink-0 ${styles.flowNode}`}>
                     {payout && (
-                      <span aria-hidden="true" className="absolute inset-0 animate-nx-pulse-ring rounded-full bg-emerald-500/25" />
+                      <span aria-hidden="true" className={`absolute inset-0 rounded-full bg-emerald-500/30 ${styles.flowHalo}`} />
                     )}
                     <span
                       className={`relative flex h-14 w-14 items-center justify-center rounded-full ring-1 ${

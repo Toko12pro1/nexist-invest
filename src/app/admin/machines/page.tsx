@@ -5,15 +5,31 @@ import { createClient } from "@/lib/supabase/client";
 import { formatMoney, bpsToPercent } from "@/lib/utils";
 import { EmptyState, FieldHint, rowBtn } from "../_components/ui";
 
+// Must match the machines_category_check constraint (migration 0007).
 const CATEGORIES = [
   { value: "solar", label: "Solar" },
   { value: "wind", label: "Wind" },
   { value: "hydro", label: "Hydro" },
   { value: "biogas", label: "Biogas" },
+  { value: "mining", label: "Bitcoin mining" },
+  { value: "agriculture", label: "Agriculture" },
+  { value: "real_estate", label: "Real estate" },
 ] as const;
 
+/** Placeholder for the description box: what the owner should state for this kind of machine. */
+const DESCRIPTION_PROMPTS: Record<string, string> = {
+  solar: "Which company, which solar installations this machine funds, and where.",
+  wind: "Which company, which wind turbines this machine funds, and where.",
+  hydro: "Which company, which hydro plants this machine funds, and where.",
+  biogas: "Which company, which biogas digesters this machine funds, and where.",
+  mining:
+    "Which mining hardware is run (model, how many), where it is hosted, how the electricity is paid for, and how mining income is turned into payouts.",
+  agriculture: "Which farm or crop this machine funds, where, and when the harvest is sold.",
+  real_estate: "Which property this machine funds, where, and whether income comes from rent or a sale.",
+};
+
 function categoryLabel(value: string | null | undefined): string {
-  return CATEGORIES.find((c) => c.value === value)?.label ?? "—";
+  return CATEGORIES.find((c) => c.value === value)?.label ?? value ?? "—";
 }
 
 /** Rate per cycle (in %) scaled to a 365-day year, one decimal. Null when inputs aren't usable. */
@@ -50,8 +66,20 @@ export default function AdminMachinesPage() {
   const [form, setForm] = useState<MachineForm>(EMPTY_FORM);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<any>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   useEffect(() => { load(); }, []);
+
+  useEffect(() => {
+    if (!pendingDelete) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape" && !deleting) closeDelete();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pendingDelete, deleting]);
 
   async function load() {
     const supabase = createClient();
@@ -122,13 +150,43 @@ export default function AdminMachinesPage() {
     load();
   }
 
+  function askDelete(m: any) {
+    setDeleteError("");
+    setPendingDelete(m);
+  }
+
+  function closeDelete() {
+    setPendingDelete(null);
+    setDeleteError("");
+  }
+
+  async function confirmDelete() {
+    if (!pendingDelete) return;
+    setDeleting(true);
+    setDeleteError("");
+    const supabase = createClient();
+    const { error: rpcError } = await supabase.rpc("admin_delete_machine", { p_machine_id: pendingDelete.id });
+    setDeleting(false);
+    if (rpcError) {
+      // e.g. "This machine has investors. Deactivate it instead."
+      setDeleteError(rpcError.message);
+      return;
+    }
+    if (editing?.id === pendingDelete.id) resetForm();
+    setPendingDelete(null);
+    load();
+  }
+
   const annualHint = annualPercent(parseFloat(form.rate), parseInt(form.period, 10));
 
   return (
     <div>
       <div className="page-header">
         <h1>Machines</h1>
-        <p>Create and manage investment machines. Each machine is a stake in a company funding one type of renewable energy project.</p>
+        <p>
+          Create, edit and delete investment machines. Each machine is a stake in one kind of business: renewable energy,
+          Bitcoin mining, agriculture or real estate. Use the description to say exactly what the money funds.
+        </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
@@ -177,6 +235,9 @@ export default function AdminMachinesPage() {
                             <button onClick={() => toggleActive(m.id, m.active)} className={rowBtn(m.active ? "danger" : "approve")}>
                               {m.active ? "Disable" : "Enable"}
                             </button>
+                            <button onClick={() => askDelete(m)} className={rowBtn("danger")} aria-label={`Delete ${m.name}`}>
+                              Delete
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -217,8 +278,12 @@ export default function AdminMachinesPage() {
                 value={form.description}
                 onChange={(e) => setForm({ ...form, description: e.target.value })}
                 className="input-field text-sm resize-y"
-                placeholder="What the company does and which projects this machine funds."
+                placeholder={DESCRIPTION_PROMPTS[form.category] ?? "What this machine funds, where, and how it earns."}
+                aria-describedby="m-description-hint"
               />
+              <FieldHint id="m-description-hint">
+                Shown to users on the machine card. State the facts for this machine only; never promise a return.
+              </FieldHint>
             </div>
             <div>
               <label htmlFor="m-price" className="label">Price (FCFA)</label>
@@ -261,6 +326,37 @@ export default function AdminMachinesPage() {
           </form>
         </div>
       </div>
+
+      {pendingDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-metal-900/40 p-4">
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-machine-title"
+            aria-describedby="delete-machine-body"
+            className="card w-full max-w-md shadow-xl"
+          >
+            <h2 id="delete-machine-title" className="text-base font-semibold text-metal-900">
+              Delete “{pendingDelete.name}”?
+            </h2>
+            <p id="delete-machine-body" className="mt-2 text-sm text-metal-600">
+              This permanently removes the machine and cannot be undone. A machine that anyone has already bought cannot be
+              deleted; disable it instead so nobody new can buy it.
+            </p>
+            {deleteError && (
+              <div role="alert" className="mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">{deleteError}</div>
+            )}
+            <div className="mt-5 flex gap-2">
+              <button type="button" onClick={confirmDelete} disabled={deleting} className="btn-danger flex-1 text-sm py-2.5!">
+                {deleting ? "Deleting..." : "Delete machine"}
+              </button>
+              <button type="button" onClick={closeDelete} disabled={deleting} autoFocus className="btn-secondary flex-1 text-sm py-2.5!">
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

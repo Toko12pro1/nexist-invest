@@ -5,6 +5,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney } from "@/lib/utils";
 import Reveal from "@/components/motion/Reveal";
+import { friendlyError } from "@/lib/friendly-error";
 import { useT } from "@/i18n/LanguageProvider";
 
 interface Task {
@@ -20,19 +21,22 @@ export default function TasksPage() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [claiming, setClaiming] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => { load(); }, []);
 
   async function load() {
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
+    if (!user) { setLoading(false); return; }
 
     const [tasksRes, completionsRes] = await Promise.all([
       supabase.from("tasks").select("*").eq("active", true),
       supabase.from("task_completions").select("task_id").eq("user_id", user.id),
     ]);
 
+    // A failed query must not look like "no tasks today".
+    if (tasksRes.error || completionsRes.error) setError(friendlyError(t, tasksRes.error ?? completionsRes.error));
     const doneIds = new Set((completionsRes.data || []).map((c) => c.task_id));
     setTasks((tasksRes.data || []).map((task) => ({ ...task, completed: doneIds.has(task.id) })));
     setLoading(false);
@@ -40,14 +44,16 @@ export default function TasksPage() {
 
   async function claimTask(taskId: string) {
     setClaiming(taskId);
+    setError("");
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
-    if (!user) { setClaiming(null); return; }
+    if (!user) { setClaiming(null); setError(t("common.serverError.notAuthorized")); return; }
 
-    await supabase.rpc("complete_task", {
+    const { error: rpcError } = await supabase.rpc("complete_task", {
       p_user_id: user.id,
       p_task_id: taskId,
     });
+    if (rpcError) setError(friendlyError(t, rpcError));
 
     setClaiming(null);
     load();
@@ -67,6 +73,10 @@ export default function TasksPage() {
         <h1>{t("app.tasks.title")}</h1>
         <p>{t("app.tasks.subtitle")}</p>
       </div>
+
+      {error && (
+        <div role="alert" className="mb-6 max-w-2xl rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-700">{error}</div>
+      )}
 
       {tasks.length === 0 ? (
         <div className="card max-w-lg text-center py-10">
@@ -102,11 +112,11 @@ export default function TasksPage() {
                   </div>
                 </div>
                 <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0 pl-14 sm:pl-0">
-                  <span className="text-sm font-semibold text-emerald-700 tabular-nums">+{formatMoney(task.reward_cents)}</span>
+                  <span className="text-sm font-semibold text-emerald-700 tabular-nums whitespace-nowrap">+{formatMoney(task.reward_cents)}</span>
                   <button
                     onClick={() => claimTask(task.id)}
                     disabled={task.completed || claiming === task.id}
-                    className={task.completed ? "badge-success cursor-default" : "btn-primary !py-2 !px-4 text-sm"}
+                    className={task.completed ? "badge-success cursor-default" : "btn-primary min-h-11 !py-2 !px-4 text-sm"}
                   >
                     {task.completed ? t("app.tasks.done") : claiming === task.id ? t("app.tasks.claiming") : t("app.tasks.claim")}
                   </button>

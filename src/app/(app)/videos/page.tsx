@@ -1,11 +1,23 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney } from "@/lib/utils";
+import { friendlyError } from "@/lib/friendly-error";
 import Reveal from "@/components/motion/Reveal";
 import { useT } from "@/i18n/LanguageProvider";
+
+/** Only http(s) links are opened; anything else stays inert. */
+function safeVideoUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
 
 interface Video {
   id: string;
@@ -22,50 +34,67 @@ export default function VideosPage() {
   const [watching, setWatching] = useState<string | null>(null);
   const [countdown, setCountdown] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const timerRef = useRef<number | null>(null);
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+    // Stop the countdown if the user leaves the page mid-video.
+    return () => {
+      if (timerRef.current !== null) window.clearInterval(timerRef.current);
+    };
+  }, []);
 
   async function load() {
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
+    if (!user) { setLoading(false); return; }
 
     const [videosRes, viewsRes] = await Promise.all([
       supabase.from("videos").select("*").eq("active", true),
       supabase.from("video_views").select("video_id").eq("user_id", user.id).eq("rewarded", true),
     ]);
 
+    // A failed query must not look like "no videos today".
+    if (videosRes.error || viewsRes.error) setError(friendlyError(t, videosRes.error ?? viewsRes.error));
     const watchedIds = new Set((viewsRes.data || []).map((v) => v.video_id));
     setVideos((videosRes.data || []).map((v) => ({ ...v, watched: watchedIds.has(v.id) })));
     setLoading(false);
   }
 
-  async function watchVideo(video: Video) {
+  function watchVideo(video: Video) {
     if (video.watched || watching) return;
-    setWatching(video.id);
-    setCountdown(video.duration_sec);
+    setError("");
+    // Open the actual video in a new tab (this runs inside the click, so it isn't blocked).
+    const href = safeVideoUrl(video.url);
+    if (href) window.open(href, "_blank", "noopener,noreferrer");
 
-    const interval = setInterval(() => {
-      setCountdown((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          claimReward(video.id);
-          return 0;
-        }
-        return prev - 1;
-      });
+    const total = Math.max(1, Number(video.duration_sec) || 1);
+    setWatching(video.id);
+    setCountdown(total);
+
+    let remaining = total;
+    timerRef.current = window.setInterval(() => {
+      remaining -= 1;
+      setCountdown(Math.max(remaining, 0));
+      if (remaining <= 0) {
+        if (timerRef.current !== null) window.clearInterval(timerRef.current);
+        timerRef.current = null;
+        claimReward(video.id);
+      }
     }, 1000);
   }
 
   async function claimReward(videoId: string) {
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
+    if (!user) { setWatching(null); setError(t("common.serverError.notAuthorized")); return; }
 
-    await supabase.rpc("claim_video_reward", {
+    const { error: rpcError } = await supabase.rpc("claim_video_reward", {
       p_user_id: user.id,
       p_video_id: videoId,
     });
+    if (rpcError) setError(friendlyError(t, rpcError));
 
     setWatching(null);
     load();
@@ -85,6 +114,10 @@ export default function VideosPage() {
         <h1>{t("app.videos.title")}</h1>
         <p>{t("app.videos.subtitle")}</p>
       </div>
+
+      {error && (
+        <div role="alert" className="mb-6 max-w-2xl rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-700">{error}</div>
+      )}
 
       {videos.length === 0 ? (
         <div className="card max-w-lg text-center py-10">
@@ -112,9 +145,22 @@ export default function VideosPage() {
                       <div className="mt-3 w-48 h-1.5 bg-metal-100 rounded-full overflow-hidden mx-auto">
                         <div
                           className="h-full bg-emerald-600 rounded-full transition-all duration-1000"
-                          style={{ width: `${((video.duration_sec - countdown) / video.duration_sec) * 100}%` }}
+                          style={{ width: `${video.duration_sec > 0 ? ((video.duration_sec - countdown) / video.duration_sec) * 100 : 100}%` }}
                         />
                       </div>
+                      {safeVideoUrl(video.url) && (
+                        <a
+                          href={safeVideoUrl(video.url) ?? undefined}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-2 inline-flex min-h-11 items-center gap-1.5 rounded text-sm font-medium text-emerald-700 hover:text-emerald-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                        >
+                          {t("common.action.openVideo")}
+                          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
+                          </svg>
+                        </a>
+                      )}
                     </div>
                   ) : (
                     <span className={`w-14 h-14 rounded-full flex items-center justify-center shadow-sm ring-1 ${

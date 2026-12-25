@@ -32,6 +32,12 @@ function interpolate(template: string, values?: TranslateValues): string {
   );
 }
 
+// French typography: a no-break space before ; : ! ? % » and after «, so the
+// mark never starts a new line. Applied here once instead of in every string.
+function frenchSpacing(text: string): string {
+  return text.replace(/ ([;:!?%»])/g, " $1").replace(/« /g, "« ");
+}
+
 export function LanguageProvider({ children }: { children: ReactNode }) {
   // Server and first client render must agree, so always start at the default
   // and switch to the stored/detected locale once mounted.
@@ -69,7 +75,8 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       // Fall back to English, then to the key itself, so a missing translation
       // never breaks a page or shows an empty string.
       const text = lookup(DICTIONARIES[locale], key) ?? lookup(DICTIONARIES.en, key) ?? key;
-      return interpolate(text, values);
+      const result = interpolate(text, values);
+      return locale === "fr" ? frenchSpacing(result) : result;
     },
     [locale]
   );

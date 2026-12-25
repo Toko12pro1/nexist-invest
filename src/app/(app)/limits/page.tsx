@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney, formatDateTime } from "@/lib/utils";
+import { friendlyError } from "@/lib/friendly-error";
 import { useT } from "@/i18n/LanguageProvider";
 
 /** Shape returned by the get_casino_limits / set_casino_limits RPCs (migration 0005). */
@@ -50,7 +51,7 @@ export default function LimitsPage() {
 
     const { data, error } = await supabase.rpc("get_casino_limits", { p_user_id: user.id });
     if (error || !data) {
-      setLoadError(error?.message || t("limits.errorGeneric"));
+      setLoadError(error ? friendlyError(t, error) : t("limits.errorGeneric"));
     } else {
       apply(data as CasinoLimits);
     }
@@ -89,7 +90,7 @@ export default function LimitsPage() {
     });
     setLimitSaving(false);
 
-    if (error || !data) { setLimitError(error?.message || t("limits.errorGeneric")); return; }
+    if (error || !data) { setLimitError(error ? friendlyError(t, error) : t("limits.errorGeneric")); return; }
     apply(data as CasinoLimits);
     setLimitSaved(true);
   }
@@ -115,7 +116,7 @@ export default function LimitsPage() {
     });
     setExcludeSaving(false);
 
-    if (error || !data) { setExcludeError(error?.message || t("limits.errorGeneric")); return; }
+    if (error || !data) { setExcludeError(error ? friendlyError(t, error) : t("limits.errorGeneric")); return; }
     apply(data as CasinoLimits);
     setExcludeDays("");
     setExcludeSaved(true);

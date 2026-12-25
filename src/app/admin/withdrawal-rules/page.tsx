@@ -31,8 +31,13 @@ export default function AdminWithdrawalRulesPage() {
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
+    const numbers = [form.min, form.max, form.feeBps, form.flatFee, form.lockDays, form.kycThreshold];
+    if (numbers.some((v: string) => v.trim() === "" || !Number.isFinite(Number(v)) || Number(v) < 0)) {
+      alert("Every number must be filled in and 0 or more. Nothing was saved.");
+      return;
+    }
     const supabase = createClient();
-    await supabase.from("withdrawal_rules").update({
+    const { error } = await supabase.from("withdrawal_rules").update({
       min_cents: Math.round(parseFloat(form.min) * 100),
       max_cents: Math.round(parseFloat(form.max) * 100),
       fee_bps: Math.round(parseFloat(form.feeBps) * 100),
@@ -42,6 +47,10 @@ export default function AdminWithdrawalRulesPage() {
       conditions_text: form.conditions,
       updated_at: new Date().toISOString(),
     }).eq("id", 1);
+    if (error) {
+      alert(`Rules NOT saved: ${error.message}`);
+      return;
+    }
     setSaved(true);
     setTimeout(() => setSaved(false), 3000);
   }

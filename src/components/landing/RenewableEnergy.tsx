@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import type { CSSProperties } from "react";
 import Reveal from "@/components/motion/Reveal";
 import { useT } from "@/i18n/LanguageProvider";
 import { bpsToPercent, formatMoney } from "@/lib/utils";
@@ -28,7 +29,7 @@ function PayoutExample({ machine }: { machine?: PublicMachine }) {
         : "";
 
   return (
-    <div className="l-card relative mx-4 -mt-20 p-5 sm:mx-8 sm:p-6">
+    <div className="l-card reveal-item relative mx-4 -mt-20 p-5 sm:mx-8 sm:p-6" style={{ "--nx-i": 2 } as CSSProperties}>
       <p className="l-eyebrow">{t("landing.energy.example.eyebrow")}</p>
       <p className="mt-3 text-base font-semibold text-metal-900">
         {t("landing.energy.example.formulaStart")} <span className="text-metal-500">×</span>{" "}
@@ -76,7 +77,7 @@ export default function RenewableEnergy({ example }: { example?: PublicMachine }
               alt={t("landing.energy.imageAlt")}
               fill
               sizes="(min-width: 1024px) 40vw, 100vw"
-              className="object-cover"
+              className="reveal-media object-cover"
             />
           </div>
           <PayoutExample machine={example} />

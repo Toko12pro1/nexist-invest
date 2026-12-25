@@ -21,8 +21,8 @@ export const auth: Namespace = {
   en: {
     shell: {
       homeAria: "Nexis Invest home",
-      footerRisk: "Investing involves risk. The value of a machine and its payouts are not guaranteed.",
-      appPreview: "App preview",
+      footerRisk: "Investing involves risk: you could lose some or all of the money you invest. Payouts are not guaranteed.",
+      appPreview: "Example screens, for illustration only",
       trustLine: "Deposits by Mobile Money · Every franc on your ledger · Fees shown before you confirm.",
       card: {
         payoutTitle: "Payout credited",
@@ -81,6 +81,7 @@ export const auth: Namespace = {
       signInBlocked: "Your account exists, but sign-in is blocked by a server setting. Please contact support.",
       signUpBlocked: "Your account was created, but sign-in is blocked by a server setting. Please contact support.",
       phoneTaken: "This phone number already has an account.",
+      currentPasswordWrong: "Your current password is incorrect.",
     },
     countries: {
       CM: "Cameroon",
@@ -107,8 +108,8 @@ export const auth: Namespace = {
     shell: {
       homeAria: "Nexis Invest — accueil",
       footerRisk:
-        "Investir comporte des risques. La valeur d'une machine et ses versements ne sont pas garantis.",
-      appPreview: "Aperçu de l'application",
+        "Investir comporte des risques\u00a0: vous pouvez perdre tout ou partie de l’argent investi. Les versements ne sont pas garantis.",
+      appPreview: "Exemples d’écrans, à titre d’illustration",
       trustLine:
         "Dépôts par Mobile Money · Chaque franc inscrit dans votre registre · Frais affichés avant confirmation.",
       card: {
@@ -118,7 +119,7 @@ export const auth: Namespace = {
         machineName: "Machine solaire",
         invested: "Montant investi",
         perCycle: "Rendement par cycle",
-        perCycleValue: "0,75 % · 30 jours",
+        perCycleValue: "0,75\u202f% · 30 jours",
         term: "Durée",
         termValue: "Cycle {current} sur {total}",
         progress: "Jour {day} sur {days} · prochain versement dans {remaining} jours",
@@ -133,29 +134,29 @@ export const auth: Namespace = {
       title: "Connexion",
       subtitle: "Utilisez le numéro de téléphone et le mot de passe de votre inscription.",
       passwordPlaceholder: "Votre mot de passe",
-      forgot: "Mot de passe oublié ?",
+      forgot: "Mot de passe oublié\u202f?",
       resetTitle: "Réinitialiser un mot de passe",
       resetBody:
-        "Nous ne pouvons pas encore envoyer de code par SMS. Contactez le service client Nexis Invest depuis le numéro de téléphone de votre compte : nous vérifierons votre identité avant de vous rendre l'accès.",
+        "Nous ne pouvons pas encore envoyer de code par SMS. Contactez le service client Nexis Invest depuis le numéro de téléphone de votre compte\u00a0: nous vérifierons votre identité avant de vous rendre l’accès.",
       submit: "Se connecter",
       submitting: "Connexion en cours…",
-      noAccount: "Nouveau sur Nexis Invest ?",
+      noAccount: "Nouveau sur Nexis Invest\u202f?",
       visualHeadline: "Vos machines, vos versements et votre portefeuille, réunis sur votre téléphone.",
     },
     register: {
       title: "Créer votre compte",
       subtitle: "Quelques minutes suffisent. Vous vous connecterez avec votre numéro de téléphone.",
-      fullNamePlaceholder: "Tel qu'il figure sur votre pièce d'identité",
+      fullNamePlaceholder: "Tel qu’il figure sur votre pièce d’identité",
       phoneHint: "Ce numéro vous servira à vous connecter.",
       passwordPlaceholder: "Au moins {min} caractères",
       passwordHint: "Au moins {min} caractères. Évitez votre date de naissance ou votre numéro de téléphone.",
       promoPlaceholder: "Saisir le code",
-      promoToggle: "J'ai un code promo",
+      promoToggle: "J’ai un code promo",
       riskAccept:
-        "Je comprends qu'investir comporte des risques et que les rendements ne sont pas garantis.",
+        "Je comprends qu’investir comporte des risques et que les rendements ne sont pas garantis.",
       submit: "Créer le compte",
       submitting: "Création de votre compte…",
-      haveAccount: "Vous avez déjà un compte ?",
+      haveAccount: "Vous avez déjà un compte\u202f?",
       visualHeadline:
         "Ouvrez votre compte avec un numéro de téléphone. Déposez par Mobile Money quand vous le souhaitez.",
     },
@@ -163,7 +164,7 @@ export const auth: Namespace = {
       nameRequired: "Veuillez saisir votre nom complet.",
       phoneRequired: "Veuillez saisir votre numéro de téléphone.",
       phoneInvalid:
-        "Ce numéro de téléphone ne semble pas valide. Vérifiez les chiffres et l'indicatif du pays.",
+        "Ce numéro de téléphone ne semble pas valide. Vérifiez les chiffres et l’indicatif du pays.",
       passwordRequired: "Veuillez saisir votre mot de passe.",
       passwordTooShort: "Utilisez au moins {min} caractères.",
       riskRequired: "Veuillez confirmer que vous comprenez le risque avant de continuer.",
@@ -173,10 +174,11 @@ export const auth: Namespace = {
       signUpBlocked:
         "Votre compte a été créé, mais la connexion est bloquée par un réglage du serveur. Veuillez contacter le service client.",
       phoneTaken: "Un compte existe déjà avec ce numéro de téléphone.",
+      currentPasswordWrong: "Votre mot de passe actuel est incorrect.",
     },
     countries: {
       CM: "Cameroun",
-      CI: "Côte d'Ivoire",
+      CI: "Côte d’Ivoire",
       SN: "Sénégal",
       BJ: "Bénin",
       BF: "Burkina Faso",
@@ -199,8 +201,8 @@ export const auth: Namespace = {
     shell: {
       homeAria: "Nexis Invest — inicio",
       footerRisk:
-        "Invertir conlleva riesgos. El valor de una máquina y sus pagos no están garantizados.",
-      appPreview: "Vista previa de la app",
+        "Invertir conlleva riesgos: puede perder una parte o la totalidad del dinero invertido. Los pagos no están garantizados.",
+      appPreview: "Pantallas de ejemplo, solo ilustrativas",
       trustLine:
         "Depósitos por Mobile Money · Cada franco en su registro · Comisiones mostradas antes de confirmar.",
       card: {
@@ -264,6 +266,7 @@ export const auth: Namespace = {
       signUpBlocked:
         "Su cuenta se creó, pero un ajuste del servidor bloquea el inicio de sesión. Póngase en contacto con la atención al cliente.",
       phoneTaken: "Ya existe una cuenta con este número de teléfono.",
+      currentPasswordWrong: "Su contraseña actual es incorrecta.",
     },
     countries: {
       CM: "Camerún",
@@ -290,8 +293,8 @@ export const auth: Namespace = {
     shell: {
       homeAria: "Nexis Invest — Startseite",
       footerRisk:
-        "Investitionen sind mit Risiken verbunden. Der Wert einer Maschine und ihre Auszahlungen sind nicht garantiert.",
-      appPreview: "App-Vorschau",
+        "Investitionen sind mit Risiken verbunden: Sie können das investierte Geld ganz oder teilweise verlieren. Auszahlungen sind nicht garantiert.",
+      appPreview: "Beispielansichten, nur zur Veranschaulichung",
       trustLine:
         "Einzahlungen per Mobile Money · Jeder Franc in Ihrem Kontobuch · Gebühren vor der Bestätigung sichtbar.",
       card: {
@@ -356,6 +359,7 @@ export const auth: Namespace = {
       signUpBlocked:
         "Ihr Konto wurde erstellt, aber die Anmeldung wird durch eine Servereinstellung blockiert. Bitte wenden Sie sich an den Kundendienst.",
       phoneTaken: "Für diese Telefonnummer besteht bereits ein Konto.",
+      currentPasswordWrong: "Ihr aktuelles Passwort ist falsch.",
     },
     countries: {
       CM: "Kamerun",
@@ -382,8 +386,8 @@ export const auth: Namespace = {
     shell: {
       homeAria: "Nexis Invest — pagina iniziale",
       footerRisk:
-        "Investire comporta dei rischi. Il valore di una macchina e i suoi pagamenti non sono garantiti.",
-      appPreview: "Anteprima dell'app",
+        "Investire comporta dei rischi: può perdere in parte o del tutto il denaro investito. I pagamenti non sono garantiti.",
+      appPreview: "Schermate di esempio, solo illustrative",
       trustLine:
         "Depositi con Mobile Money · Ogni franco nel suo registro movimenti · Commissioni indicate prima della conferma.",
       card: {
@@ -411,7 +415,7 @@ export const auth: Namespace = {
       forgot: "Password dimenticata?",
       resetTitle: "Reimpostare la password",
       resetBody:
-        "Non possiamo ancora inviare codici via SMS. Contatti l'assistenza Nexis Invest dal numero di telefono del suo account: verificheremo la sua identità prima di ripristinare l'accesso.",
+        "Non possiamo ancora inviare codici via SMS. Contatti l’assistenza Nexis Invest dal numero di telefono del suo account: verificheremo la sua identità prima di ripristinare l’accesso.",
       submit: "Accedi",
       submitting: "Accesso in corso…",
       noAccount: "È la prima volta su Nexis Invest?",
@@ -420,14 +424,14 @@ export const auth: Namespace = {
     register: {
       title: "Crei il suo account",
       subtitle: "Bastano pochi minuti. Accederà con il suo numero di telefono.",
-      fullNamePlaceholder: "Come appare sul suo documento d'identità",
+      fullNamePlaceholder: "Come appare sul suo documento d’identità",
       phoneHint: "Userà questo numero per accedere.",
       passwordPlaceholder: "Almeno {min} caratteri",
       passwordHint: "Almeno {min} caratteri. Eviti la sua data di nascita e il suo numero di telefono.",
       promoPlaceholder: "Inserisca il codice",
       promoToggle: "Ho un codice promozionale",
       riskAccept: "Comprendo che investire comporta dei rischi e che i rendimenti non sono garantiti.",
-      submit: "Crea l'account",
+      submit: "Crea l’account",
       submitting: "Creazione del suo account…",
       haveAccount: "Ha già un account?",
       visualHeadline:
@@ -443,14 +447,15 @@ export const auth: Namespace = {
       riskRequired: "Confermi di aver compreso il rischio prima di continuare.",
       invalidCredentials: "Numero di telefono o password non corretti.",
       signInBlocked:
-        "Il suo account esiste, ma l'accesso è bloccato da un'impostazione del server. Contatti l'assistenza.",
+        "Il suo account esiste, ma l’accesso è bloccato da un’impostazione del server. Contatti l’assistenza.",
       signUpBlocked:
-        "Il suo account è stato creato, ma l'accesso è bloccato da un'impostazione del server. Contatti l'assistenza.",
+        "Il suo account è stato creato, ma l’accesso è bloccato da un’impostazione del server. Contatti l’assistenza.",
       phoneTaken: "Esiste già un account con questo numero di telefono.",
+      currentPasswordWrong: "La password attuale non è corretta.",
     },
     countries: {
       CM: "Camerun",
-      CI: "Costa d'Avorio",
+      CI: "Costa d’Avorio",
       SN: "Senegal",
       BJ: "Benin",
       BF: "Burkina Faso",

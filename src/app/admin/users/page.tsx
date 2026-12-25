@@ -39,16 +39,19 @@ export default function AdminUsersPage() {
     setLedger(data || []);
   }
 
+  // Every action reports failure: a silent no-op would leave the admin believing it worked.
   async function toggleFreeze(userId: string, frozen: boolean) {
     const supabase = createClient();
-    await supabase.from("profiles").update({ frozen: !frozen }).eq("id", userId);
+    const { error } = await supabase.from("profiles").update({ frozen: !frozen }).eq("id", userId);
+    if (error) { alert(`Could not update the account: ${error.message}`); return; }
     load();
     if (selected?.id === userId) setSelected({ ...selected, frozen: !frozen });
   }
 
   async function updateKyc(userId: string, status: string) {
     const supabase = createClient();
-    await supabase.from("profiles").update({ kyc_status: status }).eq("id", userId);
+    const { error } = await supabase.from("profiles").update({ kyc_status: status }).eq("id", userId);
+    if (error) { alert(`Could not update KYC status: ${error.message}`); return; }
     load();
     if (selected?.id === userId) setSelected({ ...selected, kyc_status: status });
   }
@@ -59,11 +62,16 @@ export default function AdminUsersPage() {
     if (isNaN(cents) || cents === 0) return;
 
     const supabase = createClient();
-    await supabase.rpc("admin_adjust_balance", {
+    const { error } = await supabase.rpc("admin_adjust_balance", {
       p_user_id: selected.id,
       p_amount_cents: cents,
       p_reason: adjustReason,
     });
+    if (error) {
+      // Keep the amount and reason in the form so the admin can correct and retry.
+      alert(`Balance NOT adjusted: ${error.message}`);
+      return;
+    }
 
     setAdjustAmount("");
     setAdjustReason("");

@@ -19,6 +19,10 @@ type NavLink = (typeof NAV_LINKS)[number];
 const focusRing =
   "rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/50 focus-visible:ring-offset-2 focus-visible:ring-offset-white";
 
+/* A hairline that draws in under the hovered or focused link (transform only). */
+const navUnderline =
+  "relative after:pointer-events-none after:absolute after:inset-x-0 after:-bottom-1.5 after:h-px after:origin-left after:scale-x-0 after:bg-emerald-600 after:transition-transform after:duration-300 after:ease-out-quint hover:after:scale-x-100 focus-visible:after:scale-x-100";
+
 export default function Header() {
   const t = useT();
   const [scrolled, setScrolled] = useState(false);
@@ -51,7 +55,7 @@ export default function Header() {
 
   return (
     <header
-      className={`sticky top-0 z-50 border-b transition-[background-color,border-color,box-shadow] duration-300 ${
+      className={`sticky top-0 z-50 border-b transition-[background-color,border-color,box-shadow] duration-300 ease-out ${
         solid
           ? "border-metal-100 bg-white/85 shadow-[0_8px_24px_-18px_rgba(27,33,40,0.35)] backdrop-blur-xl"
           : "border-transparent bg-transparent"
@@ -66,7 +70,7 @@ export default function Header() {
           <ul className="flex items-center gap-8 text-sm font-medium text-metal-600">
             {NAV_LINKS.map((link: NavLink) => (
               <li key={link.href}>
-                <a href={link.href} className={`transition-colors duration-200 hover:text-metal-900 ${focusRing}`}>
+                <a href={link.href} className={`transition-colors duration-200 hover:text-metal-900 ${navUnderline} ${focusRing}`}>
                   {t(link.key)}
                 </a>
               </li>
@@ -95,7 +99,7 @@ export default function Header() {
         </div>
       </div>
 
-      <div id="mobile-menu" hidden={!open} className="border-t border-metal-100 bg-white lg:hidden">
+      <div id="mobile-menu" hidden={!open} className="animate-nx-drop border-t border-metal-100 bg-white lg:hidden">
         <nav aria-label={t("landing.header.navMobile")} className="mx-auto max-w-7xl px-4 pb-6 pt-2 sm:px-6">
           <ul className="divide-y divide-metal-100">
             {NAV_LINKS.map((link: NavLink) => (

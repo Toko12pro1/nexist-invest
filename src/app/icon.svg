@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- The X mark from the Nexis Invest logo (swoosh + hairline) in silver on graphite. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3A4450"/>
+      <stop offset="1" stop-color="#1B2128"/>
+    </linearGradient>
+    <linearGradient id="silver" x1="0" y1="28" x2="0" y2="164" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="0.5" stop-color="#E3E7EB"/>
+      <stop offset="1" stop-color="#AEB7C0"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#bg)"/>
+  <g transform="translate(31 33.5) scale(0.4) translate(-198.5 -95.5)">
+    <path d="M153.5 88 L221.5 160" stroke="url(#silver)" stroke-width="13" fill="none" stroke-linecap="round"/>
+    <path fill="url(#silver)" stroke="url(#silver)" stroke-width="3" stroke-linejoin="round" d="M146 160 L176 160 Q172.3 159.8 172 155.5 L235.5 72.8 C244 64 251 52 248 42 C246 37 243 34 240 32 C243 40 240 54 228.5 67.2 L155.2 155.5 Q154.5 159.8 146 160 Z"/>
+  </g>
+</svg>

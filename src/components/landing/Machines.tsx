@@ -6,7 +6,7 @@ import Reveal from "@/components/motion/Reveal";
 import { useT } from "@/i18n/LanguageProvider";
 import { bpsToPercent, formatMoney } from "@/lib/utils";
 import { CATEGORIES, annualEstimate, type Category, type PublicMachine } from "./data";
-import { Icon } from "./icons";
+import { Icon, type IconName } from "./icons";
 import SectionHeading from "./SectionHeading";
 
 const CARD_SIZES = "(min-width: 1280px) 300px, (min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw";
@@ -18,22 +18,78 @@ function cycleText(t: Translate, days: number): string {
   return days === 1 ? t("landing.cycle.daily") : t("landing.cycle.every", { days });
 }
 
-function CategoryPhoto({ category }: { category: Category }) {
+/**
+ * Category photo with its label. A category this build does not know yet (added in
+ * the database later) gets a neutral panel instead of another category's photo.
+ */
+function CategoryPhoto({ category }: { category: Category | null }) {
   const t = useT();
   return (
     <div className="relative aspect-[16/10] overflow-hidden bg-linear-to-br from-metal-200 to-metal-100">
-      <Image
-        src={`/images/machine-${category}.jpg`}
-        alt={t(`landing.categories.${category}.alt`)}
-        fill
-        sizes={CARD_SIZES}
-        className="object-cover transition-transform duration-700 ease-out-expo group-hover:scale-[1.04]"
-      />
-      <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1 text-xs font-semibold text-metal-800 shadow-sm backdrop-blur">
-        <Icon name={category} className="h-4 w-4 text-emerald-700" />
-        {t(`landing.categories.${category}.label`)}
-      </span>
+      {category ? (
+        <>
+          <Image
+            src={`/images/machine-${category}.jpg`}
+            alt={t(`landing.categories.${category}.alt`)}
+            fill
+            sizes={CARD_SIZES}
+            className="object-cover transition-transform duration-700 ease-out-expo group-hover:scale-[1.04]"
+          />
+          <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1 text-xs font-semibold text-metal-800 shadow-sm backdrop-blur">
+            <Icon name={category} className="h-4 w-4 text-emerald-700" />
+            {t(`landing.categories.${category}.label`)}
+          </span>
+        </>
+      ) : (
+        <div className="absolute inset-0 flex items-center justify-center" aria-hidden="true">
+          <Icon name="building" className="h-10 w-10 text-metal-400" />
+        </div>
+      )}
     </div>
+  );
+}
+
+const MINING_STEPS = ["fund", "run", "earn"] as const;
+type MiningStep = (typeof MINING_STEPS)[number];
+const MINING_STEP_ICONS: Record<MiningStep, IconName> = { fund: "mining", run: "bolt", earn: "payout" };
+
+/** Short "How a mining machine works" explainer, always shown with its risk line. */
+function MiningExplainer() {
+  const t = useT();
+  return (
+    <Reveal className="mt-16 lg:mt-20">
+      <section aria-labelledby="mining-explainer-title" className="l-card p-6 sm:p-8 lg:p-10">
+        <div className="max-w-2xl">
+          <p className="l-eyebrow">
+            <Icon name="mining" className="h-4 w-4" />
+            {t("landing.machines.mining.eyebrow")}
+          </p>
+          <h3 id="mining-explainer-title" className="mt-3 text-2xl font-semibold tracking-tight text-metal-900">
+            {t("landing.machines.mining.title")}
+          </h3>
+        </div>
+
+        <ol className="mt-8 grid gap-6 md:grid-cols-3">
+          {MINING_STEPS.map((step: MiningStep) => (
+            <li key={step} className="flex gap-4 md:flex-col md:gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100">
+                <Icon name={MINING_STEP_ICONS[step]} className="h-5 w-5" />
+              </span>
+              <div>
+                <p className="font-semibold text-metal-900">{t(`landing.machines.mining.steps.${step}.title`)}</p>
+                <p className="mt-1 text-sm leading-relaxed text-metal-600">{t(`landing.machines.mining.steps.${step}.text`)}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+
+        <div className="mt-8 rounded-xl bg-amber-50 p-4 ring-1 ring-amber-200 sm:flex sm:items-baseline sm:gap-3">
+          <p className="shrink-0 text-sm font-semibold text-amber-900">{t("landing.machines.mining.riskTitle")}</p>
+          <p className="mt-1 text-sm leading-relaxed text-amber-900 sm:mt-0">{t("landing.machines.mining.risk")}</p>
+        </div>
+        <p className="mt-4 text-sm text-metal-500">{t("landing.machines.mining.details")}</p>
+      </section>
+    </Reveal>
   );
 }
 
@@ -154,7 +210,7 @@ export default function Machines({ machines }: { machines: PublicMachine[] }) {
           <>
             <ul className="mt-12 grid gap-6 sm:grid-cols-2 lg:mt-14 xl:grid-cols-4">
               {CATEGORIES.map((category: Category, i: number) => (
-                <Reveal as="li" key={category} delay={i * 100}>
+                <Reveal as="li" key={category} delay={(i % 4) * 100}>
                   <CategoryCard category={category} />
                 </Reveal>
               ))}
@@ -172,6 +228,8 @@ export default function Machines({ machines }: { machines: PublicMachine[] }) {
             .
           </p>
         )}
+
+        <MiningExplainer />
       </div>
     </section>
   );

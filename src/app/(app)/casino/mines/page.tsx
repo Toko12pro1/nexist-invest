@@ -4,7 +4,9 @@ import { useEffect, useState, useCallback, type CSSProperties } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney } from "@/lib/utils";
-import { useT } from "@/i18n/LanguageProvider";
+import { useLanguage } from "@/i18n/LanguageProvider";
+import { friendlyError } from "@/lib/friendly-error";
+import { formatMultiplier } from "../format";
 import styles from "../casino.module.css";
 
 const GRID_SIZE = 25;
@@ -42,7 +44,7 @@ function MineIcon() {
 }
 
 export default function MinesPage() {
-  const t = useT();
+  const { t, locale } = useLanguage();
   const [balance, setBalance] = useState(0);
   const [userId, setUserId] = useState("");
   const [gameId, setGameId] = useState("");
@@ -105,7 +107,7 @@ export default function MinesPage() {
   const startGame = useCallback(async () => {
     if (!gameId || !userId) return;
     setError("");
-    const cents = Math.round(parseFloat(betAmount) * 100);
+    const cents = Math.floor(parseFloat(betAmount)) * 100; // whole francs
     if (isNaN(cents) || cents <= 0) { setError(t("casino.common.invalidAmount")); return; }
     if (cents < minBet) { setError(t("casino.common.minBet", { amount: formatMoney(minBet) })); return; }
     if (cents > maxBet) { setError(t("casino.common.maxBet", { amount: formatMoney(maxBet) })); return; }
@@ -123,7 +125,7 @@ export default function MinesPage() {
       p_mine_count: mineCount,
     });
 
-    if (rpcError) { setError(rpcError.message); setLoading(false); return; }
+    if (rpcError) { setError(friendlyError(t, rpcError)); setLoading(false); return; }
 
     setRoundId(data.round_id);
     setTiles(Array(GRID_SIZE).fill("hidden"));
@@ -146,7 +148,7 @@ export default function MinesPage() {
       p_tile_index: index,
     });
 
-    if (rpcError) { setError(rpcError.message); setLoading(false); return; }
+    if (rpcError) { setError(friendlyError(t, rpcError)); setLoading(false); return; }
 
     const newTiles = [...tiles];
     if (data.is_mine) {
@@ -165,7 +167,7 @@ export default function MinesPage() {
       setRevealedCount((prev) => prev + 1);
     }
     setLoading(false);
-  }, [roundId, gameOver, tiles, loading, userId]);
+  }, [roundId, gameOver, tiles, loading, userId, t]);
 
   const cashOut = useCallback(async () => {
     if (!roundId || gameOver || loading) return;
@@ -177,7 +179,7 @@ export default function MinesPage() {
       p_round_id: roundId,
     });
 
-    if (rpcError) { setError(rpcError.message); setLoading(false); return; }
+    if (rpcError) { setError(friendlyError(t, rpcError)); setLoading(false); return; }
 
     const newTiles = [...tiles];
     if (data.mine_positions) {
@@ -191,7 +193,7 @@ export default function MinesPage() {
     setWon(true);
     setBalance(data.new_balance);
     setLoading(false);
-  }, [roundId, gameOver, tiles, loading, userId]);
+  }, [roundId, gameOver, tiles, loading, userId, t]);
 
   const resetGame = () => {
     setRoundId(null);
@@ -319,8 +321,8 @@ export default function MinesPage() {
               {active && (
                 <div className="mb-4 grid grid-cols-3 gap-px overflow-hidden rounded-xl border border-metal-100 bg-metal-100">
                   <div className="bg-metal-50 px-2 py-3 text-center"><div className="mb-1 text-xs text-metal-500">{revealedCount > 0 ? t("casino.mines.currentPayout") : t("casino.mines.current")}</div><div className="text-sm font-semibold tabular-nums text-emerald-700">{revealedCount > 0 ? formatMoney(currentPayout) : "—"}</div></div>
-                  <div className="bg-metal-50 px-2 py-3 text-center"><div className="mb-1 text-xs text-metal-500">{t("casino.common.multiplier")}</div><div className="text-sm font-semibold tabular-nums text-amber-700">{currentMultiplier.toFixed(2)}x</div></div>
-                  <div className="bg-metal-50 px-2 py-3 text-center"><div className="mb-1 text-xs text-metal-500">{t("casino.mines.nextTile")}</div><div className="text-sm font-semibold tabular-nums text-metal-900">{nextMultiplier.toFixed(2)}x</div></div>
+                  <div className="bg-metal-50 px-2 py-3 text-center"><div className="mb-1 text-xs text-metal-500">{t("casino.common.multiplier")}</div><div className="text-sm font-semibold tabular-nums text-amber-700">{formatMultiplier(locale, currentMultiplier)}</div></div>
+                  <div className="bg-metal-50 px-2 py-3 text-center"><div className="mb-1 text-xs text-metal-500">{t("casino.mines.nextTile")}</div><div className="text-sm font-semibold tabular-nums text-metal-900">{formatMultiplier(locale, nextMultiplier)}</div></div>
                 </div>
               )}
 
@@ -424,7 +426,7 @@ export default function MinesPage() {
                   return (
                     <div key={n} className={`flex justify-between py-2 text-sm transition-colors ${reached ? "text-metal-900" : ""}`}>
                       <span className={reached ? "font-medium text-emerald-700" : "text-metal-500"}>{t(n > 1 ? "casino.mines.tilesSafeMany" : "casino.mines.tilesSafeOne", { count: n })}</span>
-                      <span className="font-semibold tabular-nums text-amber-700">{calcMultiplier(mineCount, n, houseEdgeBps).toFixed(2)}x</span>
+                      <span className="font-semibold tabular-nums text-amber-700">{formatMultiplier(locale, calcMultiplier(mineCount, n, houseEdgeBps))}</span>
                     </div>
                   );
                 })}

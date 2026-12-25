@@ -18,7 +18,8 @@ export default function AdminDepositsPage() {
     const supabase = createClient();
     let query = supabase.from("deposits").select("*, profiles(phone, full_name)").order("created_at", { ascending: false });
     if (filter !== "all") query = query.eq("status", filter);
-    const { data } = await query;
+    const { data, error } = await query;
+    if (error) alert(`Could not load deposits: ${error.message}`);
     setDeposits(data || []);
   }
 
@@ -27,14 +28,24 @@ export default function AdminDepositsPage() {
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
 
+    // Report failures: a silent no-op here would leave the admin believing a deposit was credited.
     if (status === "approved") {
-      await supabase.rpc("approve_deposit", { p_deposit_id: id, p_admin_id: user?.id });
+      const { error } = await supabase.rpc("approve_deposit", { p_deposit_id: id, p_admin_id: user?.id });
+      if (error) alert(`Could not approve this deposit: ${error.message}`);
     } else {
-      await supabase.from("deposits").update({
-        status: "rejected",
-        reviewed_by: user?.id,
-        reviewed_at: new Date().toISOString(),
-      }).eq("id", id);
+      // Only a still-pending deposit may be rejected (guards against a double click or a parallel approval).
+      const { data, error } = await supabase
+        .from("deposits")
+        .update({
+          status: "rejected",
+          reviewed_by: user?.id,
+          reviewed_at: new Date().toISOString(),
+        })
+        .eq("id", id)
+        .eq("status", "pending")
+        .select("id");
+      if (error) alert(`Could not reject this deposit: ${error.message}`);
+      else if (!data || data.length === 0) alert("This deposit was already reviewed. The list has been refreshed.");
     }
 
     setProcessing(null);
@@ -77,7 +88,11 @@ export default function AdminDepositsPage() {
                   <td className="text-right whitespace-nowrap tabular-nums font-semibold text-metal-900">{formatMoney(d.amount_cents)}</td>
                   <td><PaymentMethodTag code={d.method} /></td>
                   <td>
-                    <span className="font-mono text-xs text-metal-700 bg-metal-50 ring-1 ring-metal-100 rounded px-1.5 py-0.5">{d.reference}</span>
+                    {d.reference ? (
+                      <span className="font-mono text-xs text-metal-700 bg-metal-50 ring-1 ring-metal-100 rounded px-1.5 py-0.5">{d.reference}</span>
+                    ) : (
+                      <span className="text-metal-400">—</span>
+                    )}
                   </td>
                   <td><span className={`${statusColor(d.status)} capitalize`}>{d.status}</span></td>
                   <td className="text-right">

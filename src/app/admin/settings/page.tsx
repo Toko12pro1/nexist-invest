@@ -3,8 +3,12 @@
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatDateTime } from "@/lib/utils";
+import { isValidUssdTemplate, normalizeUssdTemplate, USSD_TEMPLATE_MAX_LENGTH } from "@/lib/ussd";
 import { FieldHint, Switch } from "../_components/ui";
 import { PaymentMethodTag } from "../_components/PaymentMethodTag";
+
+/** Only these reach the Deposit page: they are the ones credited automatically from the operator SMS. */
+const SMS_METHODS = ["mtn_momo", "orange_money"];
 
 const FLAG_LABELS: Record<string, { label: string; desc: string }> = {
   real_money_enabled: { label: "Real Money", desc: "Enable real-money deposits and payouts." },
@@ -23,12 +27,15 @@ type PaymentMethodRow = {
   withdrawals_enabled: boolean;
   sort_order: number;
   updated_at: string | null;
+  // Added by migration 0006; undefined until that migration has run.
+  ussd_template?: string | null;
 };
 
 type MethodDraft = {
   account_number: string;
   account_name: string;
   instructions: string;
+  ussd_template: string;
   deposits_enabled: boolean;
   withdrawals_enabled: boolean;
 };
@@ -40,6 +47,7 @@ function toDraft(m: PaymentMethodRow): MethodDraft {
     account_number: m.account_number ?? "",
     account_name: m.account_name ?? "",
     instructions: m.instructions ?? "",
+    ussd_template: m.ussd_template ?? "",
     deposits_enabled: Boolean(m.deposits_enabled),
     withdrawals_enabled: Boolean(m.withdrawals_enabled),
   };
@@ -51,9 +59,19 @@ function isDirty(m: PaymentMethodRow, d: MethodDraft): boolean {
     base.account_number !== d.account_number ||
     base.account_name !== d.account_name ||
     base.instructions !== d.instructions ||
+    base.ussd_template !== d.ussd_template ||
     base.deposits_enabled !== d.deposits_enabled ||
     base.withdrawals_enabled !== d.withdrawals_enabled
   );
+}
+
+/** Same rule as the database check in 0006. Empty means "no quick-pay code". Returns an error or null. */
+function ussdTemplateError(raw: string): string | null {
+  const value = normalizeUssdTemplate(raw);
+  if (value === "") return null;
+  if (value.length > USSD_TEMPLATE_MAX_LENGTH) return `At most ${USSD_TEMPLATE_MAX_LENGTH} characters.`;
+  if (!isValidUssdTemplate(value)) return "Use only digits, *, # and the placeholders {number} and {amount}.";
+  return null;
 }
 
 export default function AdminSettingsPage() {
@@ -113,19 +131,38 @@ export default function AdminSettingsPage() {
   async function saveMethod(code: string) {
     const draft = drafts[code];
     if (!draft) return;
+
+    const templateError = ussdTemplateError(draft.ussd_template);
+    if (templateError) {
+      setFeedback((prev: Record<string, Feedback>) => ({
+        ...prev,
+        [code]: { kind: "error", message: `Quick-pay USSD code: ${templateError}` },
+      }));
+      return;
+    }
+
     setSavingMethod(code);
+
+    const update: Record<string, string | boolean | null> = {
+      account_number: draft.account_number.trim(),
+      account_name: draft.account_name.trim(),
+      instructions: draft.instructions.trim(),
+      deposits_enabled: draft.deposits_enabled,
+      withdrawals_enabled: draft.withdrawals_enabled,
+      updated_at: new Date().toISOString(),
+    };
+    // Only send the column once migration 0006 has added it, so saving the
+    // other fields keeps working on a database that has not been migrated yet.
+    const row = methods.find((m: PaymentMethodRow) => m.code === code);
+    if (row && "ussd_template" in row) {
+      const template = normalizeUssdTemplate(draft.ussd_template);
+      update.ussd_template = template === "" ? null : template;
+    }
 
     const supabase = createClient();
     const { data, error } = await supabase
       .from("payment_methods")
-      .update({
-        account_number: draft.account_number.trim(),
-        account_name: draft.account_name.trim(),
-        instructions: draft.instructions.trim(),
-        deposits_enabled: draft.deposits_enabled,
-        withdrawals_enabled: draft.withdrawals_enabled,
-        updated_at: new Date().toISOString(),
-      })
+      .update(update)
       .eq("code", code)
       .select();
 
@@ -158,6 +195,7 @@ export default function AdminSettingsPage() {
           <h2 id="payment-methods-title" className="text-base font-semibold text-metal-900">Payment methods</h2>
           <p className="mt-1 mb-4 text-sm text-metal-500">
             Users see these details on the Deposit page. A method&apos;s payment card stays hidden until its number is filled in.
+            Only MTN MoMo and Orange Money are offered for deposits, because those are credited automatically from the payment SMS.
           </p>
 
           {methodsError && (
@@ -173,6 +211,8 @@ export default function AdminSettingsPage() {
               const dirty = isDirty(m, draft);
               const fb = feedback[m.code];
               const hidden = draft.account_number.trim() === "";
+              const smsMethod = SMS_METHODS.includes(m.code);
+              const templateError = ussdTemplateError(draft.ussd_template);
               const id = (field: string) => `pm-${m.code}-${field}`;
               return (
                 <form
@@ -188,7 +228,9 @@ export default function AdminSettingsPage() {
                       <span className="text-sm font-semibold text-metal-900">{m.label}</span>
                     </PaymentMethodTag>
                     <div className="flex flex-wrap items-center gap-2">
-                      {hidden ? (
+                      {!smsMethod ? (
+                        <span className="badge-neutral">Not offered on Deposit</span>
+                      ) : hidden ? (
                         <span className="badge-warning">Hidden: no number</span>
                       ) : draft.deposits_enabled ? (
                         <span className="badge-success">Visible on Deposit</span>
@@ -238,11 +280,42 @@ export default function AdminSettingsPage() {
                         value={draft.instructions}
                         onChange={(e) => updateDraft(m.code, { instructions: e.target.value })}
                         className="input-field text-sm resize-y"
-                        placeholder="e.g. Dial #150*… or use the MoMo app, then enter your reference code in the note."
+                        placeholder="e.g. Payments from the phone number on the account are credited automatically."
                         aria-describedby={id("instructions-hint")}
                       />
                       <FieldHint id={id("instructions-hint")}>Shown to users next to the number on the Deposit page.</FieldHint>
                     </div>
+
+                    {smsMethod && (
+                      <div>
+                        <label htmlFor={id("ussd")} className="label">Quick-pay USSD code</label>
+                        <input
+                          id={id("ussd")}
+                          type="text"
+                          inputMode="text"
+                          autoComplete="off"
+                          autoCapitalize="off"
+                          spellCheck={false}
+                          maxLength={USSD_TEMPLATE_MAX_LENGTH + 20}
+                          value={draft.ussd_template}
+                          onChange={(e) => updateDraft(m.code, { ussd_template: e.target.value })}
+                          className="input-field text-sm font-mono"
+                          placeholder="*…*{number}*{amount}#"
+                          aria-invalid={templateError ? true : undefined}
+                          aria-describedby={templateError ? `${id("ussd-hint")} ${id("ussd-error")}` : id("ussd-hint")}
+                        />
+                        <FieldHint id={id("ussd-hint")}>
+                          Optional. The code your operator uses to send money, with {"{number}"} and {"{amount}"} where the
+                          merchant number and amount go — e.g. a code ending in *{"{number}"}*{"{amount}"}#. Test it on your
+                          own phone before saving.
+                        </FieldHint>
+                        {templateError && (
+                          <p id={id("ussd-error")} role="alert" className="mt-1.5 text-xs font-medium text-red-700">
+                            {templateError}
+                          </p>
+                        )}
+                      </div>
+                    )}
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="flex items-center justify-between gap-4 rounded-xl border border-metal-100 bg-metal-50 px-4 py-3">

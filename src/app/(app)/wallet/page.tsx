@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney, formatDateTime } from "@/lib/utils";
@@ -23,6 +23,49 @@ function entryLabel(t: (key: string) => string, type: string): string {
   const label = t(key);
   if (label !== key) return label;
   return type.replace(/_/g, " ").replace(/\b\w/g, (c: string) => c.toUpperCase());
+}
+
+/** Rows fade in one after another; the stagger stops after 12 rows so long lists stay quick. */
+const rowStyle = (i: number): CSSProperties => ({ "--nx-i": Math.min(i, 12) }) as CSSProperties;
+
+function Bone({ className }: { className: string }) {
+  return <span aria-hidden="true" className={`nx-skeleton block ${className}`} />;
+}
+
+/** Same shapes as the loaded wallet, so nothing jumps when the data arrives. */
+function WalletSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" aria-busy="true">
+      <span className="sr-only">{label}</span>
+      <div className="card mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+        <div className="flex items-center gap-4">
+          <Bone className="w-11 h-11 shrink-0 rounded-xl" />
+          <div>
+            <Bone className="h-3 w-28 rounded-full" />
+            <Bone className="mt-2.5 h-8 w-44 rounded-lg" />
+          </div>
+        </div>
+        <div className="flex gap-3">
+          <Bone className="h-10 flex-1 sm:flex-none sm:w-28 rounded-xl" />
+          <Bone className="h-10 flex-1 sm:flex-none sm:w-28 rounded-xl" />
+        </div>
+      </div>
+      <div className="flex items-center gap-2 mb-4 pb-2">
+        {[0, 1, 2].map((i: number) => (
+          <Bone key={i} className="h-7 w-20 rounded-full" />
+        ))}
+      </div>
+      <div className="card !p-0">
+        {[0, 1, 2, 3, 4].map((i: number) => (
+          <div key={i} className="flex items-center justify-between gap-4 px-4 py-4 border-b border-metal-100 last:border-0">
+            <Bone className="h-3.5 w-32 rounded-full" />
+            <span aria-hidden="true" className="nx-skeleton hidden sm:block h-3.5 w-24 rounded-full" />
+            <Bone className="h-3.5 w-20 rounded-full" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export default function WalletPage() {
@@ -52,22 +95,27 @@ export default function WalletPage() {
   const entryTypes = ["all", ...new Set(entries.map((e) => e.entry_type))];
   const filtered = filter === "all" ? entries : entries.filter((e) => e.entry_type === filter);
 
+  const header = (
+    <div className="page-header">
+      <h1>{t("app.wallet.title")}</h1>
+      <p>{t("app.wallet.subtitle")}</p>
+    </div>
+  );
+
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="w-8 h-8 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin" />
+      <div>
+        {header}
+        <WalletSkeleton label={t("common.status.loading")} />
       </div>
     );
   }
 
   return (
     <div>
-      <div className="page-header">
-        <h1>{t("app.wallet.title")}</h1>
-        <p>{t("app.wallet.subtitle")}</p>
-      </div>
+      {header}
 
-      <div className="card mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+      <div className="card mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5 animate-nx-fade">
         <div className="flex items-center gap-4">
           <span className="w-11 h-11 shrink-0 rounded-xl bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/10 flex items-center justify-center">
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} aria-hidden="true">
@@ -91,7 +139,7 @@ export default function WalletPage() {
             key={type}
             onClick={() => setFilter(type)}
             aria-pressed={filter === type}
-            className={`whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+            className={`whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs font-medium border transition duration-200 ease-out active:scale-[0.97] active:duration-75 ${
               filter === type
                 ? "bg-emerald-50 text-emerald-800 border-emerald-200"
                 : "bg-white text-metal-600 border-metal-200 hover:text-metal-900 hover:border-metal-300"
@@ -125,8 +173,8 @@ export default function WalletPage() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((entry) => (
-                <tr key={entry.id}>
+              {filtered.map((entry, i) => (
+                <tr key={entry.id} className="nx-stagger-fade" style={rowStyle(i)}>
                   <td className="whitespace-nowrap">{formatDateTime(entry.created_at)}</td>
                   <td className="whitespace-nowrap">{entryLabel(t, entry.entry_type)}</td>
                   <td className={`text-right font-semibold whitespace-nowrap tabular-nums ${entry.amount_cents >= 0 ? "text-emerald-700" : "text-metal-900"}`}>

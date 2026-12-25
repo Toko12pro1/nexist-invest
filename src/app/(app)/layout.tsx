@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, useEffect, type ReactNode } from "react";
+import { useState, useEffect, useRef, type ReactNode } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { formatPhone } from "@/lib/phone";
 import NexisLogo from "@/components/brand/NexisLogo";
+import { prefersReducedMotion, useIsoLayoutEffect } from "@/components/motion/env";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import { useT } from "@/i18n/LanguageProvider";
 
@@ -58,6 +59,25 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [user, setUser] = useState<SidebarUser | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const lastPathname = useRef(pathname);
+
+  // On route change the new page settles in (fade + 8px rise, 320 ms). Runs before paint so
+  // the new page never flashes in first; skipped on first load and with reduced motion.
+  // The Web Animations API leaves nothing behind once finished and never remounts the page.
+  useIsoLayoutEffect(() => {
+    if (lastPathname.current === pathname) return;
+    lastPathname.current = pathname;
+    const el = contentRef.current;
+    if (!el || typeof el.animate !== "function" || prefersReducedMotion()) return;
+    el.animate(
+      [
+        { opacity: 0, transform: "translateY(8px)" },
+        { opacity: 1, transform: "none" },
+      ],
+      { duration: 320, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+    );
+  }, [pathname]);
 
   useEffect(() => {
     const supabase = createClient();
@@ -110,7 +130,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
       {/* Sidebar */}
       <aside className={cn(
-        "fixed top-0 left-0 z-50 h-full w-64 bg-white border-r border-metal-100 flex flex-col transition-transform duration-200 lg:translate-x-0 lg:sticky lg:top-0 lg:h-screen lg:z-auto shrink-0",
+        "fixed top-0 left-0 z-50 h-full w-64 bg-white border-r border-metal-100 flex flex-col transition-transform duration-300 ease-out-quint lg:translate-x-0 lg:sticky lg:top-0 lg:h-screen lg:z-auto shrink-0",
         sidebarOpen ? "translate-x-0 shadow-xl shadow-metal-900/10" : "-translate-x-full"
       )}>
         <div className="h-16 flex items-center justify-between px-5 border-b border-metal-100 shrink-0">
@@ -140,20 +160,20 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 onClick={() => setSidebarOpen(false)}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "group relative flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors",
+                  "group relative flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition duration-200 ease-out active:scale-[0.99] active:duration-75",
                   active
                     ? "bg-emerald-50 text-emerald-800"
                     : "text-metal-600 hover:bg-metal-50 hover:text-metal-900"
                 )}
               >
                 {active && (
-                  <span aria-hidden="true" className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-emerald-600" />
+                  <span aria-hidden="true" className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-emerald-600 origin-center animate-nx-indicator" />
                 )}
                 <NavIcon
                   name={item.icon}
                   className={cn(
-                    "w-5 h-5 shrink-0 transition-colors",
-                    active ? "text-emerald-700" : "text-metal-400 group-hover:text-metal-600"
+                    "w-5 h-5 shrink-0 transition duration-200 ease-out",
+                    active ? "text-emerald-700" : "text-metal-400 group-hover:text-metal-600 group-hover:translate-x-0.5"
                   )}
                 />
                 {t(item.labelKey)}
@@ -222,7 +242,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         </header>
 
         <main className="flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
-          <div className="mx-auto w-full max-w-6xl">
+          <div ref={contentRef} className="mx-auto w-full max-w-6xl">
             {children}
           </div>
         </main>

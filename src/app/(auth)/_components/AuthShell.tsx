@@ -61,7 +61,7 @@ export default function AuthShell({ children, visualHeadline }: AuthShellProps) 
           </span>
 
           {/* Payout notification (illustration) */}
-          <div className="absolute left-8 top-[12%] w-[17.5rem] animate-nx-float xl:left-12">
+          <div className="absolute left-8 top-[12%] w-[19.5rem] animate-nx-float xl:left-12">
             <div className="l-card flex items-center gap-3 p-4">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/15">
                 <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
@@ -74,15 +74,15 @@ export default function AuthShell({ children, visualHeadline }: AuthShellProps) 
                   <span className="text-[11px] text-metal-400">09:00</span>
                 </div>
                 <div className="mt-0.5 flex items-baseline justify-between gap-2">
-                  <span className="truncate text-xs text-metal-500">{t("auth.shell.card.payoutDetail", { cycle: 3 })}</span>
-                  <span className="text-sm font-semibold tabular-nums text-emerald-700">+{formatMoney(375000)}</span>
+                  <span className="min-w-0 truncate text-xs text-metal-500">{t("auth.shell.card.payoutDetail", { cycle: 3 })}</span>
+                  <span className="shrink-0 whitespace-nowrap text-sm font-semibold tabular-nums text-emerald-700">+{formatMoney(375000)}</span>
                 </div>
               </div>
             </div>
           </div>
 
           {/* Machine card (illustration) */}
-          <div className="absolute right-8 top-[40%] w-[16.5rem] animate-nx-float-slow xl:right-12" style={{ animationDelay: "-4s" }}>
+          <div className="absolute right-8 top-[40%] w-[18rem] animate-nx-float-slow xl:right-12" style={{ animationDelay: "-4s" }}>
             <div className="l-card p-4">
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800 ring-1 ring-amber-600/15">
@@ -97,7 +97,7 @@ export default function AuthShell({ children, visualHeadline }: AuthShellProps) 
               <dl className="mt-2 space-y-1 text-xs">
                 <div className="flex justify-between">
                   <dt className="text-metal-500">{t("auth.shell.card.invested")}</dt>
-                  <dd className="font-medium tabular-nums text-metal-800">{formatMoney(50000000)}</dd>
+                  <dd className="whitespace-nowrap font-medium tabular-nums text-metal-800">{formatMoney(50000000)}</dd>
                 </div>
                 <div className="flex justify-between">
                   <dt className="text-metal-500">{t("auth.shell.card.perCycle")}</dt>

@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import { formatMoney, formatDateTime, statusColor, bpsToPercent } from "@/lib/utils";
 import { COUNTRIES, DEFAULT_COUNTRY, formatPhone, toE164 } from "@/lib/phone";
 import PaymentLogo, { PAYMENT_METHOD_LABELS, type PaymentMethodCode } from "@/components/brand/PaymentLogo";
+import { friendlyError } from "@/lib/friendly-error";
 import { useT } from "@/i18n/LanguageProvider";
 
 interface Rules {
@@ -20,7 +21,9 @@ interface PayoutMethod {
   label: string | null;
 }
 
-function methodLabel(code: string, methods: PayoutMethod[]): string {
+function methodLabel(code: string, methods: PayoutMethod[], t: (key: string) => string): string {
+  // Operator names are brands; only the generic bank label needs translating.
+  if (code === "bank_transfer") return t("common.payment.bankTransfer");
   const found = methods.find((m) => m.code === code);
   if (found?.label) return found.label;
   return PAYMENT_METHOD_LABELS[code as PaymentMethodCode] ?? code.replace(/_/g, " ");
@@ -99,7 +102,8 @@ export default function WithdrawPage() {
     }
   }
 
-  const cents = Math.round(parseFloat(amount) * 100) || 0;
+  // Inputs are whole francs; cents hold francs × 100.
+  const cents = Math.max(Math.floor(parseFloat(amount)) || 0, 0) * 100;
   const feeCents = rules ? Math.max(Math.floor(cents * rules.fee_bps / 10000) + rules.flat_fee_cents, 0) : 0;
   const netCents = Math.max(cents - feeCents, 0);
 
@@ -131,7 +135,7 @@ export default function WithdrawPage() {
       p_payout_account: payoutAccount,
     });
 
-    if (rpcError) { setError(rpcError.message); setLoading(false); return; }
+    if (rpcError) { setError(friendlyError(t, rpcError)); setLoading(false); return; }
 
     setSuccess(true);
     setAmount("");
@@ -233,7 +237,7 @@ export default function WithdrawPage() {
                           )}
                           <PaymentLogo method={m.code as PaymentMethodCode} className="h-8 w-auto" />
                           <span className={`text-sm font-medium ${checked ? "text-emerald-800" : "text-metal-700"}`}>
-                            {methodLabel(m.code, methods)}
+                            {methodLabel(m.code, methods, t)}
                           </span>
                         </label>
                       );
@@ -262,7 +266,7 @@ export default function WithdrawPage() {
                   />
                 </div>
                 <p id="withdraw-number-help" className="mt-1.5 text-xs text-metal-500">
-                  {t("app.withdraw.numberHelp", { method: methodLabel(payoutMethod, methods) })}
+                  {t("app.withdraw.numberHelp", { method: methodLabel(payoutMethod, methods, t) })}
                 </p>
               </div>
 
@@ -357,7 +361,7 @@ export default function WithdrawPage() {
                           <span className="inline-flex items-center gap-2">
                             <PaymentLogo method={w.payout_method as PaymentMethodCode} className="h-5 w-auto" />
                             <span>
-                              <span className="block text-metal-800">{methodLabel(String(w.payout_method), methods)}</span>
+                              <span className="block text-metal-800">{methodLabel(String(w.payout_method), methods, t)}</span>
                               {w.payout_account && (
                                 <span className="block text-xs text-metal-500 tabular-nums">{formatPhone(w.payout_account)}</span>
                               )}

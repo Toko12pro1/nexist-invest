@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatDate, statusColor } from "@/lib/utils";
 import { formatPhone } from "@/lib/phone";
+import { friendlyError } from "@/lib/friendly-error";
 import { useT } from "@/i18n/LanguageProvider";
 
 /** Translated `profiles.kyc_status`; an unknown value falls back to its raw text. */
@@ -43,10 +44,30 @@ export default function ProfilePage() {
     setPasswordMsg({ type: "", text: "" });
 
     const supabase = createClient();
+
+    // updateUser() alone would accept any session, so the "current password" field
+    // would be decorative. Re-check it first by signing in again with the same account.
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user?.email) {
+      setPasswordMsg({ type: "error", text: t("common.serverError.notAuthorized") });
+      setLoading(false);
+      return;
+    }
+    const { error: verifyError } = await supabase.auth.signInWithPassword({
+      email: user.email,
+      password: currentPassword,
+    });
+    if (verifyError) {
+      const wrong = /invalid login credentials/i.test(verifyError.message);
+      setPasswordMsg({ type: "error", text: wrong ? t("auth.errors.currentPasswordWrong") : friendlyError(t, verifyError) });
+      setLoading(false);
+      return;
+    }
+
     const { error } = await supabase.auth.updateUser({ password: newPassword });
 
     if (error) {
-      setPasswordMsg({ type: "error", text: error.message });
+      setPasswordMsg({ type: "error", text: friendlyError(t, error) });
     } else {
       setPasswordMsg({ type: "success", text: t("app.profile.updated") });
       setCurrentPassword("");
@@ -97,11 +118,17 @@ export default function ProfilePage() {
             </div>
             <div className="flex items-center justify-between gap-4 py-3">
               <dt className="text-sm text-metal-500">{t("app.profile.kycStatus")}</dt>
-              <dd><span className={statusColor(profile.kyc_status)}>{kycLabel(t, profile.kyc_status)}</span></dd>
+              <dd>
+                {profile.kyc_status ? (
+                  <span className={statusColor(profile.kyc_status)}>{kycLabel(t, profile.kyc_status)}</span>
+                ) : (
+                  <span className="text-sm text-metal-500">—</span>
+                )}
+              </dd>
             </div>
             <div className="flex items-center justify-between gap-4 py-3 last:pb-0">
               <dt className="text-sm text-metal-500">{t("app.profile.memberSince")}</dt>
-              <dd className="text-sm text-metal-700 text-right">{formatDate(profile.created_at)}</dd>
+              <dd className="text-sm text-metal-700 text-right">{profile.created_at ? formatDate(profile.created_at) : "—"}</dd>
             </div>
           </dl>
         </div>

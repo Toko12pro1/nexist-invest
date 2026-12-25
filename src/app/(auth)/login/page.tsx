@@ -103,7 +103,7 @@ export default function LoginPage() {
                 onClick={() => setShowResetHelp((v) => !v)}
                 aria-expanded={showResetHelp}
                 aria-controls="reset-help"
-                className="mb-1.5 rounded text-sm font-medium text-emerald-700 hover:text-emerald-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                className="-mb-1.5 -mt-3 rounded py-3 text-sm font-medium text-emerald-700 hover:text-emerald-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
               >
                 {t("auth.login.forgot")}
               </button>
@@ -133,7 +133,7 @@ export default function LoginPage() {
           {t("auth.login.noAccount")}{" "}
           <Link
             href="/register"
-            className="rounded font-semibold text-emerald-700 hover:text-emerald-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+            className="-my-3 inline-block rounded py-3 font-semibold text-emerald-700 hover:text-emerald-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
           >
             {t("common.action.signUp")}
           </Link>

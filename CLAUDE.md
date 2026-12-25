@@ -3,8 +3,9 @@
 Investment platform for the franc-CFA countries (Cameroon first). Users invest in **machines**: each is a stake in a company funding renewable-energy projects (solar, wind, hydro, biogas) that pays a return every cycle. Also: deposits, withdrawals, videos/tasks rewards, 4 provably-fair casino games, admin panel.
 
 ## Hard rules
-- **No local installs or builds** — not in the project, not in temp folders (no npm/npx/pip/Docker). Code lives on GitHub (`Toko12pro1/nexist-invest`), deploys to Vercel on push to `main`, DB is hosted Supabase (`tkpbcssuhlpatzrlfzcw`). Verify builds by reading the Vercel log; verify UI with headless Chrome screenshots of the live site (`chrome.exe --headless=new --screenshot`).
-- Because nothing compiles locally, watch these strict-build traps: annotate callback params with no contextual type (`noImplicitAny`), no global `JSX` namespace (use `ReactNode`), Tailwind v4 forbids `@apply` of custom classes, hooks/handlers need `"use client"`.
+- **Downloads budget: 500 MB** (owner, 2026-12-25). Local `npm install`, `npx tsc --noEmit` and `npx next build` are allowed for verification; no Docker, no Android SDK locally. `package-lock.json` stays uncommitted (gitignored). Code lives on GitHub (`Toko12pro1/nexist-invest`), deploys to Vercel on push to `main`, DB is hosted Supabase (`tkpbcssuhlpatzrlfzcw`). GitHub Actions run the type check + build, the Supabase DB tests and the APK build; failures appear as public check-run annotations. Verify UI with headless Chrome screenshots of the live site (`chrome.exe --headless=new --screenshot`).
+- **Stay host-portable** (owner, 2026-12-25: hosting will move off Vercel eventually). Plain Next.js only: no Vercel KV/Blob/Edge Config/Cron, no `@vercel/*` packages, nothing that only works through `vercel.json`. Config comes from ordinary env vars; scheduled work piggybacks on the phone heartbeat or runs in Supabase (pg_cron). The app must run with `next build && next start` anywhere.
+- Strict-build traps to watch: annotate callback params with no contextual type (`noImplicitAny`), no global `JSX` namespace (use `ReactNode`), Tailwind v4 forbids `@apply` of custom classes, hooks/handlers need `"use client"`.
 - **Money:** bigint only. Columns named `*_cents` hold francs × 100. Display with `formatMoney` → `25 000 FCFA`; inputs are whole francs, saved with `* 100`. Every wallet change happens inside an RPC that locks the wallet row and writes `ledger_entries`.
 - **RPC security:** every user RPC checks `p_user_id = auth.uid()`; admin RPCs check `is_admin()`; prices, rates and fees are read from the DB, never trusted from the client. Never update `wallets` from the frontend.
 - Marketing copy: never "guaranteed", no invented statistics, projects, partners or testimonials.
@@ -19,14 +20,14 @@ Investment platform for the franc-CFA countries (Cameroon first). Users invest i
 ## Payments (Mobile Money)
 Deposits arrive by **MTN MoMo** and **Orange Money**. Two paths:
 1. **Manual:** user pays the merchant number shown on the deposit page (`payment_methods` table, set in Admin → Settings), admin approves via `approve_deposit`.
-2. **SMS auto-verification (primary):** the owner's phone receives the payment SMS; an Android app in `android/` forwards it (HMAC-SHA256 signed, ±5-min window) to `/api/sms`; the server parses it (`src/lib/sms/parse.ts`), stores it in `sms_payments` and credits the user. Matching is by the **payer's phone number** against `profiles.phone` (automatic), falling back to the user typing the **transaction ID** at `/api/claim`. Works in either order.
+2. **SMS auto-verification (primary):** the owner's phone receives the payment SMS; an Android app in `android/` forwards it (HMAC-SHA256 signed, ±5-min window) to `/api/sms`; the server parses it (`src/lib/sms/parse.ts`), stores it in `sms_payments` and credits the user. Automatic crediting needs BOTH an open deposit request (`sms_open_deposit_request`, 24 h, one per user) AND the payer's number equal to the account's registered `profiles.phone`. Otherwise (other number, or no request) the user types the **transaction ID** at `/api/claim`. Works in either order.
    - A transaction id credits **exactly once**: `unique (provider, transaction_id)` plus `select … for update` and a status re-check inside the lock.
    - The amount always comes from the SMS, never from the user.
    - Reject refunds, OTP codes, marketing and outgoing transfers; only credit incoming payments to a number in `MERCHANT_MSISDNS`.
    - Migration `0004_sms_payments.sql`; admin view at `/admin/payments`; phone heartbeat every 15 min.
    - The APK is **built by GitHub Actions** (`.github/workflows/android.yml`), never locally — download it from the Actions run artifacts.
 - Secrets (Vercel env only, never `NEXT_PUBLIC_`): `SUPABASE_SERVICE_ROLE_KEY`, `SMS_FORWARDER_SECRET`, `MERCHANT_MSISDNS`.
-- CinetPay was considered as an aggregator; not built. Revisit if coverage beyond Cameroon is needed.
+- **No payment company** (owner decision, 2026-12-25): no CinetPay, Campay or operator API, so no PIN push prompts. Customers pay the merchant number themselves; the deposit page offers a "Tap to pay" `tel:` link built from `payment_methods.ussd_template` (owner enters the real operator code in Admin → Settings), and the SMS pipeline credits them. The old "deposit request + admin approval" form is gone from the user flow because it could double-credit a payment the SMS already credited.
 
 ## Auth
 Phone number + country code + password. Supabase needs an email, so `phoneAuthEmail()` in `src/lib/phone.ts` maps `+237690000001` → `237690000001@phone.nexisinvest.app`. This requires **Confirm email = OFF** in Supabase Auth. `profiles.phone` stores E.164; show it with `formatPhone()`.

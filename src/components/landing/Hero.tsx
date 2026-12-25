@@ -4,12 +4,27 @@ import Image from "next/image";
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import NexisLogo from "@/components/brand/NexisLogo";
+import SplitWords from "@/components/motion/SplitWords";
 import { useT } from "@/i18n/LanguageProvider";
 import { formatMoney } from "@/lib/utils";
 import { Icon } from "./icons";
 import styles from "./landing.module.css";
 
 const delay = (ms: number): CSSProperties => ({ animationDelay: `${ms}ms` });
+
+/* Entrance sequence (ms). Pure CSS keyframes, so it plays before hydration and always
+   ends visible. The logo intro runs 0–1600; the copy starts while the logo settles,
+   the headline word by word, then sub-copy, actions, and finally the illustration. */
+const SEQ = {
+  eyebrow: 550,
+  title: 650,
+  lede: 950,
+  actions: 1050,
+  badges: 1150,
+  figure: 1100,
+  cardPayout: 1400,
+  cardMachine: 1550,
+};
 
 export default function Hero() {
   const t = useT();
@@ -26,30 +41,29 @@ export default function Hero() {
         <div className="mx-auto flex max-w-3xl flex-col items-center text-center">
           <NexisLogo animate tone="graphite" className="w-[min(560px,90vw)]" />
 
-          <p className="l-eyebrow mt-10 animate-nx-rise sm:mt-12" style={delay(700)}>
+          <p className="l-eyebrow mt-10 animate-nx-rise sm:mt-12" style={delay(SEQ.eyebrow)}>
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" aria-hidden="true" />
             {t("landing.hero.eyebrow")}
           </p>
 
           <h1
             id="hero-title"
-            className="mt-5 animate-nx-rise text-4xl font-semibold tracking-tight text-balance text-metal-900 sm:text-5xl lg:text-6xl lg:leading-[1.05]"
-            style={delay(800)}
+            className="mt-5 text-4xl font-semibold tracking-tight text-balance text-metal-900 sm:text-5xl lg:text-6xl lg:leading-[1.05]"
           >
-            {t("landing.hero.title")}
+            <SplitWords text={t("landing.hero.title")} startMs={SEQ.title} stepMs={30} />
           </h1>
 
           <p
             className="mt-6 max-w-2xl animate-nx-rise text-base leading-relaxed text-pretty text-metal-600 sm:text-lg"
-            style={delay(920)}
+            style={delay(SEQ.lede)}
           >
             {t("landing.hero.lede")}
           </p>
 
-          <div className="mt-9 flex w-full animate-nx-rise flex-col gap-3 sm:w-auto sm:flex-row" style={delay(1040)}>
+          <div className="mt-9 flex w-full animate-nx-rise flex-col gap-3 sm:w-auto sm:flex-row" style={delay(SEQ.actions)}>
             <Link href="/register" className="l-btn-primary group">
               {t("common.action.openAccount")}
-              <Icon name="arrowRight" className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" />
+              <Icon name="arrowRight" className="h-4 w-4 transition-transform duration-300 ease-out-quint group-hover:translate-x-0.5" />
             </Link>
             <a href="#how-it-works" className="l-btn-ghost">
               {t("landing.hero.seeHow")}
@@ -58,7 +72,7 @@ export default function Hero() {
 
           <p
             className="mt-7 flex animate-nx-rise flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm text-metal-600"
-            style={delay(1160)}
+            style={delay(SEQ.badges)}
           >
             <span>{t("landing.hero.badgeDeposits")}</span>
             <span className="text-metal-300" aria-hidden="true">·</span>
@@ -68,7 +82,7 @@ export default function Hero() {
           </p>
         </div>
 
-        <figure className="mx-auto mt-14 max-w-6xl animate-nx-fade sm:mt-20" style={delay(1000)}>
+        <figure className="mx-auto mt-14 max-w-6xl animate-nx-rise sm:mt-20" style={delay(SEQ.figure)}>
           <div className="relative">
             <div className="relative aspect-[4/3] overflow-hidden rounded-[24px] bg-linear-to-br from-metal-200 via-metal-100 to-metal-50 shadow-[0_40px_80px_-40px_rgba(27,33,40,0.45)] ring-1 ring-metal-900/5 sm:aspect-[16/9] sm:rounded-[32px] lg:aspect-[21/9]">
               <Image
@@ -86,7 +100,7 @@ export default function Hero() {
             <div
               aria-hidden="true"
               className="absolute bottom-3 left-3 animate-nx-rise sm:-left-4 sm:bottom-10 lg:-left-10"
-              style={delay(1400)}
+              style={delay(SEQ.cardPayout)}
             >
               <div className="l-card w-[220px] animate-nx-float p-4 sm:w-[264px] sm:p-5">
                 <div className="flex items-center gap-3">
@@ -116,7 +130,7 @@ export default function Hero() {
             <div
               aria-hidden="true"
               className="absolute right-3 top-3 hidden animate-nx-rise sm:-right-4 sm:top-10 sm:block lg:-right-10"
-              style={delay(1600)}
+              style={delay(SEQ.cardMachine)}
             >
               <div className="l-card w-[250px] animate-nx-float-slow p-5 text-left">
                 <div className="flex items-center justify-between">

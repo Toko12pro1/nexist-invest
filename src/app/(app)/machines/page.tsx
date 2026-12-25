@@ -5,8 +5,12 @@ import { createClient } from "@/lib/supabase/client";
 import { formatMoney, bpsToPercent, formatDate } from "@/lib/utils";
 import Reveal from "@/components/motion/Reveal";
 import { useT } from "@/i18n/LanguageProvider";
+import { friendlyError } from "@/lib/friendly-error";
 
-type Category = "solar" | "wind" | "hydro" | "biogas";
+/** Must match the machines_category_check constraint (migration 0007). */
+type Category = "solar" | "wind" | "hydro" | "biogas" | "mining" | "agriculture" | "real_estate";
+
+const CATEGORY_VALUES: readonly Category[] = ["solar", "wind", "hydro", "biogas", "mining", "agriculture", "real_estate"];
 
 interface Machine {
   id: string;
@@ -34,7 +38,8 @@ interface UserMachine {
   machines: { name: string; category: Category | null } | null;
 }
 
-const CATEGORY_META: Record<Category, { labelKey: string; badge: string; tile: string }> = {
+/** noteKey: what the sector funds and its main risk, shown on the card (newer sectors only). */
+const CATEGORY_META: Record<Category, { labelKey: string; badge: string; tile: string; noteKey?: string }> = {
   solar: {
     labelKey: "app.machines.category.solar",
     badge: "bg-amber-50 text-amber-800 border-amber-200",
@@ -55,6 +60,24 @@ const CATEGORY_META: Record<Category, { labelKey: string; badge: string; tile: s
     badge: "bg-emerald-50 text-emerald-800 border-emerald-200",
     tile: "bg-emerald-50 border-emerald-200 text-emerald-700",
   },
+  mining: {
+    labelKey: "app.machines.category.mining",
+    badge: "bg-orange-50 text-orange-800 border-orange-200",
+    tile: "bg-orange-50 border-orange-200 text-orange-700",
+    noteKey: "app.machines.categoryNote.mining",
+  },
+  agriculture: {
+    labelKey: "app.machines.category.agriculture",
+    badge: "bg-lime-50 text-lime-800 border-lime-200",
+    tile: "bg-lime-50 border-lime-200 text-lime-700",
+    noteKey: "app.machines.categoryNote.agriculture",
+  },
+  real_estate: {
+    labelKey: "app.machines.category.real_estate",
+    badge: "bg-metal-50 text-metal-800 border-metal-200",
+    tile: "bg-metal-50 border-metal-200 text-metal-700",
+    noteKey: "app.machines.categoryNote.real_estate",
+  },
 };
 
 /**
@@ -71,7 +94,7 @@ function statusLabel(t: (key: string) => string, status: string): string {
 }
 
 function categoryOf(value: string | null | undefined): Category | null {
-  return value === "solar" || value === "wind" || value === "hydro" || value === "biogas" ? value : null;
+  return CATEGORY_VALUES.find((c: Category) => c === value) ?? null;
 }
 
 function CategoryIcon({ category, className = "w-5 h-5" }: { category: Category; className?: string }) {
@@ -112,6 +135,27 @@ function CategoryIcon({ category, className = "w-5 h-5" }: { category: Category;
         <svg {...common}>
           <path d="M4.5 19.5C4.5 11.2 9.6 5.2 19.5 4.5c-.6 9.9-6.6 15-15 15z" />
           <path d="M4.5 19.5L13 11" />
+        </svg>
+      );
+    case "mining":
+      return (
+        <svg {...common}>
+          <path d="M8.25 3v1.5M4.5 8.25H3m18 0h-1.5M4.5 12H3m18 0h-1.5m-15 3.75H3m18 0h-1.5M8.25 19.5V21M12 3v1.5m0 15V21m3.75-18v1.5m0 15V21m-9-1.5h10.5a2.25 2.25 0 002.25-2.25V6.75a2.25 2.25 0 00-2.25-2.25H6.75A2.25 2.25 0 004.5 6.75v10.5a2.25 2.25 0 002.25 2.25zm.75-12h9v9h-9v-9z" />
+        </svg>
+      );
+    case "agriculture":
+      return (
+        <svg {...common}>
+          <path d="M12 21V10" />
+          <path d="M12 13C12 9 9 6.5 5 6.5c0 4 3 6.5 7 6.5z" />
+          <path d="M12 10c0-3.5 2.5-6 6.5-6 0 3.5-2.5 6-6.5 6z" />
+          <path d="M7.5 21h9" />
+        </svg>
+      );
+    case "real_estate":
+      return (
+        <svg {...common}>
+          <path d="M2.25 12l8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" />
         </svg>
       );
   }
@@ -187,7 +231,7 @@ export default function MachinesPage() {
     });
 
     if (rpcError) {
-      setError(rpcError.message);
+      setError(friendlyError(t, rpcError));
     }
 
     setBuying(null);
@@ -259,6 +303,12 @@ export default function MachinesPage() {
 
                   {m.description && (
                     <p className="text-sm text-metal-600 leading-relaxed mb-4 line-clamp-4">{m.description}</p>
+                  )}
+
+                  {category && CATEGORY_META[category].noteKey && (
+                    <p className="text-xs text-amber-900 leading-relaxed mb-4 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2">
+                      {t(CATEGORY_META[category].noteKey as string)}
+                    </p>
                   )}
 
                   <p className="text-xs text-metal-600 leading-relaxed mb-4 rounded-lg bg-metal-50 border border-metal-100 px-3 py-2">

@@ -111,10 +111,16 @@ export default function CasinoPage() {
 
   const slugs = ["dice", "coinflip", "mines", "roulette"];
 
+  // Show the honest bottom line (payouts minus stakes), not gross winnings next to a green colour.
+  const net = stats.totalWon - stats.totalBets;
   const statItems: { label: string; value: string; tone: string }[] = [
     { label: t("casino.hub.stat.balance"), value: formatMoney(balance), tone: "text-metal-900" },
     { label: t("casino.hub.stat.wagered"), value: formatMoney(stats.totalBets), tone: "text-metal-700" },
-    { label: t("casino.hub.stat.won"), value: formatMoney(stats.totalWon), tone: "text-emerald-700" },
+    {
+      label: t("casino.hub.stat.net"),
+      value: `${net > 0 ? "+" : ""}${formatMoney(net)}`,
+      tone: net > 0 ? "text-emerald-700" : net < 0 ? "text-red-700" : "text-metal-700",
+    },
   ];
 
   return (
@@ -139,7 +145,7 @@ export default function CasinoPage() {
         {statItems.map((s) => (
           <div key={s.label} className="bg-white px-6 py-5">
             <div className="text-xs font-medium uppercase tracking-[0.14em] text-metal-500">{s.label}</div>
-            <div className={`mt-1.5 font-heading text-2xl font-semibold tracking-tight tabular-nums ${s.tone}`}>{s.value}</div>
+            <div className={`mt-1.5 whitespace-nowrap font-heading text-2xl font-semibold tracking-tight tabular-nums ${s.tone}`}>{s.value}</div>
           </div>
         ))}
       </div>

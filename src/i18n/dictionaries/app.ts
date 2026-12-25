@@ -163,12 +163,29 @@ export const app: Namespace = {
     machines: {
       title: "Investment machines",
       subtitle:
-        "Each machine is a stake in a company funding renewable energy projects: solar, wind, hydro or biogas.",
+        "Each machine is a stake in a company in one sector: renewable energy (solar, wind, hydro, biogas), agriculture, real estate or Bitcoin mining.",
       tabsLabel: "Machines",
       tabBrowse: "Browse machines",
       tabMine: "My machines ({count})",
       yourBalance: "Your balance:",
-      category: { solar: "Solar", wind: "Wind", hydro: "Hydro", biogas: "Biogas" },
+      category: {
+        solar: "Solar",
+        wind: "Wind",
+        hydro: "Hydro",
+        biogas: "Biogas",
+        mining: "Bitcoin mining",
+        agriculture: "Agriculture",
+        real_estate: "Real estate",
+      },
+      /** What the newer sectors fund and their main risk, shown on the machine card. */
+      categoryNote: {
+        mining:
+          "Your stake helps fund Bitcoin mining machines and the electricity and upkeep they need. Income depends on the bitcoin price, mining difficulty and power costs, so it can fall sharply or stop.",
+        agriculture:
+          "Funds farming, from planting to the sale of the harvest. Weather, crop disease and market prices can cut or delay payouts.",
+        real_estate:
+          "Funds property that earns rent or is sold. Empty units, falling prices or a slow sale can cut or delay payouts.",
+      },
       rateEvery: "{rate} every {days} days",
       cyclesCapital: "{count} cycles · capital returned at the end",
       cyclesCapitalOne: "{count} cycle · capital returned at the end",
@@ -400,12 +417,28 @@ export const app: Namespace = {
     machines: {
       title: "Machines d'investissement",
       subtitle:
-        "Chaque machine est une participation dans une société qui finance des projets d'énergie renouvelable : solaire, éolien, hydraulique ou biogaz.",
+        "Chaque machine est une participation dans une société d'un secteur précis : énergie renouvelable (solaire, éolien, hydraulique, biogaz), agriculture, immobilier ou minage de Bitcoin.",
       tabsLabel: "Machines",
       tabBrowse: "Parcourir les machines",
       tabMine: "Mes machines ({count})",
       yourBalance: "Votre solde :",
-      category: { solar: "Solaire", wind: "Éolien", hydro: "Hydraulique", biogas: "Biogaz" },
+      category: {
+        solar: "Solaire",
+        wind: "Éolien",
+        hydro: "Hydraulique",
+        biogas: "Biogaz",
+        mining: "Minage Bitcoin",
+        agriculture: "Agriculture",
+        real_estate: "Immobilier",
+      },
+      categoryNote: {
+        mining:
+          "Votre participation contribue à financer des machines de minage de Bitcoin ainsi que l'électricité et l'entretien dont elles ont besoin. Les revenus dépendent du cours du bitcoin, de la difficulté de minage et du coût de l'électricité : ils peuvent chuter fortement ou s'arrêter.",
+        agriculture:
+          "Finance une activité agricole, des semis à la vente de la récolte. La météo, les maladies des cultures et les prix du marché peuvent réduire ou retarder les versements.",
+        real_estate:
+          "Finance des biens immobiliers qui rapportent des loyers ou sont revendus. Des logements vacants, une baisse des prix ou une vente lente peuvent réduire ou retarder les versements.",
+      },
       rateEvery: "{rate} tous les {days} jours",
       cyclesCapital: "{count} cycles · capital restitué à la fin",
       cyclesCapitalOne: "{count} cycle · capital restitué à la fin",
@@ -644,12 +677,28 @@ export const app: Namespace = {
     machines: {
       title: "Máquinas de inversión",
       subtitle:
-        "Cada máquina es una participación en una empresa que financia proyectos de energía renovable: solar, eólica, hidráulica o biogás.",
+        "Cada máquina es una participación en una empresa de un sector concreto: energía renovable (solar, eólica, hidráulica, biogás), agricultura, sector inmobiliario o minería de Bitcoin.",
       tabsLabel: "Máquinas",
       tabBrowse: "Ver las máquinas",
       tabMine: "Mis máquinas ({count})",
       yourBalance: "Su saldo:",
-      category: { solar: "Solar", wind: "Eólica", hydro: "Hidráulica", biogas: "Biogás" },
+      category: {
+        solar: "Solar",
+        wind: "Eólica",
+        hydro: "Hidráulica",
+        biogas: "Biogás",
+        mining: "Minería de Bitcoin",
+        agriculture: "Agricultura",
+        real_estate: "Inmobiliario",
+      },
+      categoryNote: {
+        mining:
+          "Su participación ayuda a financiar máquinas de minería de Bitcoin y la electricidad y el mantenimiento que necesitan. Los ingresos dependen del precio del bitcoin, de la dificultad de minería y del coste de la energía, por lo que pueden caer bruscamente o detenerse.",
+        agriculture:
+          "Financia una actividad agrícola, desde la siembra hasta la venta de la cosecha. El clima, las plagas y los precios de mercado pueden reducir o retrasar los pagos.",
+        real_estate:
+          "Financia inmuebles que generan alquileres o se revenden. Viviendas vacías, una bajada de precios o una venta lenta pueden reducir o retrasar los pagos.",
+      },
       rateEvery: "{rate} cada {days} días",
       cyclesCapital: "{count} ciclos · el capital se devuelve al final",
       cyclesCapitalOne: "{count} ciclo · el capital se devuelve al final",
@@ -886,12 +935,28 @@ export const app: Namespace = {
     machines: {
       title: "Investitionsmaschinen",
       subtitle:
-        "Jede Maschine ist eine Beteiligung an einem Unternehmen, das Projekte für erneuerbare Energien finanziert: Solar, Wind, Wasserkraft oder Biogas.",
+        "Jede Maschine ist eine Beteiligung an einem Unternehmen aus einem bestimmten Bereich: erneuerbare Energie (Solar, Wind, Wasserkraft, Biogas), Landwirtschaft, Immobilien oder Bitcoin-Mining.",
       tabsLabel: "Maschinen",
       tabBrowse: "Maschinen ansehen",
       tabMine: "Meine Maschinen ({count})",
       yourBalance: "Ihr Guthaben:",
-      category: { solar: "Solar", wind: "Wind", hydro: "Wasserkraft", biogas: "Biogas" },
+      category: {
+        solar: "Solar",
+        wind: "Wind",
+        hydro: "Wasserkraft",
+        biogas: "Biogas",
+        mining: "Bitcoin-Mining",
+        agriculture: "Landwirtschaft",
+        real_estate: "Immobilien",
+      },
+      categoryNote: {
+        mining:
+          "Ihre Beteiligung hilft, Bitcoin-Mining-Maschinen sowie den Strom und Unterhalt, den sie brauchen, zu finanzieren. Die Erträge hängen vom Bitcoin-Kurs, von der Mining-Schwierigkeit und von den Stromkosten ab und können daher stark sinken oder ganz ausbleiben.",
+        agriculture:
+          "Finanziert Landwirtschaft – von der Aussaat bis zum Verkauf der Ernte. Wetter, Pflanzenkrankheiten und Marktpreise können Auszahlungen verringern oder verzögern.",
+        real_estate:
+          "Finanziert Immobilien, die Miete einbringen oder weiterverkauft werden. Leerstand, sinkende Preise oder ein langsamer Verkauf können Auszahlungen verringern oder verzögern.",
+      },
       rateEvery: "{rate} alle {days} Tage",
       cyclesCapital: "{count} Zyklen · Kapital wird am Ende zurückgezahlt",
       cyclesCapitalOne: "{count} Zyklus · Kapital wird am Ende zurückgezahlt",
@@ -1127,12 +1192,28 @@ export const app: Namespace = {
     machines: {
       title: "Macchine di investimento",
       subtitle:
-        "Ogni macchina è una partecipazione in una società che finanzia progetti di energia rinnovabile: solare, eolico, idroelettrico o biogas.",
+        "Ogni macchina è una partecipazione in una società di un settore preciso: energia rinnovabile (solare, eolico, idroelettrico, biogas), agricoltura, immobiliare o mining di Bitcoin.",
       tabsLabel: "Macchine",
       tabBrowse: "Sfoglia le macchine",
       tabMine: "Le mie macchine ({count})",
       yourBalance: "Il suo saldo:",
-      category: { solar: "Solare", wind: "Eolico", hydro: "Idroelettrico", biogas: "Biogas" },
+      category: {
+        solar: "Solare",
+        wind: "Eolico",
+        hydro: "Idroelettrico",
+        biogas: "Biogas",
+        mining: "Mining di Bitcoin",
+        agriculture: "Agricoltura",
+        real_estate: "Immobiliare",
+      },
+      categoryNote: {
+        mining:
+          "La sua partecipazione contribuisce a finanziare macchine per il mining di Bitcoin e l'elettricità e la manutenzione di cui hanno bisogno. I ricavi dipendono dal prezzo del bitcoin, dalla difficoltà di mining e dal costo dell'energia, quindi possono calare bruscamente o fermarsi.",
+        agriculture:
+          "Finanzia un'attività agricola, dalla semina alla vendita del raccolto. Meteo, malattie delle colture e prezzi di mercato possono ridurre o ritardare i pagamenti.",
+        real_estate:
+          "Finanzia immobili che rendono affitti o vengono rivenduti. Unità sfitte, prezzi in calo o una vendita lenta possono ridurre o ritardare i pagamenti.",
+      },
       rateEvery: "{rate} ogni {days} giorni",
       cyclesCapital: "{count} cicli · il capitale viene restituito alla fine",
       cyclesCapitalOne: "{count} ciclo · il capitale viene restituito alla fine",

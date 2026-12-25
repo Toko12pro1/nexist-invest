@@ -4,18 +4,21 @@ import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney } from "@/lib/utils";
-import { useT } from "@/i18n/LanguageProvider";
+import { useLanguage } from "@/i18n/LanguageProvider";
+import { friendlyError } from "@/lib/friendly-error";
+import { formatPercent } from "../format";
 import styles from "../casino.module.css";
 
 const QUICK_AMOUNTS = [500, 1000, 5000, 25000];
 
 export default function CoinFlipPage() {
-  const t = useT();
+  const { t, locale } = useLanguage();
   const [balance, setBalance] = useState(0);
   const [userId, setUserId] = useState("");
   const [gameId, setGameId] = useState("");
   const [minBet, setMinBet] = useState(100);
   const [maxBet, setMaxBet] = useState(10000);
+  const [houseEdgeBps, setHouseEdgeBps] = useState(200);
   const [betAmount, setBetAmount] = useState("");
   const [choice, setChoice] = useState<"heads" | "tails">("heads");
   const [playing, setPlaying] = useState(false);
@@ -34,16 +37,17 @@ export default function CoinFlipPage() {
       const [gameRes, walletRes, historyRes] = await Promise.all([
         supabase.from("casino_games").select("*").eq("slug", "coinflip").eq("enabled", true).single(),
         supabase.from("wallets").select("balance_cents").eq("user_id", user.id).single(),
-        supabase.from("casino_rounds").select("*").eq("user_id", user.id).order("created_at", { ascending: false }).limit(20),
+        supabase.from("casino_rounds").select("*").eq("user_id", user.id).eq("result->>game_type", "coinflip").order("created_at", { ascending: false }).limit(20),
       ]);
 
       if (gameRes.data) {
         setGameId(gameRes.data.id);
         setMinBet(gameRes.data.min_bet_cents);
         setMaxBet(gameRes.data.max_bet_cents);
+        setHouseEdgeBps(gameRes.data.house_edge_bps);
       }
       setBalance(walletRes.data?.balance_cents || 0);
-      setHistory((historyRes.data || []).filter((r: any) => r.result?.game_type === "coinflip"));
+      setHistory(historyRes.data || []);
     }
     load();
   }, []);
@@ -52,7 +56,7 @@ export default function CoinFlipPage() {
     if (!gameId || !userId) return;
     setError("");
     setResult(null);
-    const cents = Math.round(parseFloat(betAmount) * 100);
+    const cents = Math.floor(parseFloat(betAmount)) * 100; // whole francs
     if (isNaN(cents) || cents <= 0) { setError(t("casino.common.invalidAmount")); return; }
     if (cents < minBet) { setError(t("casino.common.minBet", { amount: formatMoney(minBet) })); return; }
     if (cents > maxBet) { setError(t("casino.common.maxBet", { amount: formatMoney(maxBet) })); return; }
@@ -71,7 +75,7 @@ export default function CoinFlipPage() {
       p_choice: choice,
     });
 
-    if (rpcError) { setError(rpcError.message); setPlaying(false); setAnimating(false); return; }
+    if (rpcError) { setError(friendlyError(t, rpcError)); setPlaying(false); setAnimating(false); return; }
 
     setTimeout(() => {
       setAnimating(false);
@@ -82,9 +86,12 @@ export default function CoinFlipPage() {
     const walletRes = await supabase.from("wallets").select("balance_cents").eq("user_id", userId).single();
     if (walletRes.data) setBalance(walletRes.data.balance_cents);
 
-    const historyRes = await supabase.from("casino_rounds").select("*").eq("user_id", userId).order("created_at", { ascending: false }).limit(20);
-    setHistory((historyRes.data || []).filter((r: any) => r.result?.game_type === "coinflip"));
+    const historyRes = await supabase.from("casino_rounds").select("*").eq("user_id", userId).eq("result->>game_type", "coinflip").order("created_at", { ascending: false }).limit(20);
+    setHistory(historyRes.data || []);
   }, [gameId, userId, betAmount, choice, balance, minBet, maxBet, t]);
+
+  // Same formula as play_coinflip: 2 × (1 − house edge).
+  const coinMultiplier = 2 * ((10000 - houseEdgeBps) / 10000);
 
   // Visual state of the 3D coin: spinning while waiting, then settling on the server's side.
   const coinMotion = animating
@@ -232,8 +239,8 @@ export default function CoinFlipPage() {
                 </div>
 
                 <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-metal-100 bg-metal-100">
-                  <div className="bg-metal-50 px-2 py-3 text-center"><div className="mb-1 text-xs text-metal-500">{t("casino.common.winChance")}</div><div className="text-sm font-semibold tabular-nums text-metal-900">50%</div></div>
-                  <div className="bg-metal-50 px-2 py-3 text-center"><div className="mb-1 text-xs text-metal-500">{t("casino.common.potentialWin")}</div><div className="text-sm font-semibold tabular-nums text-emerald-700">{formatMoney(Math.floor((parseFloat(betAmount) || 0) * 100 * 1.96))}</div></div>
+                  <div className="bg-metal-50 px-2 py-3 text-center"><div className="mb-1 text-xs text-metal-500">{t("casino.common.winChance")}</div><div className="text-sm font-semibold tabular-nums text-metal-900">{formatPercent(locale, 50)}</div></div>
+                  <div className="bg-metal-50 px-2 py-3 text-center"><div className="mb-1 text-xs text-metal-500">{t("casino.common.potentialWin")}</div><div className="text-sm font-semibold tabular-nums text-emerald-700">{formatMoney(Math.floor((parseFloat(betAmount) || 0) * 100 * coinMultiplier))}</div></div>
                 </div>
 
                 <button

@@ -7,7 +7,8 @@ import { formatPhone } from "@/lib/phone";
 import { EmptyState, FieldHint, SectionTitle } from "../_components/ui";
 
 export default function AdminPayoutsPage() {
-  const [date, setDate] = useState(() => new Date().toISOString().split("T")[0]);
+  // Today in the admin's own time zone (toISOString() would give the UTC date, i.e. yesterday just after midnight in Cameroon).
+  const [date, setDate] = useState(() => new Date().toLocaleDateString("en-CA"));
   const [preview, setPreview] = useState<any[]>([]);
   const [batches, setBatches] = useState<any[]>([]);
   const [totalPreview, setTotalPreview] = useState(0);
@@ -25,7 +26,8 @@ export default function AdminPayoutsPage() {
   async function previewPayouts() {
     setLoading(true);
     const supabase = createClient();
-    const { data } = await supabase.rpc("preview_payouts", { p_date: date });
+    const { data, error } = await supabase.rpc("preview_payouts", { p_date: date });
+    if (error) alert(`Could not calculate payouts: ${error.message}`);
     const items = data || [];
     setPreview(items);
     setTotalPreview(items.reduce((s: number, p: any) => s + (p.amount_cents || 0), 0));
@@ -36,8 +38,13 @@ export default function AdminPayoutsPage() {
     setConfirming(true);
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
-    await supabase.rpc("confirm_payouts", { p_date: date, p_admin_id: user?.id });
+    const { error } = await supabase.rpc("confirm_payouts", { p_date: date, p_admin_id: user?.id });
     setConfirming(false);
+    if (error) {
+      // Keep the preview on screen so the admin can see what was not paid.
+      alert(`Payouts were NOT confirmed: ${error.message}`);
+      return;
+    }
     setPreview([]);
     loadBatches();
   }

@@ -1,11 +1,13 @@
 import { createClient } from "@supabase/supabase-js";
 
-export type Category = "solar" | "wind" | "hydro" | "biogas";
+/** Must match the machines_category_check constraint (migration 0007). */
+export type Category = "solar" | "wind" | "hydro" | "biogas" | "mining" | "agriculture" | "real_estate";
 
 export type PublicMachine = {
   id: string;
   name: string;
-  category: Category;
+  /** Null when the database holds a category this build does not know yet; the card then shows no category art. */
+  category: Category | null;
   description: string;
   price_cents: number;
   rate_bps: number;
@@ -27,16 +29,17 @@ type MachineRow = {
   term_cycles?: number | string | null;
 };
 
-export const CATEGORIES: Category[] = ["solar", "wind", "hydro", "biogas"];
+export const CATEGORIES: Category[] = ["solar", "wind", "hydro", "biogas", "agriculture", "real_estate", "mining"];
 
 /**
  * Category label, blurb and image alt text live in the dictionary under
- * `landing.categories.{solar|wind|hydro|biogas}` so they can be translated;
- * components read them with `t()`.
+ * `landing.categories.<category>` so they can be translated; components read
+ * them with `t()`. Each category also has `/images/machine-<category>.jpg`
+ * and an icon of the same name in `icons.tsx`.
  */
 
-function toCategory(value: string | null): Category {
-  return CATEGORIES.find((c: Category) => c === value) ?? "solar";
+export function toCategory(value: string | null | undefined): Category | null {
+  return CATEGORIES.find((c: Category) => c === value) ?? null;
 }
 
 /**

@@ -63,7 +63,7 @@ export default function TrustStrip() {
                 <Icon name={item.icon} className="h-6 w-6" />
               </span>
               <div>
-                <h3 className="text-base font-semibold text-metal-900">{t(`landing.trust.${item.key}.title`)}</h3>
+                <h2 className="text-base font-semibold text-metal-900">{t(`landing.trust.${item.key}.title`)}</h2>
                 <p className="mt-1.5 text-sm leading-relaxed text-metal-600">{t(`landing.trust.${item.key}.text`)}</p>
               </div>
             </Reveal>

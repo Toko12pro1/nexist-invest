@@ -234,7 +234,7 @@ export default function RegisterPage() {
           {t("auth.register.haveAccount")}{" "}
           <Link
             href="/login"
-            className="rounded font-semibold text-emerald-700 hover:text-emerald-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+            className="-my-3 inline-block rounded py-3 font-semibold text-emerald-700 hover:text-emerald-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
           >
             {t("common.action.signIn")}
           </Link>
