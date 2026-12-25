@@ -70,7 +70,7 @@ export const landing: Namespace = {
         title: "Withdrawals reviewed by a person",
         text: "A member of our team reviews every withdrawal request before the money is sent to you.",
       },
-      zone: "Built for the franc CFA zone",
+      zone: "Built for Africa’s growth",
       countries: {
         cameroon: "Cameroon",
         ivoryCoast: "Côte d’Ivoire",
@@ -207,7 +207,7 @@ export const landing: Namespace = {
     energy: {
       title: "Why energy comes first, and how we manage your money.",
       intro: "Your money is not left idle. Our flagship is energy: companies building the power the region needs. Bitcoin mining, agriculture and real estate complete the range, under rules you can read and a ledger you can check.",
-      imageAlt: "A team of professionals reviewing work together around a table",
+      imageAlt: "A technician cleaning solar panels on a solar farm",
       points: {
         demand: {
           title: "Energy is essential, and demand keeps growing",
@@ -291,7 +291,7 @@ export const landing: Namespace = {
     },
 
     footer: {
-      blurb: "Machines that fund companies in renewable energy, Bitcoin mining, agriculture and real estate, for savers across the franc CFA zone. Deposits by Mobile Money, payouts in FCFA, every franc on your ledger.",
+      blurb: "Machines that fund companies in renewable energy, Bitcoin mining, agriculture and real estate, for savers who want to take part in Africa’s growth. Deposits by Mobile Money, payouts in FCFA, every franc on your ledger.",
       navAria: "Footer",
       explore: "Explore",
       account: "Account",
@@ -360,7 +360,7 @@ export const landing: Namespace = {
         title: "Des retraits examinés par une personne",
         text: "Un membre de notre équipe examine chaque demande de retrait avant que l’argent ne vous soit envoyé.",
       },
-      zone: "Conçu pour la zone franc CFA",
+      zone: "Conçu pour la croissance de l’Afrique",
       countries: {
         cameroon: "Cameroun",
         ivoryCoast: "Côte d’Ivoire",
@@ -496,7 +496,7 @@ export const landing: Namespace = {
     energy: {
       title: "Pourquoi l’énergie passe en premier, et comment nous gérons votre argent.",
       intro: "Votre argent ne dort pas. Notre secteur phare est l’énergie : des sociétés qui produisent l’électricité dont la région a besoin. Le minage de Bitcoin, l’agriculture et l’immobilier complètent l’offre, selon des règles que vous pouvez lire et un registre que vous pouvez vérifier.",
-      imageAlt: "Une équipe de professionnels examinant un travail ensemble autour d’une table",
+      imageAlt: "Un technicien nettoie des panneaux solaires sur une centrale solaire",
       points: {
         demand: {
           title: "L’énergie est essentielle, et la demande ne cesse de croître",
@@ -580,7 +580,7 @@ export const landing: Namespace = {
     },
 
     footer: {
-      blurb: "Des machines qui financent des sociétés d’énergie renouvelable, de minage de Bitcoin, d’agriculture et d’immobilier, pour les épargnants de la zone franc CFA. Dépôts par Mobile Money, versements en FCFA, chaque franc sur votre registre.",
+      blurb: "Des machines qui financent des sociétés d’énergie renouvelable, de minage de Bitcoin, d’agriculture et d’immobilier, pour les épargnants qui veulent prendre part à la croissance de l’Afrique. Dépôts par Mobile Money, versements en FCFA, chaque franc sur votre registre.",
       navAria: "Pied de page",
       explore: "Explorer",
       account: "Compte",
@@ -649,7 +649,7 @@ export const landing: Namespace = {
         title: "Retiros revisados por una persona",
         text: "Un miembro de nuestro equipo revisa cada solicitud de retiro antes de que se le envíe el dinero.",
       },
-      zone: "Diseñado para la zona del franco CFA",
+      zone: "Pensado para el crecimiento de África",
       countries: {
         cameroon: "Camerún",
         ivoryCoast: "Costa de Marfil",
@@ -785,7 +785,7 @@ export const landing: Namespace = {
     energy: {
       title: "Por qué la energía va primero y cómo gestionamos su dinero.",
       intro: "Su dinero no queda parado. Nuestro sector insignia es la energía: empresas que producen la electricidad que la región necesita. La minería de Bitcoin, la agricultura y el sector inmobiliario completan la oferta, con reglas que usted puede leer y un registro que puede comprobar.",
-      imageAlt: "Un equipo de profesionales revisando su trabajo en torno a una mesa",
+      imageAlt: "Un técnico limpia paneles solares en una planta solar",
       points: {
         demand: {
           title: "La energía es esencial y la demanda no deja de crecer",
@@ -869,7 +869,7 @@ export const landing: Namespace = {
     },
 
     footer: {
-      blurb: "Máquinas que financian empresas de energía renovable, minería de Bitcoin, agricultura e inmobiliario, para ahorradores de toda la zona del franco CFA. Depósitos por Mobile Money, pagos en FCFA, cada franco en su registro.",
+      blurb: "Máquinas que financian empresas de energía renovable, minería de Bitcoin, agricultura e inmobiliario, para ahorradores que quieren participar en el crecimiento de África. Depósitos por Mobile Money, pagos en FCFA, cada franco en su registro.",
       navAria: "Pie de página",
       explore: "Explorar",
       account: "Cuenta",
@@ -938,7 +938,7 @@ export const landing: Namespace = {
         title: "Auszahlungen werden von einem Menschen geprüft",
         text: "Ein Mitglied unseres Teams prüft jeden Auszahlungsantrag, bevor das Geld an Sie gesendet wird.",
       },
-      zone: "Gemacht für die Franc-CFA-Zone",
+      zone: "Gemacht für Afrikas Wachstum",
       countries: {
         cameroon: "Kamerun",
         ivoryCoast: "Côte d’Ivoire",
@@ -1074,7 +1074,7 @@ export const landing: Namespace = {
     energy: {
       title: "Warum Energie an erster Stelle steht – und wie wir Ihr Geld verwalten.",
       intro: "Ihr Geld liegt nicht brach. Unser Schwerpunkt ist Energie: Unternehmen, die den Strom erzeugen, den die Region braucht. Bitcoin-Mining, Landwirtschaft und Immobilien ergänzen das Angebot – nach Regeln, die Sie nachlesen, und mit einem Kontobuch, das Sie prüfen können.",
-      imageAlt: "Ein Team von Fachleuten bespricht seine Arbeit gemeinsam an einem Tisch",
+      imageAlt: "Ein Techniker reinigt Solarmodule in einem Solarpark",
       points: {
         demand: {
           title: "Energie ist unverzichtbar, und die Nachfrage wächst weiter",
@@ -1158,7 +1158,7 @@ export const landing: Namespace = {
     },
 
     footer: {
-      blurb: "Maschinen, die Unternehmen aus erneuerbarer Energie, Bitcoin-Mining, Landwirtschaft und Immobilien finanzieren – für Sparerinnen und Sparer in der Franc-CFA-Zone. Einzahlungen per Mobile Money, Auszahlungen in FCFA, jeder Franc in Ihrem Kontobuch.",
+      blurb: "Maschinen, die Unternehmen aus erneuerbarer Energie, Bitcoin-Mining, Landwirtschaft und Immobilien finanzieren – für Sparerinnen und Sparer, die am Wachstum Afrikas teilhaben wollen. Einzahlungen per Mobile Money, Auszahlungen in FCFA, jeder Franc in Ihrem Kontobuch.",
       navAria: "Fußzeile",
       explore: "Entdecken",
       account: "Konto",
@@ -1227,7 +1227,7 @@ export const landing: Namespace = {
         title: "Prelievi verificati da una persona",
         text: "Un membro del nostro team esamina ogni richiesta di prelievo prima che il denaro le venga inviato.",
       },
-      zone: "Pensato per la zona del franco CFA",
+      zone: "Pensato per la crescita dell’Africa",
       countries: {
         cameroon: "Camerun",
         ivoryCoast: "Costa d’Avorio",
@@ -1363,7 +1363,7 @@ export const landing: Namespace = {
     energy: {
       title: "Perché l’energia viene prima e come gestiamo il suo denaro.",
       intro: "Il suo denaro non resta fermo. Il nostro settore di punta è l’energia: società che producono l’elettricità di cui la regione ha bisogno. Mining di Bitcoin, agricoltura e immobiliare completano l’offerta, secondo regole che può leggere e un registro che può controllare.",
-      imageAlt: "Un gruppo di professionisti esamina il lavoro insieme attorno a un tavolo",
+      imageAlt: "Un tecnico pulisce i pannelli solari in un impianto solare",
       points: {
         demand: {
           title: "L’energia è essenziale e la domanda continua a crescere",
@@ -1447,7 +1447,7 @@ export const landing: Namespace = {
     },
 
     footer: {
-      blurb: "Macchine che finanziano società di energia rinnovabile, mining di Bitcoin, agricoltura e immobiliare, per i risparmiatori della zona del franco CFA. Depositi con Mobile Money, pagamenti in FCFA, ogni franco nel suo registro.",
+      blurb: "Macchine che finanziano società di energia rinnovabile, mining di Bitcoin, agricoltura e immobiliare, per i risparmiatori che vogliono partecipare alla crescita dell’Africa. Depositi con Mobile Money, pagamenti in FCFA, ogni franco nel suo registro.",
       navAria: "Piè di pagina",
       explore: "Esplora",
       account: "Conto",

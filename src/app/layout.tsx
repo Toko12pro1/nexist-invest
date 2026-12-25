@@ -37,6 +37,7 @@ export const metadata: Metadata = {
   title: { default: TITLE, template: "%s · Nexis Invest" },
   description: DESCRIPTION,
   applicationName: "Nexis Invest",
+  other: { google: "notranslate" },
   openGraph: {
     type: "website",
     siteName: "Nexis Invest",
@@ -69,7 +70,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     // lang is set to the chosen locale on the client by LanguageProvider.
-    <html lang="fr" className={`${plex.variable} ${cinzel.variable}`}>
+    // translate="no": the site ships its own five languages. Browser auto-translate
+    // (Chrome/Google Translate) rewrites text nodes behind React's back, which garbles
+    // the copy and stops the language switcher from updating the page.
+    <html lang="fr" translate="no" className={`notranslate ${plex.variable} ${cinzel.variable}`}>
       <body>
         <LanguageProvider>{children}</LanguageProvider>
       </body>

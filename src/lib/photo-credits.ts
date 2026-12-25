@@ -73,17 +73,16 @@ export const PHOTO_CREDITS: readonly PhotoCredit[] = [
   },
   {
     file: "/images/people-phone.jpg",
-    title: "Woman using smartphone while working at home with laptop and breakfast on the desk",
-    author: "Shixart1985",
-    license: "CC BY 2.0",
-    sourceUrl:
-      "https://commons.wikimedia.org/wiki/File:Woman_using_smartphone_while_working_at_home_with_laptop_and_breakfast_on_the_desk.jpg",
+    title: "Ghanaian Cocoa Farmer on Phone",
+    author: "IanCamp",
+    license: "CC BY-SA 4.0",
+    sourceUrl: "https://commons.wikimedia.org/wiki/File:Ghanaian_Cocoa_Farmer_on_Phone.jpg",
   },
   {
     file: "/images/team-meeting.jpg",
-    title: "Staff meeting",
-    author: "Robert Scoble",
-    license: "CC BY 2.0",
-    sourceUrl: "https://commons.wikimedia.org/wiki/File:Staff_meeting.jpg",
+    title: "Cleaning solar panel",
+    author: "Deo photographer",
+    license: "CC BY-SA 4.0",
+    sourceUrl: "https://commons.wikimedia.org/wiki/File:Cleaning_solar_panel.jpg",
   },
 ];
