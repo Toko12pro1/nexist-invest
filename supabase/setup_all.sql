@@ -1,7 +1,8 @@
 -- Nexis Invest — complete database setup
 -- Run this entire file once in the Supabase SQL Editor (on an empty project), then click RUN.
 -- Combines migrations 0001 (schema), 0002 (core RPCs), 0003 (casino RPCs),
--- 0004 (Mobile Money SMS payments), 0005 (responsible gambling limits).
+-- 0004 (Mobile Money SMS payments + deposit requests), 0005 (responsible gambling limits),
+-- 0006 (tap-to-pay USSD codes), 0007 (machine categories + admin delete).
 -- Generated from supabase/migrations — edit those files, then regenerate this one.
 
 -- ============================================================
@@ -1592,10 +1593,13 @@ grant execute on function public.play_roulette(uuid, uuid, bigint, text, text, i
 -- parses it and calls sms_record_payment() with the service-role key.
 --
 -- A payment reaches the right user in one of two ways:
---   1. automatic - the payer's number equals a profiles.phone;
+--   1. automatic - the user opened a deposit request (sms_open_deposit_request)
+--                  AND paid from the phone number registered on their account.
+--                  A payment from a registered number with no open request is
+--                  NOT auto-credited; it waits for a transaction-ID claim.
 --   2. manual    - the user types the transaction ID on the deposit page,
 --                  which calls sms_claim_payment() as themselves.
--- Both orders work (SMS first or claim first).
+-- Both orders work for both paths (SMS first or request/claim first).
 --
 -- ONE TRANSACTION ID MAY BE CREDITED EXACTLY ONCE. That is guaranteed by three
 -- things working together:
@@ -1656,6 +1660,25 @@ create table public.sms_claims (
   unique (user_id, transaction_id)
 );
 
+-- "I'm about to pay from my registered number." Only while one of these is open
+-- does a payment from that number credit the account without a transaction ID.
+create table public.sms_deposit_requests (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  provider text not null check (provider in ('mtn_momo', 'orange_money')),
+  amount_cents bigint not null check (amount_cents > 0),  -- what the user said; the SMS amount is what gets credited
+  -- Paying from a number that is not the one on the account (a relative's
+  -- phone, a second SIM). Null = the registered number. A request with a payer
+  -- number only auto-matches an SMS of exactly amount_cents, so nobody can open
+  -- requests on strangers' numbers to catch their payments.
+  payer_msisdn text check (payer_msisdn is null or payer_msisdn ~ '^\+[0-9]{8,15}$'),
+  status text not null default 'open' check (status in ('open', 'fulfilled', 'expired')),
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default now() + interval '24 hours',
+  fulfilled_payment_id uuid references public.sms_payments(id),
+  credited_amount_cents bigint
+);
+
 -- Every claim attempt, so sms_claim_payment() can rate-limit ID guessing.
 create table public.sms_claim_attempts (
   id bigint generated always as identity primary key,
@@ -1683,6 +1706,10 @@ create index sms_payments_user_idx on public.sms_payments (matched_user_id);
 create index sms_claims_txn_idx on public.sms_claims (transaction_id);
 create index sms_claims_user_idx on public.sms_claims (user_id, created_at desc);
 create index sms_claim_attempts_user_idx on public.sms_claim_attempts (user_id, created_at desc);
+create index sms_deposit_requests_open_idx on public.sms_deposit_requests (user_id, provider, created_at desc)
+  where status = 'open';
+create index sms_deposit_requests_payer_idx on public.sms_deposit_requests (payer_msisdn, provider)
+  where status = 'open';
 
 
 -- ============================================================
@@ -1697,6 +1724,10 @@ alter table public.sms_payments enable row level security;
 alter table public.sms_claims enable row level security;
 alter table public.sms_claim_attempts enable row level security;
 alter table public.sms_device_heartbeats enable row level security;
+alter table public.sms_deposit_requests enable row level security;
+
+create policy sms_deposit_requests_select on public.sms_deposit_requests for select to authenticated
+  using (user_id = auth.uid() or public.is_admin());
 
 create policy sms_payments_admin_select on public.sms_payments for select to authenticated
   using (public.is_admin());
@@ -1859,6 +1890,48 @@ $$;
 
 
 -- ============================================================
+-- CLOSE A DEPOSIT REQUEST ONCE ITS PAYMENT IS CREDITED (internal)
+-- p_request_id null = the user's newest open request for this operator, if any
+-- (a payment credited by transaction ID also settles the request the deposit
+-- page is waiting on).
+-- ============================================================
+create or replace function public.sms_fulfil_deposit_request(
+  p_user_id uuid,
+  p_provider text,
+  p_payment_id uuid,
+  p_amount_cents bigint,
+  p_request_id uuid
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_request_id uuid := p_request_id;
+begin
+  if v_request_id is null then
+    select id into v_request_id
+      from sms_deposit_requests
+     where user_id = p_user_id and provider = p_provider
+       and status = 'open' and expires_at > now()
+     order by created_at desc
+     limit 1
+     for update;
+  end if;
+
+  if v_request_id is not null then
+    update sms_deposit_requests
+       set status = 'fulfilled',
+           fulfilled_payment_id = p_payment_id,
+           credited_amount_cents = p_amount_cents
+     where id = v_request_id and status = 'open';
+  end if;
+end;
+$$;
+
+
+-- ============================================================
 -- RECORD A FORWARDED PAYMENT SMS  (service_role, from /api/sms)
 -- Idempotent: a replayed SMS hits the unique constraint and returns
 -- {"status":"duplicate"} without touching any wallet.
@@ -1886,8 +1959,11 @@ declare
   v_existing record;
   v_locked record;
   v_match_count integer := 0;
+  v_candidate uuid;
   v_user_id uuid;
+  v_request_id uuid;
   v_claim record;
+  v_result jsonb;
 begin
   -- Only the service role (no end-user identity) or an admin may record payments.
   if auth.uid() is not null and not public.is_admin() then
@@ -1943,7 +2019,9 @@ begin
 
   -- ---- settle: who does this money belong to? ----
 
-  -- (1) the payer's own number is registered on an account
+  -- (1) the payer's number is the one registered on an account AND that account
+  --     has an open deposit request for this operator. A registered number with
+  --     no open request falls through and waits for a transaction-ID claim.
   if v_payer is not null then
     select count(*) into v_match_count from profiles where phone = v_payer;
 
@@ -1956,7 +2034,53 @@ begin
     end if;
 
     if v_match_count = 1 then
-      select id into v_user_id from profiles where phone = v_payer;
+      -- A registered number only ever credits its own account.
+      select id into v_candidate from profiles where phone = v_payer;
+
+      select id into v_request_id
+        from sms_deposit_requests
+       where user_id = v_candidate
+         and provider = p_provider
+         and status = 'open'
+         and expires_at > now()
+         and (payer_msisdn is null or payer_msisdn = v_payer)
+       order by created_at desc
+       limit 1
+       for update;
+
+      if v_request_id is not null then
+        v_user_id := v_candidate;
+      end if;
+    else
+      -- (1b) an unregistered number that someone named as their payer number,
+      --      for exactly this amount. Two such requests = ambiguous, so a human
+      --      (or the transaction ID) decides.
+      select count(*) into v_match_count
+        from sms_deposit_requests
+       where payer_msisdn = v_payer
+         and provider = p_provider
+         and amount_cents = p_amount_cents
+         and status = 'open'
+         and expires_at > now();
+
+      if v_match_count > 1 then
+        update sms_payments
+           set status = 'review',
+               note = 'Several deposit requests name this payer number and amount - match by hand.'
+         where id = v_payment_id;
+        return jsonb_build_object('status', 'review', 'payment_id', v_payment_id);
+      end if;
+
+      if v_match_count = 1 then
+        select id, user_id into v_request_id, v_user_id
+          from sms_deposit_requests
+         where payer_msisdn = v_payer
+           and provider = p_provider
+           and amount_cents = p_amount_cents
+           and status = 'open'
+           and expires_at > now()
+         for update;
+      end if;
     end if;
   end if;
 
@@ -1994,7 +2118,13 @@ begin
     return jsonb_build_object('status', v_locked.status, 'payment_id', v_payment_id);
   end if;
 
-  return public.sms_credit_payment(v_payment_id, v_user_id);
+  v_result := public.sms_credit_payment(v_payment_id, v_user_id);
+
+  if v_result->>'status' = 'credited' then
+    perform public.sms_fulfil_deposit_request(v_user_id, p_provider, v_payment_id, p_amount_cents, v_request_id);
+  end if;
+
+  return v_result;
 end;
 $$;
 
@@ -2107,6 +2237,9 @@ begin
       raise exception 'This transaction has already been used.';
     end if;
 
+    perform public.sms_fulfil_deposit_request(
+      p_user_id, v_payment.provider, v_payment.id, (v_result->>'amount_cents')::bigint, null);
+
     update sms_claim_attempts set succeeded = true where id = v_attempt_id;
 
     return jsonb_build_object(
@@ -2133,6 +2266,130 @@ begin
     set status = case when sms_claims.status = 'expired' then 'pending' else sms_claims.status end;
 
   return jsonb_build_object('status', 'pending', 'transaction_id', v_txn);
+end;
+$$;
+
+
+-- ============================================================
+-- OPEN A DEPOSIT REQUEST  (authenticated user, from the deposit page)
+-- For 24 hours, a payment on this operator from the paying number is credited
+-- without a transaction ID. The paying number is the one registered on the
+-- account, or p_payer_msisdn when the user pays from another phone. In that
+-- case the SMS amount must equal p_amount_cents, and a number registered to a
+-- different account is refused. A matching payment that already arrived in the
+-- last 30 minutes (paid first, pressed Continue after) is credited right here.
+-- ============================================================
+create or replace function public.sms_open_deposit_request(
+  p_user_id uuid,
+  p_provider text,
+  p_amount_cents bigint,
+  p_payer_msisdn text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_profile record;
+  v_recent integer;
+  v_payer text;
+  v_other boolean := false;
+  v_request_id uuid;
+  v_expires_at timestamptz;
+  v_payment_id uuid;
+  v_result jsonb;
+begin
+  if p_user_id is distinct from auth.uid() then
+    raise exception 'Not authorized.';
+  end if;
+
+  if p_provider is null or p_provider not in ('mtn_momo', 'orange_money') then
+    raise exception 'Unknown provider.';
+  end if;
+
+  -- 500 to 10 000 000 FCFA.
+  if p_amount_cents is null or p_amount_cents < 50000 or p_amount_cents > 1000000000 then
+    raise exception 'Invalid amount.';
+  end if;
+
+  -- Same per-user lock as sms_claim_payment(), so a claim and a new request by
+  -- one user never interleave.
+  perform pg_advisory_xact_lock(4005, hashtext(p_user_id::text));
+
+  select id, phone, frozen into v_profile from profiles where id = p_user_id;
+  if not found then
+    raise exception 'Profile not found.';
+  end if;
+  if v_profile.frozen then
+    raise exception 'Your account is frozen.';
+  end if;
+
+  v_payer := nullif(trim(coalesce(p_payer_msisdn, '')), '');
+  if v_payer is not null and v_payer = v_profile.phone then
+    v_payer := null;  -- they typed their own registered number
+  end if;
+
+  if v_payer is not null then
+    if v_payer !~ '^\+[0-9]{8,15}$' then
+      raise exception 'Invalid payer number.';
+    end if;
+    -- A number on someone else's account only ever credits that account.
+    if exists (select 1 from profiles where phone = v_payer and id <> p_user_id) then
+      raise exception 'Payments from this number need the transaction ID.';
+    end if;
+    v_other := true;
+  elsif coalesce(v_profile.phone, '') = '' then
+    raise exception 'Add your phone number to your profile first.';
+  end if;
+
+  select count(*) into v_recent
+    from sms_deposit_requests
+   where user_id = p_user_id and created_at > now() - interval '1 hour';
+  if v_recent >= 20 then
+    raise exception 'Too many attempts. Please wait and try again.';
+  end if;
+
+  -- One open request at a time.
+  update sms_deposit_requests set status = 'expired'
+   where user_id = p_user_id and status = 'open';
+
+  insert into sms_deposit_requests (user_id, provider, amount_cents, payer_msisdn)
+  values (p_user_id, p_provider, p_amount_cents, v_payer)
+  returning id, expires_at into v_request_id, v_expires_at;
+
+  -- Paid first, opened the request second: pick that payment up now, under the
+  -- same rules sms_record_payment applies when the SMS comes after the request.
+  if v_other
+     or (select count(*) from profiles where phone = v_profile.phone) = 1 then
+    select id into v_payment_id
+      from sms_payments
+     where payer_msisdn = coalesce(v_payer, v_profile.phone)
+       and provider = p_provider
+       and status = 'unmatched'
+       and received_at > now() - interval '30 minutes'
+       and (not v_other or amount_cents = p_amount_cents)
+     order by received_at asc
+     limit 1;
+
+    if v_payment_id is not null then
+      -- sms_credit_payment locks the row and re-checks its status, so a claim
+      -- racing for the same payment can't make it credit twice.
+      v_result := public.sms_credit_payment(v_payment_id, p_user_id);
+      if v_result->>'status' = 'credited' then
+        perform public.sms_fulfil_deposit_request(
+          p_user_id, p_provider, v_payment_id, (v_result->>'amount_cents')::bigint, v_request_id);
+        return jsonb_build_object(
+          'request_id', v_request_id,
+          'status', 'fulfilled',
+          'credited_amount_cents', (v_result->>'amount_cents')::bigint,
+          'expires_at', v_expires_at
+        );
+      end if;
+    end if;
+  end if;
+
+  return jsonb_build_object('request_id', v_request_id, 'status', 'open', 'expires_at', v_expires_at);
 end;
 $$;
 
@@ -2226,8 +2483,11 @@ revoke execute on function public.sms_record_payment(text, text, bigint, text, t
 revoke execute on function public.sms_claim_payment(uuid, text) from public, anon;
 revoke execute on function public.sms_flag_stale_payments(int) from public, anon, authenticated;
 revoke execute on function public.sms_record_heartbeat(text, text, int, int, text) from public, anon, authenticated;
+revoke execute on function public.sms_fulfil_deposit_request(uuid, text, uuid, bigint, uuid) from public, anon, authenticated;
+revoke execute on function public.sms_open_deposit_request(uuid, text, bigint, text) from public, anon;
 
 grant execute on function public.sms_claim_payment(uuid, text) to authenticated;
+grant execute on function public.sms_open_deposit_request(uuid, text, bigint, text) to authenticated;
 
 grant execute on function public.sms_normalize_txn(text) to service_role;
 grant execute on function public.sms_credit_payment(uuid, uuid) to service_role;
@@ -2568,4 +2828,170 @@ revoke execute on function public.set_casino_limits(uuid, bigint, integer) from 
 
 grant execute on function public.get_casino_limits(uuid) to authenticated;
 grant execute on function public.set_casino_limits(uuid, bigint, integer) to authenticated;
+
+-- ============================================================
+-- 0006_ussd_quick_pay.sql
+-- ============================================================
+-- One-tap "quick pay" USSD codes for Mobile Money deposits.
+--
+-- There is no payment company in the loop. The customer sends Mobile Money to
+-- the owner's merchant number themselves; the owner's phone forwards the
+-- operator's payment SMS to /api/sms and the server credits the account (0004).
+--
+-- To save the customer dialling, each payment method may carry the operator's
+-- own "send money" USSD code as a template, for example a code ending in
+-- *{number}*{amount}#. The deposit page swaps in the merchant number (national
+-- digits) and the amount in whole francs, and offers the result as a tel: link.
+--
+-- Nothing is seeded. We do not know each operator's exact transfer code, and a
+-- wrong code would open the wrong menu or send money somewhere else. The owner
+-- enters and tests the real code in Admin > Settings.
+--
+-- Access check: payment_methods_select (0001) lets every signed-in user read the
+-- row, and payment_methods_admin_update (0001) is a row-level policy
+--   for update to authenticated using (is_admin()) with check (is_admin())
+-- with no column list. Table-level privileges cover columns added later, and no
+-- migration grants column-level privileges on this table, so admins can already
+-- update the new column and nobody else can. No policy or grant change needed.
+
+
+-- ============================================================
+-- payment_methods.ussd_template
+-- NULL = no quick-pay code (the deposit page shows plain steps instead).
+-- Otherwise 1-80 characters made only of digits, '*', '#', and the
+-- placeholders {number} and {amount}. The admin page applies the same rule.
+-- ============================================================
+alter table public.payment_methods
+  add column if not exists ussd_template text;
+
+alter table public.payment_methods
+  drop constraint if exists payment_methods_ussd_template_check;
+
+alter table public.payment_methods
+  add constraint payment_methods_ussd_template_check check (
+    ussd_template is null
+    or (
+      char_length(ussd_template) between 1 and 80
+      and ussd_template ~ '^([0-9*#]|\{number\}|\{amount\})+$'
+    )
+  );
+
+comment on column public.payment_methods.ussd_template is
+  'Operator USSD transfer code with {number} and {amount} placeholders, entered and tested by the owner. NULL = none.';
+
+
+-- ============================================================
+-- Retire user-created deposit requests.
+-- Deposits are now credited from the operator's SMS (0004). A pending request
+-- for the same money, approved later by an admin, would credit that payment a
+-- second time, so users can no longer create requests. Existing rows and the
+-- admin deposits page stay as they are. sms_credit_payment() and
+-- approve_deposit() are security definer and are not affected by this policy.
+-- ============================================================
+drop policy if exists deposits_insert_pending on public.deposits;
+
+
+-- ============================================================
+-- The default instructions from 0001 tell users to put a "reference code" in
+-- the transfer note. That reference no longer exists, so clear the text where
+-- the owner has not changed it. Edited instructions are left alone.
+-- ============================================================
+update public.payment_methods
+   set instructions = ''
+ where (code = 'mtn_momo'
+        and instructions = 'Send the exact amount to the MoMo number below and put your reference code in the transfer note.')
+    or (code = 'orange_money'
+        and instructions = 'Send the exact amount to the Orange Money number below and put your reference code in the transfer note.')
+    or (code = 'bank_transfer'
+        and instructions = 'Make a bank transfer to the account below and use your reference code as the payment reference.');
+
+-- ============================================================
+-- 0007_machine_categories.sql
+-- ============================================================
+-- Wider machine scope and machine deletion.
+--
+-- 1. machines.category: besides the four renewable-energy types (solar, wind,
+--    hydro, biogas) a machine can now be 'mining' (Bitcoin mining: the stake
+--    pays for mining machines, their electricity and upkeep), 'agriculture' or
+--    'real_estate'. The category is only a label; each machine's description,
+--    written by the admin, says what the money actually funds.
+-- 2. admin_delete_machine: lets an admin delete a machine nobody has bought.
+--    A machine with investors (any user_machines row, whatever its status) is
+--    kept, because purchases, payouts and the ledger point to it; deactivate it
+--    instead.
+
+
+-- ============================================================
+-- CATEGORY CHECK CONSTRAINT
+-- 0001 declared the check inline, so Postgres named it automatically
+-- (normally machines_category_check). Look it up rather than trusting the
+-- name: drop every check constraint on public.machines that covers the
+-- category column, then add one with a fixed name. Safe to run twice.
+-- ============================================================
+do $$
+declare
+  v_name text;
+begin
+  for v_name in
+    select con.conname
+      from pg_constraint con
+     where con.conrelid = 'public.machines'::regclass
+       and con.contype = 'c'
+       and exists (
+         select 1
+           from pg_attribute att
+          where att.attrelid = con.conrelid
+            and att.attnum = any (con.conkey)
+            and att.attname = 'category'
+       )
+  loop
+    execute format('alter table public.machines drop constraint %I', v_name);
+  end loop;
+end $$;
+
+alter table public.machines
+  add constraint machines_category_check
+  check (category in ('solar', 'wind', 'hydro', 'biogas', 'mining', 'agriculture', 'real_estate'));
+
+
+-- ============================================================
+-- ADMIN DELETE MACHINE (admin only)
+-- The FOR UPDATE lock orders this against a concurrent buy_machine: the
+-- purchase's foreign-key check waits for the lock, so a machine can never be
+-- deleted between the investor check and the delete.
+-- ============================================================
+create or replace function public.admin_delete_machine(p_machine_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_admin uuid := auth.uid();
+  v_machine machines;
+begin
+  if not public.is_admin() then raise exception 'Not authorized.'; end if;
+
+  select * into v_machine from machines where id = p_machine_id for update;
+  if not found then raise exception 'Machine not found.'; end if;
+
+  if exists (select 1 from user_machines where machine_id = p_machine_id) then
+    raise exception 'This machine has investors. Deactivate it instead.';
+  end if;
+
+  delete from machines where id = p_machine_id;
+
+  insert into audit_logs (admin_id, action, target_table, target_id, reason, before_data)
+  values (v_admin, 'delete_machine', 'machines', p_machine_id::text,
+          'Deleted machine ' || v_machine.name,
+          to_jsonb(v_machine));
+end;
+$$;
+
+
+-- ============================================================
+-- Permissions: signed-in users only; is_admin() gates the body.
+-- ============================================================
+revoke execute on function public.admin_delete_machine(uuid) from public, anon;
+grant execute on function public.admin_delete_machine(uuid) to authenticated;
 
