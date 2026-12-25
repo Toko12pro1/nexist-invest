@@ -1,9 +1,10 @@
 -- Nexis Invest — complete database setup
 -- Run this entire file once in the Supabase SQL Editor (on an empty project), then click RUN.
+-- Then run seed_admin.sql (kept locally, not in git) to create the owner's admin account.
 -- Combines migrations 0001 (schema), 0002 (core RPCs), 0003 (casino RPCs),
 -- 0004 (Mobile Money SMS payments + deposit requests), 0005 (responsible gambling limits),
 -- 0006 (tap-to-pay USSD codes), 0007 (machine categories + admin delete),
--- 0008 (site settings: support contact), 0009 (Data API grants).
+-- 0008 (site settings), 0009 (Data API grants), 0010 (countries + per-country payment methods).
 -- Generated from supabase/migrations — edit those files, then regenerate this one.
 
 -- ============================================================
@@ -62,8 +63,12 @@ insert into public.feature_flags (key, enabled) values
 
 -- How money moves in and out. Admin fills in the merchant numbers in Admin > Settings;
 -- the deposit page only shows a method's payment details once account_number is set.
+-- Methods are admin-managed and per country (country_iso is added in 0010, once the
+-- countries table exists). code is a stable id such as 'mtn_momo' or 'orange_money_ci';
+-- operator says which network it is, so SMS parsing and logos work for any code.
 create table public.payment_methods (
-  code text primary key check (code in ('mtn_momo', 'orange_money', 'bank_transfer')),
+  code text primary key check (code ~ '^[a-z0-9_]{2,40}$'),
+  operator text not null check (operator in ('mtn', 'orange', 'moov', 'wave', 'free', 'airtel', 'bank')),
   label text not null,
   account_number text not null default '',
   account_name text not null default '',
@@ -74,12 +79,12 @@ create table public.payment_methods (
   updated_at timestamptz not null default now()
 );
 
-insert into public.payment_methods (code, label, instructions, withdrawals_enabled, sort_order) values
-  ('mtn_momo', 'MTN MoMo',
+insert into public.payment_methods (code, operator, label, instructions, withdrawals_enabled, sort_order) values
+  ('mtn_momo', 'mtn', 'MTN MoMo',
    'Send the exact amount to the MoMo number below and put your reference code in the transfer note.', true, 1),
-  ('orange_money', 'Orange Money',
+  ('orange_money', 'orange', 'Orange Money',
    'Send the exact amount to the Orange Money number below and put your reference code in the transfer note.', true, 2),
-  ('bank_transfer', 'Bank transfer',
+  ('bank_transfer', 'bank', 'Bank transfer',
    'Make a bank transfer to the account below and use your reference code as the payment reference.', false, 3);
 
 create table public.deposits (
@@ -307,6 +312,8 @@ as $$
   );
 $$;
 
+-- Replaced in 0010_countries.sql, which also sets profiles.country_iso from the
+-- phone's dial code and refuses sign-ups from countries that are not enabled.
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -1634,7 +1641,10 @@ grant execute on function public.play_roulette(uuid, uuid, bigint, text, text, i
 -- One row per forwarded payment SMS that looked like real incoming money.
 create table public.sms_payments (
   id uuid primary key default gen_random_uuid(),
-  provider text not null check (provider in ('mtn_momo', 'orange_money')),
+  -- A payment_methods code ('mtn_momo', 'orange_money_ci', ...). Methods are
+  -- admin-managed and per country (0010); sms_record_payment() only accepts
+  -- mobile-money methods (operator <> 'bank').
+  provider text not null references public.payment_methods(code),
   -- Normalised by sms_normalize_txn(): trimmed, upper-cased, spaces stripped.
   transaction_id text not null check (length(transaction_id) between 4 and 64),
   amount_cents bigint not null check (amount_cents > 0),
@@ -1674,7 +1684,9 @@ create table public.sms_claims (
 create table public.sms_deposit_requests (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.profiles(id) on delete cascade,
-  provider text not null check (provider in ('mtn_momo', 'orange_money')),
+  -- A payment_methods code. Deleting a method (allowed only while no payment,
+  -- deposit or withdrawal uses it, 0010) also drops its leftover open/expired requests.
+  provider text not null references public.payment_methods(code) on delete cascade,
   amount_cents bigint not null check (amount_cents > 0),  -- what the user said; the SMS amount is what gets credited
   -- Paying from a number that is not the one on the account (a relative's
   -- phone, a second SIM). Null = the registered number. A request with a payer
@@ -1979,7 +1991,12 @@ begin
     raise exception 'Not authorized.';
   end if;
 
-  if p_provider is null or p_provider not in ('mtn_momo', 'orange_money') then
+  -- Any mobile-money method the admin has set up (payment_methods), in any
+  -- country. Bank transfers have no SMS to forward. deposits_enabled is not
+  -- checked: money that really arrived is always recorded.
+  if p_provider is null or not exists (
+    select 1 from payment_methods where code = p_provider and operator <> 'bank'
+  ) then
     raise exception 'Unknown provider.';
   end if;
 
@@ -2300,6 +2317,7 @@ security definer
 set search_path = public
 as $$
 declare
+  v_method record;
   v_profile record;
   v_recent integer;
   v_payer text;
@@ -2313,8 +2331,19 @@ begin
     raise exception 'Not authorized.';
   end if;
 
-  if p_provider is null or p_provider not in ('mtn_momo', 'orange_money') then
+  -- A mobile-money method from payment_methods that currently takes deposits.
+  if p_provider is null then
     raise exception 'Unknown provider.';
+  end if;
+  select operator, deposits_enabled into v_method from payment_methods where code = p_provider;
+  if not found then
+    raise exception 'Unknown provider.';
+  end if;
+  if v_method.operator = 'bank' then
+    raise exception 'Unknown provider.';
+  end if;
+  if not v_method.deposits_enabled then
+    raise exception 'Deposits by this method are turned off.';
   end if;
 
   -- 500 to 10 000 000 FCFA.
@@ -3039,6 +3068,182 @@ create policy site_settings_admin_update on public.site_settings for update to a
 -- role can read or change, and tables without a write policy stay read-only.
 -- Function EXECUTE rights are granted per function in each migration.
 
+grant usage on schema public to anon, authenticated, service_role;
+
+grant select, insert, update, delete on all tables in schema public to authenticated, service_role;
+grant select on all tables in schema public to anon;
+
+grant usage, select on all sequences in schema public to authenticated, service_role;
+
+-- ============================================================
+-- 0010_countries.sql
+-- ============================================================
+-- Countries and per-country payment methods, managed by the admin.
+--
+-- 1. countries: the franc-CFA countries the platform can serve. Only Cameroon is
+--    switched on; the admin enables others in Admin > Settings. Nigeria, Ghana
+--    and France (in the sign-up picker before) are not CFA countries and are not
+--    seeded: the currency check only allows XAF / XOF.
+-- 2. payment_methods.country_iso: every method belongs to one country. The three
+--    methods from 0001 are Cameroon's. Admins can now add methods (codes such as
+--    'orange_money_ci') and delete ones nothing refers to.
+-- 3. profiles.country_iso: set at sign-up from the phone's dial code. Sign-up
+--    with a phone from a country that is not enabled is refused here, on the
+--    server, whatever the sign-up page shows.
+
+
+-- ============================================================
+-- COUNTRIES
+-- ============================================================
+create table public.countries (
+  iso2 text primary key check (iso2 ~ '^[A-Z]{2}$'),
+  name text not null check (length(trim(name)) > 0),
+  dial_code text not null check (dial_code ~ '^[0-9]{1,4}$'),
+  currency text not null check (currency in ('XAF', 'XOF')),
+  enabled boolean not null default false,
+  sort_order integer not null default 0
+);
+
+-- CEMAC (XAF) and UEMOA (XOF), in the order of COUNTRIES in src/lib/phone.ts.
+insert into public.countries (iso2, name, dial_code, currency, enabled, sort_order) values
+  ('CM', 'Cameroon',                 '237', 'XAF', true,   1),
+  ('CI', 'Côte d''Ivoire',           '225', 'XOF', false,  2),
+  ('SN', 'Senegal',                  '221', 'XOF', false,  3),
+  ('BJ', 'Benin',                    '229', 'XOF', false,  4),
+  ('BF', 'Burkina Faso',             '226', 'XOF', false,  5),
+  ('ML', 'Mali',                     '223', 'XOF', false,  6),
+  ('NE', 'Niger',                    '227', 'XOF', false,  7),
+  ('TG', 'Togo',                     '228', 'XOF', false,  8),
+  ('GW', 'Guinea-Bissau',            '245', 'XOF', false,  9),
+  ('GA', 'Gabon',                    '241', 'XAF', false, 10),
+  ('CG', 'Congo',                    '242', 'XAF', false, 11),
+  ('TD', 'Chad',                     '235', 'XAF', false, 12),
+  ('CF', 'Central African Republic', '236', 'XAF', false, 13),
+  ('GQ', 'Equatorial Guinea',        '240', 'XAF', false, 14);
+
+alter table public.countries enable row level security;
+
+-- Visitors (the sign-up page) and users see the countries that are switched on.
+create policy countries_public_select on public.countries for select to anon, authenticated
+  using (enabled);
+create policy countries_admin_select on public.countries for select to authenticated
+  using (public.is_admin());
+create policy countries_admin_update on public.countries for update to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
+
+-- ============================================================
+-- PAYMENT METHODS PER COUNTRY
+-- The server that matches forwarded SMS reads
+--   select code, country_iso, operator, account_number, deposits_enabled from payment_methods
+-- (account_number = the merchant number the money lands on). Keep these names.
+-- ============================================================
+alter table public.payment_methods
+  add column country_iso text not null default 'CM' references public.countries(iso2);
+
+create index payment_methods_country_idx on public.payment_methods (country_iso, sort_order);
+
+-- Updates were already allowed (0001). Admins may now also add and remove methods.
+create policy payment_methods_admin_insert on public.payment_methods for insert to authenticated
+  with check (public.is_admin());
+create policy payment_methods_admin_delete on public.payment_methods for delete to authenticated
+  using (public.is_admin());
+
+-- A method that money has moved through stays: deposits, withdrawals and SMS
+-- payments point to it. The foreign keys would refuse anyway; this says why.
+-- Security definer so the check sees every row, not only those RLS shows.
+create or replace function public.payment_methods_guard_delete()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if exists (select 1 from deposits where method = old.code)
+     or exists (select 1 from withdrawals where payout_method = old.code)
+     or exists (select 1 from sms_payments where provider = old.code) then
+    raise exception 'This payment method has deposits or withdrawals. Turn it off instead of deleting it.';
+  end if;
+  return old;
+end;
+$$;
+
+create trigger payment_methods_guard_delete
+  before delete on public.payment_methods
+  for each row execute function public.payment_methods_guard_delete();
+
+revoke execute on function public.payment_methods_guard_delete() from public, anon, authenticated;
+
+
+-- ============================================================
+-- PROFILES.COUNTRY_ISO
+-- Null for accounts created without a phone (e.g. by an admin).
+-- ============================================================
+alter table public.profiles
+  add column country_iso text references public.countries(iso2);
+
+create index profiles_country_idx on public.profiles (country_iso);
+
+
+-- ============================================================
+-- SIGN-UP (replaces the 0001 version)
+-- The country is the longest dial code the phone starts with. A phone from a
+-- country that is missing or not enabled is refused, so the account is not
+-- created (Supabase Auth reports "Database error saving new user").
+-- Let through:
+--   * no phone in raw_user_meta_data (accounts an admin creates by hand);
+--   * raw_app_meta_data.country_check = 'skip', which only the service role can
+--     set (Admin API createUser), for an account the owner opens on purpose.
+-- ============================================================
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_phone text;
+  v_digits text;
+  v_country_iso text;
+  v_enabled boolean;
+begin
+  v_phone := nullif(trim(coalesce(new.raw_user_meta_data->>'phone', '')), '');
+
+  if v_phone is not null then
+    v_digits := regexp_replace(v_phone, '\D', '', 'g');
+
+    select c.iso2, c.enabled into v_country_iso, v_enabled
+      from countries c
+     where v_digits <> '' and v_digits like c.dial_code || '%'
+     order by length(c.dial_code) desc, c.sort_order, c.iso2
+     limit 1;
+
+    if coalesce(new.raw_app_meta_data->>'country_check', '') <> 'skip'
+       and (v_country_iso is null or not coalesce(v_enabled, false)) then
+      raise exception 'Sign-up is not available in this country yet.';
+    end if;
+  end if;
+
+  insert into public.profiles (id, email, phone, full_name, country_iso)
+  values (
+    new.id,
+    coalesce(new.email, ''),
+    v_phone,
+    new.raw_user_meta_data->>'full_name',
+    v_country_iso
+  );
+
+  insert into public.wallets (user_id) values (new.id);
+
+  return new;
+end;
+$$;
+
+
+-- ============================================================
+-- Data API privileges for the new table: 0009 granted on the tables that
+-- existed then. Same statements again; RLS above still decides the rows.
+-- ============================================================
 grant usage on schema public to anon, authenticated, service_role;
 
 grant select, insert, update, delete on all tables in schema public to authenticated, service_role;

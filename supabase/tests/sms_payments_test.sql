@@ -399,7 +399,8 @@ select tests.error_is(:'r', 'Add your phone number to your profile first.',
   'request: an account without a phone number cannot open one');
 select tests.error_is(:'r1', 'Invalid amount.', 'request: below 500 FCFA is refused');
 select tests.error_is(:'r2', 'Invalid amount.', 'request: above 10 000 000 FCFA is refused');
-select tests.error_is(:'r3', 'Unknown provider.', 'request: only MTN MoMo and Orange Money');
+select tests.error_is(:'r3', 'Unknown provider.',
+  'request: only mobile-money methods (a bank transfer has no SMS to match)');
 select tests.error_is(:'r4', 'Not authorized.', 'request: nobody can open a request for another user');
 select tests.status_is(:'r5', 'open', 'request: 500 FCFA is accepted');
 select tests.status_is(:'r6', 'open', 'request: 10 000 000 FCFA is accepted');
@@ -486,7 +487,7 @@ select tests.field_is(:'r3', 'sqlstate', '42501',
 select is((select count(*)::int from public.sms_payments where transaction_id = 'MTNFAKE001'), 0,
   'record: the forged SMS left no row');
 select tests.field_is(:'r4', 'sqlstate', '42501', 'claim: anonymous visitors may not claim');
-select tests.error_is(:'r5', 'Unknown provider.', 'record: unknown operators are refused');
+select tests.error_is(:'r5', 'Unknown provider.', 'record: a code that is not in payment_methods is refused');
 select tests.error_is(:'r6', 'Missing transaction id.', 'record: an id shorter than 4 characters is refused');
 select tests.error_is(:'r7', 'Invalid amount.', 'record: a zero amount is refused');
 select is((select pronargs::int from pg_proc where oid = 'public.sms_claim_payment(uuid, text)'::regprocedure), 2,

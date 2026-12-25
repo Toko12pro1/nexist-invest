@@ -51,8 +51,12 @@ insert into public.feature_flags (key, enabled) values
 
 -- How money moves in and out. Admin fills in the merchant numbers in Admin > Settings;
 -- the deposit page only shows a method's payment details once account_number is set.
+-- Methods are admin-managed and per country (country_iso is added in 0010, once the
+-- countries table exists). code is a stable id such as 'mtn_momo' or 'orange_money_ci';
+-- operator says which network it is, so SMS parsing and logos work for any code.
 create table public.payment_methods (
-  code text primary key check (code in ('mtn_momo', 'orange_money', 'bank_transfer')),
+  code text primary key check (code ~ '^[a-z0-9_]{2,40}$'),
+  operator text not null check (operator in ('mtn', 'orange', 'moov', 'wave', 'free', 'airtel', 'bank')),
   label text not null,
   account_number text not null default '',
   account_name text not null default '',
@@ -63,12 +67,12 @@ create table public.payment_methods (
   updated_at timestamptz not null default now()
 );
 
-insert into public.payment_methods (code, label, instructions, withdrawals_enabled, sort_order) values
-  ('mtn_momo', 'MTN MoMo',
+insert into public.payment_methods (code, operator, label, instructions, withdrawals_enabled, sort_order) values
+  ('mtn_momo', 'mtn', 'MTN MoMo',
    'Send the exact amount to the MoMo number below and put your reference code in the transfer note.', true, 1),
-  ('orange_money', 'Orange Money',
+  ('orange_money', 'orange', 'Orange Money',
    'Send the exact amount to the Orange Money number below and put your reference code in the transfer note.', true, 2),
-  ('bank_transfer', 'Bank transfer',
+  ('bank_transfer', 'bank', 'Bank transfer',
    'Make a bank transfer to the account below and use your reference code as the payment reference.', false, 3);
 
 create table public.deposits (
@@ -296,6 +300,8 @@ as $$
   );
 $$;
 
+-- Replaced in 0010_countries.sql, which also sets profiles.country_iso from the
+-- phone's dial code and refuses sign-ups from countries that are not enabled.
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql

@@ -56,10 +56,12 @@ type PhoneFieldProps = {
   error?: string;
   hint?: string;
   autoFocus?: boolean;
+  /** Countries offered in the picker; sign-up passes the admin-enabled ones. */
+  countries?: Country[];
 };
 
 /** Country code picker + national number, styled as one input. */
-export function PhoneField({ id, label, country, onCountryChange, value, onChange, error, hint, autoFocus }: PhoneFieldProps) {
+export function PhoneField({ id, label, country, onCountryChange, value, onChange, error, hint, autoFocus, countries }: PhoneFieldProps) {
   const t = useT();
   const errorId = `${id}-error`;
   const hintId = `${id}-hint`;
@@ -82,6 +84,7 @@ export function PhoneField({ id, label, country, onCountryChange, value, onChang
             country={country}
             onChange={onCountryChange}
             getName={(c: Country) => countryName(t, c)}
+            countries={countries}
           />
         </div>
         <input

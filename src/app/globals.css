@@ -755,6 +755,10 @@ html[data-theme="dark"] .theme-public .nx-theme-toggle {
   color: #6EE7B7;
   background-color: rgb(255 255 255 / 0.03);
 }
+html[data-theme="dark"] .theme-public .nx-theme-toggle:hover {
+  color: #A7F3D0;
+  background-color: rgb(255 255 255 / 0.07);
+}
 html[data-theme="dark"] .theme-public .nx-theme-toggle .nx-theme-icon-moon {
   filter: drop-shadow(0 0 6px rgb(52 211 153 / 0.6));
 }

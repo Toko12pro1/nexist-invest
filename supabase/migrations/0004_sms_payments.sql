@@ -37,7 +37,10 @@
 -- One row per forwarded payment SMS that looked like real incoming money.
 create table public.sms_payments (
   id uuid primary key default gen_random_uuid(),
-  provider text not null check (provider in ('mtn_momo', 'orange_money')),
+  -- A payment_methods code ('mtn_momo', 'orange_money_ci', ...). Methods are
+  -- admin-managed and per country (0010); sms_record_payment() only accepts
+  -- mobile-money methods (operator <> 'bank').
+  provider text not null references public.payment_methods(code),
   -- Normalised by sms_normalize_txn(): trimmed, upper-cased, spaces stripped.
   transaction_id text not null check (length(transaction_id) between 4 and 64),
   amount_cents bigint not null check (amount_cents > 0),
@@ -77,7 +80,9 @@ create table public.sms_claims (
 create table public.sms_deposit_requests (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.profiles(id) on delete cascade,
-  provider text not null check (provider in ('mtn_momo', 'orange_money')),
+  -- A payment_methods code. Deleting a method (allowed only while no payment,
+  -- deposit or withdrawal uses it, 0010) also drops its leftover open/expired requests.
+  provider text not null references public.payment_methods(code) on delete cascade,
   amount_cents bigint not null check (amount_cents > 0),  -- what the user said; the SMS amount is what gets credited
   -- Paying from a number that is not the one on the account (a relative's
   -- phone, a second SIM). Null = the registered number. A request with a payer
@@ -382,7 +387,12 @@ begin
     raise exception 'Not authorized.';
   end if;
 
-  if p_provider is null or p_provider not in ('mtn_momo', 'orange_money') then
+  -- Any mobile-money method the admin has set up (payment_methods), in any
+  -- country. Bank transfers have no SMS to forward. deposits_enabled is not
+  -- checked: money that really arrived is always recorded.
+  if p_provider is null or not exists (
+    select 1 from payment_methods where code = p_provider and operator <> 'bank'
+  ) then
     raise exception 'Unknown provider.';
   end if;
 
@@ -703,6 +713,7 @@ security definer
 set search_path = public
 as $$
 declare
+  v_method record;
   v_profile record;
   v_recent integer;
   v_payer text;
@@ -716,8 +727,19 @@ begin
     raise exception 'Not authorized.';
   end if;
 
-  if p_provider is null or p_provider not in ('mtn_momo', 'orange_money') then
+  -- A mobile-money method from payment_methods that currently takes deposits.
+  if p_provider is null then
     raise exception 'Unknown provider.';
+  end if;
+  select operator, deposits_enabled into v_method from payment_methods where code = p_provider;
+  if not found then
+    raise exception 'Unknown provider.';
+  end if;
+  if v_method.operator = 'bank' then
+    raise exception 'Unknown provider.';
+  end if;
+  if not v_method.deposits_enabled then
+    raise exception 'Deposits by this method are turned off.';
   end if;
 
   -- 500 to 10 000 000 FCFA.

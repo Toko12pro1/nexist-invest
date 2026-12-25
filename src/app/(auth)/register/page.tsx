@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 import { useT } from "@/i18n/LanguageProvider";
 import { createClient } from "@/lib/supabase/client";
 import { DEFAULT_COUNTRY, phoneAuthEmail, toE164, type Country } from "@/lib/phone";
+import { useEnabledCountries } from "@/lib/countries";
 import AuthShell from "../_components/AuthShell";
 import { FieldError, FormAlert, PasswordField, PhoneField, Spinner } from "../_components/fields";
 import { PasswordStrength, ProgressLamps } from "../_components/Lamps";
@@ -21,6 +22,8 @@ const MIN_PASSWORD = 8;
 export default function RegisterPage() {
   const t = useT();
   const router = useRouter();
+  // Only countries the admin has switched on can sign up (the database enforces it too).
+  const { countries: enabledCountries } = useEnabledCountries();
   const [fullName, setFullName] = useState("");
   const [country, setCountry] = useState<Country>(DEFAULT_COUNTRY);
   const [phone, setPhone] = useState("");
@@ -156,6 +159,7 @@ export default function RegisterPage() {
             }}
             error={fieldErrors.phone}
             hint={t("auth.register.phoneHint")}
+            countries={enabledCountries}
           />
 
           <PasswordField

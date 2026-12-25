@@ -4,9 +4,9 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type Rea
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { formatDateTime, formatMoney } from "@/lib/utils";
-import { DEFAULT_COUNTRY, formatPhone, toE164, type Country } from "@/lib/phone";
+import { COUNTRIES, DEFAULT_COUNTRY, formatPhone, toE164, type Country } from "@/lib/phone";
 import { fillUssdTemplate, isValidUssdTemplate, nationalDigits, ussdTelHref } from "@/lib/ussd";
-import PaymentLogo, { PAYMENT_METHOD_LABELS, isPaymentMethodCode, type PaymentMethodCode } from "@/components/brand/PaymentLogo";
+import PaymentLogo, { paymentMethodName, resolveOperator } from "@/components/brand/PaymentLogo";
 import { useT } from "@/i18n/LanguageProvider";
 import ClaimPayment from "@/components/payments/ClaimPayment";
 import { PhoneField } from "@/app/(auth)/_components/fields";
@@ -41,8 +41,8 @@ const POLL_WINDOW_MS = 10 * 60 * 1000;
 const SLOW_HINT_AFTER_MS = 60 * 1000;
 /** Reopen a request on page load if it was created this recently (e.g. the tab was killed while paying). */
 const RESUME_WINDOW_MS = 30 * 60 * 1000;
-/** Operators whose payment SMS is forwarded and credited automatically (0004). */
-const SMS_PROVIDERS: string[] = ["mtn_momo", "orange_money"];
+/** Country whose methods are shown when the profile has none (accounts made without a phone). */
+const FALLBACK_COUNTRY_ISO = "CM";
 /** Ledger entry type written by approve_deposit (0002) and the SMS credit path (0004). */
 const DEPOSIT_ENTRY_TYPES: string[] = ["deposit"];
 const HISTORY_LIMIT = 20;
@@ -55,6 +55,26 @@ interface PaymentMethod {
   instructions: string | null;
   // Added by migration 0006; undefined until it has run.
   ussd_template?: string | null;
+  // Network and country of the method (0001 / 0010).
+  operator?: string | null;
+  country_iso?: string | null;
+}
+
+/**
+ * Methods this customer can pay with: deposits on (filtered in the query), a
+ * merchant number set, a mobile-money operator (only those are credited from
+ * the operator SMS, 0004), and the customer's own country.
+ */
+function depositMethodsFor(rows: PaymentMethod[], countryIso: string): PaymentMethod[] {
+  return rows.filter((m: PaymentMethod) => {
+    const operator = resolveOperator(m.code, m.operator);
+    return (
+      operator !== null &&
+      operator !== "bank" &&
+      (m.account_number ?? "").trim() !== "" &&
+      (m.country_iso ?? FALLBACK_COUNTRY_ISO) === countryIso
+    );
+  });
 }
 
 interface OpenRequest {
@@ -129,7 +149,12 @@ type OpenResult =
 function methodLabel(code: string, methods: PaymentMethod[]): string {
   const found = methods.find((m: PaymentMethod) => m.code === code);
   if (found?.label) return found.label;
-  return isPaymentMethodCode(code) ? PAYMENT_METHOD_LABELS[code] : code.replace(/_/g, " ");
+  return paymentMethodName(code, found?.operator);
+}
+
+/** The method's operator, from the loaded row when there is one. */
+function methodOperator(code: string, methods: PaymentMethod[]): string | null {
+  return methods.find((m: PaymentMethod) => m.code === code)?.operator ?? null;
 }
 
 /** Whole francs typed by the user, or null if it is not a plain whole number. */
@@ -266,7 +291,7 @@ function PayCard({
             {t("payments.pay.sendTitle")}
           </h2>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-metal-600">
-            <PaymentLogo method={method.code as PaymentMethodCode} className="h-6 w-auto" />
+            <PaymentLogo method={method.code} operator={method.operator} className="h-6 w-auto" />
             <span className="font-medium tabular-nums text-metal-800">{amountText}</span>
           </div>
         </div>
@@ -555,15 +580,19 @@ export default function DepositPage() {
       ]);
       if (!active) return;
 
-      const list: PaymentMethod[] = ((methodsRes.data as PaymentMethod[] | null) ?? []).filter(
-        (m: PaymentMethod) => SMS_PROVIDERS.includes(m.code) && (m.account_number ?? "").trim() !== ""
-      );
-      setMethods(list);
-      setMethod((prev: string) => (list.some((m: PaymentMethod) => m.code === prev) ? prev : list[0]?.code ?? ""));
-      setMethodsLoaded(true);
+      const allMethods: PaymentMethod[] = (methodsRes.data as PaymentMethod[] | null) ?? [];
+      // Only the customer's country's methods, so the country must be known first.
+      const showMethods = (countryIso: string): PaymentMethod[] => {
+        const list = depositMethodsFor(allMethods, countryIso);
+        setMethods(list);
+        setMethod((prev: string) => (list.some((m: PaymentMethod) => m.code === prev) ? prev : list[0]?.code ?? ""));
+        setMethodsLoaded(true);
+        return list;
+      };
 
       const user = userRes.data.user;
       if (!user) {
+        showMethods(FALLBACK_COUNTRY_ISO);
         setProfileLoaded(true);
         setHistoryLoaded(true);
         return;
@@ -571,7 +600,8 @@ export default function DepositPage() {
       userIdRef.current = user.id;
 
       const [profileRes, requestRes] = await Promise.all([
-        supabase.from("profiles").select("phone").eq("id", user.id).maybeSingle(),
+        // "*" rather than naming country_iso, so a database without 0010 still loads the phone.
+        supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
         supabase
           .from("sms_deposit_requests")
           .select("*")
@@ -583,7 +613,13 @@ export default function DepositPage() {
       ]);
       if (!active) return;
 
-      const profilePhone = (profileRes.data as { phone: string | null } | null)?.phone ?? null;
+      const profile = profileRes.data as { phone?: string | null; country_iso?: string | null } | null;
+      const profilePhone = profile?.phone ?? null;
+      const countryIso = profile?.country_iso || FALLBACK_COUNTRY_ISO;
+      const list = showMethods(countryIso);
+      // A payer number most likely comes from the same country.
+      const homeCountry = COUNTRIES.find((c: Country) => c.iso === countryIso);
+      if (homeCountry) setPayerCountry(homeCountry);
       setPhone(profilePhone && profilePhone.trim() !== "" ? profilePhone : null);
       setProfileLoaded(true);
 
@@ -906,7 +942,7 @@ export default function DepositPage() {
                               </svg>
                             </span>
                           )}
-                          <PaymentLogo method={m.code as PaymentMethodCode} className="h-8 w-auto" />
+                          <PaymentLogo method={m.code} operator={m.operator} className="h-8 w-auto" />
                           <span className={`text-sm font-medium ${checked ? "text-emerald-800" : "text-metal-700"}`}>
                             {methodLabel(m.code, methods)}
                           </span>
@@ -1062,8 +1098,12 @@ export default function DepositPage() {
               {history.map((credit: DepositCredit) => (
                 <li key={credit.id} className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
                   <div className="flex min-w-0 items-center gap-3">
-                    {credit.method && isPaymentMethodCode(credit.method) ? (
-                      <PaymentLogo method={credit.method} className="h-7 w-auto" />
+                    {credit.method && resolveOperator(credit.method, methodOperator(credit.method, methods)) ? (
+                      <PaymentLogo
+                        method={credit.method}
+                        operator={methodOperator(credit.method, methods)}
+                        className="h-7 w-auto"
+                      />
                     ) : (
                       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-metal-100 text-metal-600" aria-hidden="true">
                         <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>

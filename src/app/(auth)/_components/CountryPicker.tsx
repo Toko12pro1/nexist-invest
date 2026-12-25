@@ -12,6 +12,8 @@ type CountryPickerProps = {
   onChange: (country: Country) => void;
   /** Translated country name. */
   getName: (country: Country) => string;
+  /** Countries to offer (sign-up passes the admin-enabled ones). Defaults to all. */
+  countries?: Country[];
 };
 
 /** Real flag image: Windows cannot render flag emoji. */
@@ -40,7 +42,8 @@ function normalize(text: string): string {
  * Dial-code picker: a button that opens a searchable listbox.
  * Keyboard: arrows move, Enter picks, Escape closes and returns focus to the button.
  */
-export default function CountryPicker({ id, country, onChange, getName }: CountryPickerProps) {
+export default function CountryPicker({ id, country, onChange, getName, countries }: CountryPickerProps) {
+  const all: Country[] = countries && countries.length > 0 ? countries : COUNTRIES;
   const t = useT();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -55,19 +58,19 @@ export default function CountryPicker({ id, country, onChange, getName }: Countr
   const q = normalize(query);
   const digits = q.replace(/\D/g, "");
   const options = q
-    ? COUNTRIES.filter(
+    ? all.filter(
         (c: Country) =>
           normalize(getName(c)).includes(q) ||
           normalize(c.name).includes(q) ||
           c.iso.toLowerCase() === q ||
           (digits.length > 0 && c.dial.startsWith(digits))
       )
-    : COUNTRIES;
+    : all;
   const activeOption: Country | undefined = options[active];
 
   function openList() {
     setQuery("");
-    setActive(Math.max(0, COUNTRIES.findIndex((c: Country) => c.iso === country.iso)));
+    setActive(Math.max(0, all.findIndex((c: Country) => c.iso === country.iso)));
     setOpen(true);
   }
 
