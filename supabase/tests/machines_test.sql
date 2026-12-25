@@ -11,12 +11,18 @@ begin
   perform tests.fund(tests.id('alice'), 100000);   -- 1 000 FCFA
   perform tests.fund(tests.id('bob'),   100000);
 
+  -- Register the fixture ids first, in their own statements.
+  perform tests.new_id('solar');
+  perform tests.new_id('wind');
+  perform tests.new_id('hydro');
+  perform tests.new_id('biogas');
+
   insert into public.machines (id, name, category, price_cents, rate_bps, period_days, term_cycles, max_per_user)
   values
-    (tests.new_id('solar'),  'Test solar',  'solar',     50000, 1000,  7,  2, 1),  --    500 FCFA
-    (tests.new_id('wind'),   'Test wind',   'wind',      30000,  500,  1, 30, 3),  --    300 FCFA
-    (tests.new_id('hydro'),  'Test hydro',  'hydro',   1000000,  800, 30, 12, 1),  -- 10 000 FCFA
-    (tests.new_id('biogas'), 'Test biogas', 'biogas',    10000,  100,  7,  4, 1);
+    (tests.id('solar'),  'Test solar',  'solar',     50000, 1000,  7,  2, 1),  --    500 FCFA
+    (tests.id('wind'),   'Test wind',   'wind',      30000,  500,  1, 30, 3),  --    300 FCFA
+    (tests.id('hydro'),  'Test hydro',  'hydro',   1000000,  800, 30, 12, 1),  -- 10 000 FCFA
+    (tests.id('biogas'), 'Test biogas', 'biogas',    10000,  100,  7,  4, 1);
   update public.machines set active = false where id = tests.id('biogas');
 end $$;
 

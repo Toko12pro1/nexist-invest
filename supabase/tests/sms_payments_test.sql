@@ -232,7 +232,7 @@ select results_eq(
 select tests.as_service_role();
 select tests.record_sms('orange_money', 'PP261225.1200.T00006', 20000, '+237690005007') as r \gset
 select tests.authenticate_as(tests.id('gus'));
-select tests.open_request('gus', 'mtn_momo', 20000) as r2 \gset
+select tests.open_request('gus', 'mtn_momo', 50000) as r2 \gset
 select tests.as_owner();
 select tests.status_is(:'r', 'unmatched', 'pay first: gus pays on Orange with no request open');
 select tests.status_is(:'r2', 'open', 'pay first: an MTN request does not pick up an Orange payment');
@@ -241,7 +241,7 @@ select is(tests.balance(tests.id('gus')), 0::bigint, 'pay first: nothing credite
 update public.sms_payments set received_at = now() - interval '31 minutes'
  where transaction_id = 'PP261225.1200.T00006';
 select tests.authenticate_as(tests.id('gus'));
-select tests.open_request('gus', 'orange_money', 20000) as r \gset
+select tests.open_request('gus', 'orange_money', 50000) as r \gset
 select tests.as_owner();
 select tests.status_is(:'r', 'open', 'pay first: a payment received more than 30 minutes ago is not picked up');
 select is(tests.balance(tests.id('gus')), 0::bigint, 'pay first: still nothing credited');

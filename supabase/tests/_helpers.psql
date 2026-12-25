@@ -30,10 +30,11 @@ as $$
   insert into tests.ids (name) values (p_name) returning id;
 $$;
 
+-- Volatile on purpose: a stable function may read an older snapshot and miss a
+-- fixture created earlier in the same transaction.
 create function tests.id(p_name text)
 returns uuid
 language plpgsql
-stable
 as $$
 declare
   v_id uuid;
