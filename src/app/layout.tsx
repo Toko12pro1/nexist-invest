@@ -1,27 +1,35 @@
 import type { Metadata } from "next";
+import { Cinzel, IBM_Plex_Sans } from "next/font/google";
+import { LanguageProvider } from "@/i18n/LanguageProvider";
 import "./globals.css";
 
+const plex = IBM_Plex_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-plex",
+  display: "swap",
+});
+
+const cinzel = Cinzel({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  variable: "--font-cinzel",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
-  title: "Nexis Invest — Grow Your Wealth",
-  description: "Strategic investment machines, real-time portfolio tracking, and multiple earning channels. Start building your financial future today.",
+  title: "Nexis Invest — Your money, well managed and invested",
+  description:
+    "Invest in machines: stakes in companies that fund renewable energy projects across Africa. Deposit by Mobile Money, track every franc, withdraw on clear terms.",
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
-          rel="stylesheet"
-        />
-      </head>
-      <body>{children}</body>
+    // lang is set to the chosen locale on the client by LanguageProvider.
+    <html lang="fr" className={`${plex.variable} ${cinzel.variable}`}>
+      <body>
+        <LanguageProvider>{children}</LanguageProvider>
+      </body>
     </html>
   );
 }

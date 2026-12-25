@@ -25,8 +25,70 @@
   --color-gold-300: #FBDA8B;
   --color-gold-700: #A87721;
 
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-heading: "Plus Jakarta Sans", var(--font-sans);
+  /* Brand metal, sampled from the Nexis Invest logo (silver letters on slate). */
+  --color-metal-50: #F4F6F8;
+  --color-metal-100: #E6EAEE;
+  --color-metal-200: #CDD3DA;
+  --color-metal-300: #A9B2BC;
+  --color-metal-400: #84909C;
+  --color-metal-500: #5F6B78;
+  --color-metal-600: #4B5664;
+  --color-metal-700: #3A4450;
+  --color-metal-800: #2A323C;
+  --color-metal-900: #1B2128;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --animate-nx-rise: nx-rise 0.9s var(--ease-out-expo) both;
+  --animate-nx-fade: nx-fade 0.8s ease-out both;
+  --animate-nx-float: nx-float 7s ease-in-out infinite;
+  --animate-nx-float-slow: nx-float 11s ease-in-out infinite;
+  --animate-nx-marquee: nx-marquee 40s linear infinite;
+  --animate-nx-pulse-ring: nx-pulse-ring 2.4s ease-out infinite;
+  --animate-nx-flow: nx-flow 1.6s linear infinite;
+}
+
+/* Keyframes live outside @theme so they always ship, even when referenced from plain CSS. */
+@keyframes nx-rise {
+  from { opacity: 0; transform: translateY(0.6em); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes nx-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes nx-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+@keyframes nx-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+@keyframes nx-pulse-ring {
+  0% { transform: scale(0.8); opacity: 0.6; }
+  100% { transform: scale(2.2); opacity: 0; }
+}
+/* Moving dashes along a stroked SVG path (pair with stroke-dasharray: 6 10). */
+@keyframes nx-flow {
+  to { stroke-dashoffset: -32; }
+}
+@keyframes nx-draw {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes nx-grow-x {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes nx-sheen {
+  0% { transform: translateX(-130%) skewX(-18deg); }
+  100% { transform: translateX(330%) skewX(-18deg); }
+}
+
+@theme inline {
+  --font-sans: var(--font-plex), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-heading: var(--font-plex), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-cinzel), "Trajan Pro", Georgia, serif;
 }
 
 @layer base {
@@ -36,10 +98,12 @@
     -moz-osx-font-smoothing: grayscale;
   }
 
+  /* Light by default: every root (landing, auth, app, admin) uses .theme-light,
+     so this also stops mobile overscroll flashing the old dark background. */
   body {
     font-family: var(--font-sans);
-    background-color: var(--color-navy-950);
-    color: #e2e8f0;
+    background-color: #F7F8FA;
+    color: var(--color-metal-900);
   }
 
   ::selection {
@@ -48,11 +112,24 @@
   }
 
   input, textarea, select {
-    color-scheme: dark;
+    color-scheme: light;
+  }
+
+  /* Light theme: public pages (landing, login, sign-up) wrap their root in .theme-light. */
+  .theme-light {
+    background-color: #F7F8FA;
+    color: var(--color-metal-900);
+    color-scheme: light;
+  }
+  .theme-light input,
+  .theme-light textarea,
+  .theme-light select {
+    color-scheme: light;
   }
 }
 
 @layer components {
+  /* ---------- Dark theme (logged-in app) ---------- */
   .btn-primary {
     @apply bg-emerald-500 text-navy-950 font-semibold px-6 py-3 rounded-lg
            hover:bg-emerald-400 active:bg-emerald-600
@@ -157,5 +234,136 @@
 
   .page-header p {
     @apply text-navy-300 mt-1;
+  }
+
+  /* ---------- Light theme (public pages) ---------- */
+  /* emerald-700 keeps white button text above 4.5:1 contrast. */
+  .l-btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-6 py-3
+           font-semibold text-white shadow-sm shadow-emerald-900/10
+           hover:bg-emerald-800 active:translate-y-px
+           focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-600/25
+           transition duration-200 cursor-pointer
+           disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .l-btn-ink {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-metal-900 px-6 py-3
+           font-semibold text-white hover:bg-metal-800 active:translate-y-px
+           focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-metal-500/30
+           transition duration-200 cursor-pointer
+           disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .l-btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-metal-200 bg-white px-6 py-3
+           font-semibold text-metal-800 hover:border-metal-300 hover:bg-metal-50
+           focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-metal-500/20
+           transition duration-200 cursor-pointer;
+  }
+
+  .l-card {
+    @apply rounded-2xl border border-metal-100 bg-white
+           shadow-[0_1px_2px_rgba(27,33,40,0.04),0_12px_32px_-16px_rgba(27,33,40,0.18)];
+  }
+
+  .l-label {
+    @apply mb-1.5 block text-sm font-medium text-metal-700;
+  }
+
+  .l-input {
+    @apply w-full rounded-xl border border-metal-200 bg-white px-4 py-3 text-metal-900
+           placeholder:text-metal-400 shadow-sm shadow-metal-900/5
+           focus:border-emerald-600 focus:outline-none focus:ring-4 focus:ring-emerald-600/15
+           transition duration-150;
+  }
+
+  .l-eyebrow {
+    @apply inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-emerald-700;
+  }
+
+  /* ---------- Shared app classes, re-skinned inside the light theme ---------- */
+  .theme-light .card {
+    @apply bg-white border-metal-100 shadow-[0_1px_2px_rgba(27,33,40,0.04),0_8px_24px_-16px_rgba(27,33,40,0.16)];
+  }
+  .theme-light .card-hover {
+    @apply bg-white border-metal-100 shadow-[0_1px_2px_rgba(27,33,40,0.04),0_8px_24px_-16px_rgba(27,33,40,0.16)]
+           hover:border-emerald-200 hover:shadow-[0_2px_4px_rgba(27,33,40,0.05),0_16px_32px_-16px_rgba(27,33,40,0.22)];
+  }
+  .theme-light .input-field {
+    @apply bg-white border-metal-200 text-metal-900 placeholder:text-metal-400 rounded-xl
+           focus:border-emerald-600 focus:ring-4 focus:ring-emerald-600/15;
+  }
+  .theme-light .label {
+    @apply text-metal-700;
+  }
+  .theme-light .btn-primary {
+    @apply bg-emerald-700 text-white rounded-xl hover:bg-emerald-800 active:bg-emerald-800;
+  }
+  .theme-light .btn-secondary {
+    @apply border-metal-200 bg-white text-metal-800 rounded-xl hover:border-metal-300 hover:bg-metal-50;
+  }
+  .theme-light .btn-gold {
+    @apply rounded-xl text-metal-900;
+  }
+  .theme-light .btn-danger {
+    @apply rounded-xl;
+  }
+  .theme-light .badge-success {
+    @apply bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/15;
+  }
+  .theme-light .badge-warning {
+    @apply bg-amber-50 text-amber-800 ring-1 ring-amber-600/20;
+  }
+  .theme-light .badge-danger {
+    @apply bg-red-50 text-red-700 ring-1 ring-red-600/15;
+  }
+  .theme-light .badge-neutral {
+    @apply bg-metal-100 text-metal-600 ring-1 ring-metal-500/10;
+  }
+  .theme-light .table-container thead {
+    @apply border-metal-100;
+  }
+  .theme-light .table-container th {
+    @apply text-metal-500;
+  }
+  .theme-light .table-container td {
+    @apply text-metal-700 border-metal-100;
+  }
+  .theme-light .table-container tr:hover td {
+    @apply bg-metal-50;
+  }
+  .theme-light .page-header h1 {
+    @apply text-metal-900 font-semibold;
+  }
+  .theme-light .page-header p {
+    @apply text-metal-500;
+  }
+}
+
+/* ---------- Scroll reveal (see components/motion/Reveal.tsx) ---------- */
+.reveal {
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 0.7s var(--ease-out-expo), transform 0.7s var(--ease-out-expo);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+.reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+  .reveal {
+    opacity: 1;
+    transform: none;
   }
 }

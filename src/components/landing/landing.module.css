@@ -1,0 +1,79 @@
+/* Landing-page motion that the global utilities don't cover. Plain CSS (no @apply). */
+
+/* ---------- Country marquee ---------- */
+.marqueeMask {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
+}
+
+.marqueeTrack:hover {
+  animation-play-state: paused;
+}
+
+/* ---------- "How your money works" flow ----------
+   Each step is a <Reveal>; once it gains .is-visible its connector draws, then dashes keep moving. */
+.flowLineX {
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+:global(.is-visible) .flowLineX {
+  animation: flowGrowX 1.6s cubic-bezier(0.16, 1, 0.3, 1) 0.2s forwards;
+}
+
+.flowLineY {
+  transform-origin: center top;
+  transform: scaleY(0);
+}
+:global(.is-visible) .flowLineY {
+  animation: flowGrowY 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.35s forwards;
+}
+
+.flowNode {
+  transform: scale(0.85);
+}
+:global(.is-visible) .flowNode {
+  animation: flowNodeIn 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.1s forwards;
+}
+
+/* On desktop all five steps enter together, so stagger them left to right. */
+@media (min-width: 1024px) {
+  .flowStep {
+    transition-delay: calc(var(--step, 0) * 220ms) !important;
+  }
+  :global(.is-visible) .flowNode {
+    animation-delay: calc(var(--step, 0) * 220ms + 120ms);
+  }
+}
+
+@keyframes flowGrowX {
+  to { transform: scaleX(1); }
+}
+@keyframes flowGrowY {
+  to { transform: scaleY(1); }
+}
+@keyframes flowNodeIn {
+  to { transform: scale(1); }
+}
+
+/* ---------- Hero product cards ---------- */
+.progressFill {
+  transform-origin: left center;
+  animation: progressGrow 1.4s cubic-bezier(0.16, 1, 0.3, 1) 1.6s both;
+}
+@keyframes progressGrow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flowLineX,
+  .flowLineY,
+  .flowNode,
+  .progressFill {
+    animation: none !important;
+    transform: none;
+  }
+  .flowStep {
+    transition-delay: 0s !important;
+  }
+}

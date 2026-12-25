@@ -1,0 +1,83 @@
+.logo {
+  display: block;
+  height: auto;
+  overflow: visible;
+}
+
+.letter {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 100px;
+}
+
+.invest {
+  font-family: var(--font-sans);
+  font-weight: 400;
+  font-size: 34px;
+  letter-spacing: 9px;
+}
+
+/* --- Intro choreography (only applied when animate is on) --- */
+.rise {
+  transform-box: fill-box;
+  animation: logoRise 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.drawLine {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: logoDraw 0.7s 0.2s cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+
+.drawSpine {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: logoDraw 1.2s 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.ruleLeft,
+.ruleRight {
+  transform-box: fill-box;
+  animation: logoGrowX 0.9s 1s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.ruleLeft {
+  transform-origin: right center;
+}
+.ruleRight {
+  transform-origin: left center;
+}
+
+/* One sweep after the intro, then a quiet glint every ~9 seconds. */
+.sheen {
+  animation: logoSheen 9s 1.7s ease-out infinite both;
+}
+
+@keyframes logoRise {
+  from { opacity: 0; transform: translateY(26px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes logoDraw {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes logoGrowX {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes logoSheen {
+  0% { transform: translateX(0) skewX(-18deg); }
+  16% { transform: translateX(470px) skewX(-18deg); }
+  100% { transform: translateX(470px) skewX(-18deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise, .drawLine, .drawSpine, .ruleLeft, .ruleRight {
+    animation: none;
+    opacity: 1;
+    transform: none;
+    stroke-dashoffset: 0;
+  }
+  .sheen {
+    animation: none;
+    display: none;
+  }
+}

@@ -7,8 +7,16 @@ export function formatMoney(cents: number): string {
   return `${sign}${grouped} FCFA`;
 }
 
+// Dates follow the language the user picked. LanguageProvider keeps this in sync;
+// it stays at the default until then, so server and first client render agree.
+let dateLocale = "fr";
+
+export function setDateLocale(locale: string) {
+  dateLocale = locale;
+}
+
 export function formatDate(date: string | Date): string {
-  return new Date(date).toLocaleDateString("en-US", {
+  return new Date(date).toLocaleDateString(dateLocale, {
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -16,7 +24,7 @@ export function formatDate(date: string | Date): string {
 }
 
 export function formatDateTime(date: string | Date): string {
-  return new Date(date).toLocaleDateString("en-US", {
+  return new Date(date).toLocaleDateString(dateLocale, {
     month: "short",
     day: "numeric",
     year: "numeric",

@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { formatDateTime } from "@/lib/utils";
+import { FieldHint, Switch } from "../_components/ui";
+import { PaymentMethodTag } from "../_components/PaymentMethodTag";
 
 const FLAG_LABELS: Record<string, { label: string; desc: string }> = {
   real_money_enabled: { label: "Real Money", desc: "Enable real-money deposits and payouts." },
@@ -10,11 +13,63 @@ const FLAG_LABELS: Record<string, { label: string; desc: string }> = {
   maintenance_mode: { label: "Maintenance Mode", desc: "Show a maintenance banner and disable transactions." },
 };
 
+type PaymentMethodRow = {
+  code: string;
+  label: string;
+  account_number: string;
+  account_name: string;
+  instructions: string;
+  deposits_enabled: boolean;
+  withdrawals_enabled: boolean;
+  sort_order: number;
+  updated_at: string | null;
+};
+
+type MethodDraft = {
+  account_number: string;
+  account_name: string;
+  instructions: string;
+  deposits_enabled: boolean;
+  withdrawals_enabled: boolean;
+};
+
+type Feedback = { kind: "success" | "error"; message: string };
+
+function toDraft(m: PaymentMethodRow): MethodDraft {
+  return {
+    account_number: m.account_number ?? "",
+    account_name: m.account_name ?? "",
+    instructions: m.instructions ?? "",
+    deposits_enabled: Boolean(m.deposits_enabled),
+    withdrawals_enabled: Boolean(m.withdrawals_enabled),
+  };
+}
+
+function isDirty(m: PaymentMethodRow, d: MethodDraft): boolean {
+  const base = toDraft(m);
+  return (
+    base.account_number !== d.account_number ||
+    base.account_name !== d.account_name ||
+    base.instructions !== d.instructions ||
+    base.deposits_enabled !== d.deposits_enabled ||
+    base.withdrawals_enabled !== d.withdrawals_enabled
+  );
+}
+
 export default function AdminSettingsPage() {
   const [flags, setFlags] = useState<{ key: string; enabled: boolean }[]>([]);
   const [saving, setSaving] = useState<string | null>(null);
 
-  useEffect(() => { load(); }, []);
+  const [methods, setMethods] = useState<PaymentMethodRow[]>([]);
+  const [drafts, setDrafts] = useState<Record<string, MethodDraft>>({});
+  const [savingMethod, setSavingMethod] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<Record<string, Feedback>>({});
+  const [methodsError, setMethodsError] = useState("");
+
+  useEffect(() => {
+    load();
+    loadMethods();
+  }, []);
 
   async function load() {
     const supabase = createClient();
@@ -30,32 +85,237 @@ export default function AdminSettingsPage() {
     load();
   }
 
+  async function loadMethods() {
+    const supabase = createClient();
+    const { data, error } = await supabase.from("payment_methods").select("*").order("sort_order");
+    if (error) {
+      setMethodsError(error.message);
+      return;
+    }
+    const rows: PaymentMethodRow[] = data || [];
+    setMethodsError("");
+    setMethods(rows);
+    const next: Record<string, MethodDraft> = {};
+    for (const row of rows) next[row.code] = toDraft(row);
+    setDrafts(next);
+  }
+
+  function updateDraft(code: string, patch: Partial<MethodDraft>) {
+    setDrafts((prev: Record<string, MethodDraft>) => ({ ...prev, [code]: { ...prev[code], ...patch } }));
+    setFeedback((prev: Record<string, Feedback>) => {
+      if (!prev[code]) return prev;
+      const next = { ...prev };
+      delete next[code];
+      return next;
+    });
+  }
+
+  async function saveMethod(code: string) {
+    const draft = drafts[code];
+    if (!draft) return;
+    setSavingMethod(code);
+
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from("payment_methods")
+      .update({
+        account_number: draft.account_number.trim(),
+        account_name: draft.account_name.trim(),
+        instructions: draft.instructions.trim(),
+        deposits_enabled: draft.deposits_enabled,
+        withdrawals_enabled: draft.withdrawals_enabled,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("code", code)
+      .select();
+
+    setSavingMethod(null);
+
+    if (error || !data || data.length === 0) {
+      setFeedback((prev: Record<string, Feedback>) => ({
+        ...prev,
+        [code]: { kind: "error", message: error?.message || "Nothing was saved. Check that you are signed in as an admin." },
+      }));
+      return;
+    }
+
+    const saved = data[0] as PaymentMethodRow;
+    setMethods((prev: PaymentMethodRow[]) => prev.map((m: PaymentMethodRow) => (m.code === code ? saved : m)));
+    setDrafts((prev: Record<string, MethodDraft>) => ({ ...prev, [code]: toDraft(saved) }));
+    setFeedback((prev: Record<string, Feedback>) => ({ ...prev, [code]: { kind: "success", message: "Changes saved."} }));
+  }
+
   return (
     <div>
       <div className="page-header">
         <h1>Settings</h1>
-        <p>Platform-wide feature flags.</p>
+        <p>Payment methods and platform-wide feature flags.</p>
       </div>
 
-      <div className="max-w-2xl space-y-3">
-        {flags.map((flag) => {
-          const info = FLAG_LABELS[flag.key];
-          return (
-            <div key={flag.key} className="card flex items-center justify-between">
-              <div>
-                <h3 className="font-semibold text-white">{info?.label || flag.key}</h3>
-                <p className="text-sm text-navy-400">{info?.desc || ""}</p>
-              </div>
-              <button
-                onClick={() => toggle(flag.key, flag.enabled)}
-                disabled={saving === flag.key}
-                className={`relative w-12 h-6 rounded-full transition-colors ${flag.enabled ? "bg-emerald-500" : "bg-navy-600"}`}
-              >
-                <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${flag.enabled ? "left-6.5" : "left-0.5"}`} />
-              </button>
+      <div className="max-w-3xl space-y-10">
+        {/* Payment methods */}
+        <section aria-labelledby="payment-methods-title">
+          <h2 id="payment-methods-title" className="text-base font-semibold text-metal-900">Payment methods</h2>
+          <p className="mt-1 mb-4 text-sm text-metal-500">
+            Users see these details on the Deposit page. A method&apos;s payment card stays hidden until its number is filled in.
+          </p>
+
+          {methodsError && (
+            <div role="alert" className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">
+              Could not load payment methods: {methodsError}
             </div>
-          );
-        })}
+          )}
+
+          <div className="space-y-4">
+            {methods.map((m) => {
+              const draft = drafts[m.code];
+              if (!draft) return null;
+              const dirty = isDirty(m, draft);
+              const fb = feedback[m.code];
+              const hidden = draft.account_number.trim() === "";
+              const id = (field: string) => `pm-${m.code}-${field}`;
+              return (
+                <form
+                  key={m.code}
+                  className="card p-0!"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    saveMethod(m.code);
+                  }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-metal-100">
+                    <PaymentMethodTag code={m.code}>
+                      <span className="text-sm font-semibold text-metal-900">{m.label}</span>
+                    </PaymentMethodTag>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {hidden ? (
+                        <span className="badge-warning">Hidden: no number</span>
+                      ) : draft.deposits_enabled ? (
+                        <span className="badge-success">Visible on Deposit</span>
+                      ) : (
+                        <span className="badge-neutral">Deposits off</span>
+                      )}
+                      {dirty && <span className="badge-neutral">Unsaved changes</span>}
+                    </div>
+                  </div>
+
+                  <div className="px-6 py-5 space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label htmlFor={id("number")} className="label">Merchant / account number</label>
+                        <input
+                          id={id("number")}
+                          type="text"
+                          inputMode={m.code === "bank_transfer" ? "text" : "tel"}
+                          value={draft.account_number}
+                          onChange={(e) => updateDraft(m.code, { account_number: e.target.value })}
+                          className="input-field text-sm tabular-nums"
+                          placeholder={m.code === "bank_transfer" ? "IBAN / RIB" : "e.g. 6 90 00 00 01"}
+                          aria-describedby={id("number-hint")}
+                        />
+                        <FieldHint id={id("number-hint")}>Where users send their deposit. Leave blank to hide this method.</FieldHint>
+                      </div>
+                      <div>
+                        <label htmlFor={id("name")} className="label">Account name</label>
+                        <input
+                          id={id("name")}
+                          type="text"
+                          value={draft.account_name}
+                          onChange={(e) => updateDraft(m.code, { account_name: e.target.value })}
+                          className="input-field text-sm"
+                          placeholder="e.g. NEXIS INVEST SARL"
+                          aria-describedby={id("name-hint")}
+                        />
+                        <FieldHint id={id("name-hint")}>The name the payer sees when confirming the transfer.</FieldHint>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label htmlFor={id("instructions")} className="label">Instructions</label>
+                      <textarea
+                        id={id("instructions")}
+                        rows={3}
+                        value={draft.instructions}
+                        onChange={(e) => updateDraft(m.code, { instructions: e.target.value })}
+                        className="input-field text-sm resize-y"
+                        placeholder="e.g. Dial #150*… or use the MoMo app, then enter your reference code in the note."
+                        aria-describedby={id("instructions-hint")}
+                      />
+                      <FieldHint id={id("instructions-hint")}>Shown to users next to the number on the Deposit page.</FieldHint>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="flex items-center justify-between gap-4 rounded-xl border border-metal-100 bg-metal-50 px-4 py-3">
+                        <div>
+                          <div className="text-sm font-medium text-metal-900">Accept deposits</div>
+                          <div className="text-xs text-metal-500">Offer this method on the Deposit page.</div>
+                        </div>
+                        <Switch
+                          checked={draft.deposits_enabled}
+                          onToggle={() => updateDraft(m.code, { deposits_enabled: !draft.deposits_enabled })}
+                          label={`Accept deposits via ${m.label}`}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between gap-4 rounded-xl border border-metal-100 bg-metal-50 px-4 py-3">
+                        <div>
+                          <div className="text-sm font-medium text-metal-900">Pay withdrawals</div>
+                          <div className="text-xs text-metal-500">Let users choose it for payouts.</div>
+                        </div>
+                        <Switch
+                          checked={draft.withdrawals_enabled}
+                          onToggle={() => updateDraft(m.code, { withdrawals_enabled: !draft.withdrawals_enabled })}
+                          label={`Pay withdrawals via ${m.label}`}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-t border-metal-100 bg-metal-50 rounded-b-2xl">
+                    <div className="min-h-5 text-sm" aria-live="polite">
+                      {fb ? (
+                        <span className={fb.kind === "success" ? "text-emerald-700 font-medium" : "text-red-700 font-medium"}>{fb.message}</span>
+                      ) : m.updated_at ? (
+                        <span className="text-xs text-metal-500">Last updated {formatDateTime(m.updated_at)}</span>
+                      ) : null}
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={savingMethod === m.code || !dirty}
+                      className="btn-primary text-sm py-2! px-5!"
+                    >
+                      {savingMethod === m.code ? "Saving..." : "Save"}
+                    </button>
+                  </div>
+                </form>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Feature flags */}
+        <section aria-labelledby="feature-flags-title">
+          <h2 id="feature-flags-title" className="text-base font-semibold text-metal-900">Feature flags</h2>
+          <p className="mt-1 mb-4 text-sm text-metal-500">Platform-wide switches. Each change is saved as soon as you flip it.</p>
+          <div className="card p-0! divide-y divide-metal-100">
+            {flags.map((flag) => {
+              const info = FLAG_LABELS[flag.key];
+              return (
+                <div key={flag.key} className="flex items-center justify-between gap-6 px-6 py-4">
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-semibold text-metal-900">{info?.label || flag.key}</h3>
+                    <p className="text-sm text-metal-500">{info?.desc || ""}</p>
+                  </div>
+                  <Switch
+                    checked={flag.enabled}
+                    onToggle={() => toggle(flag.key, flag.enabled)}
+                    disabled={saving === flag.key}
+                    label={info?.label || flag.key}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </section>
       </div>
     </div>
   );

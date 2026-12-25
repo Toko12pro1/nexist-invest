@@ -1,9 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
-import { formatMoney } from "@/lib/utils";
+import { formatDate, formatMoney } from "@/lib/utils";
+import NexisLogo from "@/components/brand/NexisLogo";
+import Reveal from "@/components/motion/Reveal";
+import { useT } from "@/i18n/LanguageProvider";
 
 interface DashboardData {
   balance: number;
@@ -14,7 +17,49 @@ interface DashboardData {
   recentLedger: { id: number; amount_cents: number; entry_type: string; created_at: string }[];
 }
 
+function Icon({ d, className = "w-5 h-5" }: { d: string; className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" d={d} />
+    </svg>
+  );
+}
+
+const ICONS = {
+  trend: "M2.25 18L9 11.25l4.306 4.307a11.95 11.95 0 015.814-5.519l2.74-1.22m0 0l-5.94-2.28m5.94 2.28l-2.28 5.941",
+  cpu: "M8.25 3v1.5M4.5 8.25H3m18 0h-1.5M4.5 12H3m18 0h-1.5m-15 3.75H3m18 0h-1.5M8.25 19.5V21M12 3v1.5m0 15V21m3.75-18v1.5m0 15V21m-9-1.5h10.5a2.25 2.25 0 002.25-2.25V6.75a2.25 2.25 0 00-2.25-2.25H6.75A2.25 2.25 0 004.5 6.75v10.5a2.25 2.25 0 002.25 2.25z",
+  clock: "M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z",
+  plus: "M12 4.5v15m7.5-7.5h-15",
+  play: "M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z",
+  down: "M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3",
+  arrowIn: "M19.5 4.5l-15 15m0 0h11.25m-11.25 0V8.25",
+  arrowOut: "M4.5 19.5l15-15m0 0H8.25m11.25 0v11.25",
+  chevron: "M8.25 4.5l7.5 7.5-7.5 7.5",
+  megaphone: "M10.34 15.84c-.688-.06-1.386-.09-2.09-.09H7.5a4.5 4.5 0 110-9h.75c.704 0 1.402-.03 2.09-.09m0 9.18c.253.962.584 1.892.985 2.783.247.55.06 1.21-.463 1.511l-.657.38c-.551.318-1.26.117-1.527-.461a20.845 20.845 0 01-1.44-4.282m3.102.069a18.03 18.03 0 01-.59-4.59c0-1.586.205-3.124.59-4.59m0 9.18a23.848 23.848 0 018.835 2.535M10.34 6.66a23.847 23.847 0 008.835-2.535m0 0A23.74 23.74 0 0018.795 3m.38 1.125a23.91 23.91 0 011.014 5.395m-1.014 8.855c-.118.38-.245.754-.38 1.125m.38-1.125a23.91 23.91 0 001.014-5.395m0-3.46c.495.413.811 1.035.811 1.73 0 .695-.316 1.317-.811 1.73m0-3.46a24.347 24.347 0 010 3.46",
+};
+
+/**
+ * Translated name for a `ledger_entries.entry_type`. An unknown type (added to
+ * the database before the dictionary) falls back to its prettified raw value.
+ */
+function entryLabel(t: (key: string) => string, type: string): string {
+  const key = `app.ledger.${type}`;
+  const label = t(key);
+  if (label !== key) return label;
+  return type.replace(/_/g, " ").replace(/\b\w/g, (c: string) => c.toUpperCase());
+}
+
+function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between mb-4">
+      <h2 className="text-sm font-semibold text-metal-900">{children}</h2>
+      {action}
+    </div>
+  );
+}
+
 export default function DashboardPage() {
+  const t = useT();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -51,95 +96,163 @@ export default function DashboardPage() {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <div className="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+        <div className="w-8 h-8 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
 
   if (!data) return null;
 
-  const statCards = [
-    { label: "Balance", value: formatMoney(data.balance), color: "text-white", href: "/wallet" },
-    { label: "Total Earned", value: formatMoney(data.totalEarned), color: "text-emerald-400", href: "/wallet" },
-    { label: "Active Machines", value: String(data.activeMachines), color: "text-gold-400", href: "/machines" },
-    { label: "Pending Withdrawals", value: String(data.pendingWithdrawals), color: "text-navy-200", href: "/withdraw" },
+  const statCards: { label: string; value: string; href: string; hint: string; icon: string; chip: string }[] = [
+    { label: t("app.dashboard.totalEarned"), value: formatMoney(data.totalEarned), href: "/wallet", hint: t("app.dashboard.viewWallet"), icon: ICONS.trend, chip: "bg-emerald-50 text-emerald-700 ring-emerald-600/10" },
+    { label: t("app.dashboard.activeMachines"), value: String(data.activeMachines), href: "/machines", hint: t("app.dashboard.manageMachines"), icon: ICONS.cpu, chip: "bg-amber-50 text-amber-700 ring-amber-600/15" },
+    { label: t("app.dashboard.pendingWithdrawals"), value: String(data.pendingWithdrawals), href: "/withdraw", hint: t("app.dashboard.viewWithdrawals"), icon: ICONS.clock, chip: "bg-metal-100 text-metal-600 ring-metal-500/10" },
   ];
 
-  function entryLabel(type: string) {
-    return type.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-  }
+  const quickActions: { label: string; href: string; icon: string }[] = [
+    { label: t("app.dashboard.quickDeposit"), href: "/deposit", icon: ICONS.plus },
+    { label: t("app.dashboard.quickBuyMachine"), href: "/machines", icon: ICONS.cpu },
+    { label: t("app.dashboard.quickWatchVideos"), href: "/videos", icon: ICONS.play },
+    { label: t("app.dashboard.quickWithdraw"), href: "/withdraw", icon: ICONS.down },
+  ];
 
   return (
     <div>
       <div className="page-header">
-        <h1>Dashboard</h1>
-        <p>Your portfolio at a glance</p>
+        <h1>{t("app.dashboard.title")}</h1>
+        <p>{t("app.dashboard.subtitle")}</p>
       </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        {statCards.map((s) => (
-          <Link key={s.label} href={s.href} className="card-hover">
-            <div className="text-xs font-medium text-navy-400 uppercase tracking-wider mb-2">{s.label}</div>
-            <div className={`stat-value ${s.color}`}>{s.value}</div>
+      {/* Balance + stats */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <Reveal className="sm:col-span-2 lg:col-span-1 h-full">
+          <Link
+            href="/wallet"
+            className="group relative block h-full overflow-hidden rounded-2xl bg-gradient-to-br from-metal-900 to-metal-700 p-6 text-white shadow-[0_12px_32px_-16px_rgba(27,33,40,0.55)] ring-1 ring-metal-900/10 transition-shadow hover:shadow-[0_18px_40px_-16px_rgba(27,33,40,0.65)]"
+          >
+            <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-16 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
+            <div aria-hidden="true" className="pointer-events-none absolute -bottom-3 -right-4 w-36 opacity-[0.12]">
+              <NexisLogo tone="silver" showInvest={false} className="w-full" />
+            </div>
+            <div className="relative">
+              <div className="text-xs font-medium uppercase tracking-wider text-metal-200 mb-3">{t("app.dashboard.availableBalance")}</div>
+              <div className="text-2xl sm:text-3xl font-semibold tracking-tight tabular-nums break-words">{formatMoney(data.balance)}</div>
+              <div className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-metal-200 group-hover:text-white transition-colors">
+                {t("app.dashboard.openWallet")}
+                <Icon d={ICONS.chevron} className="w-3.5 h-3.5" />
+              </div>
+            </div>
+          </Link>
+        </Reveal>
+
+        {statCards.map((s, i) => (
+          <Reveal key={s.label} delay={(i + 1) * 60} className="h-full">
+            <Link href={s.href} className="card-hover group block h-full !p-5">
+              <div className="flex items-start justify-between gap-3 mb-3">
+                <div className="text-xs font-medium text-metal-500 uppercase tracking-wider pt-1">{s.label}</div>
+                <span className={`w-9 h-9 shrink-0 rounded-xl ring-1 flex items-center justify-center ${s.chip}`}>
+                  <Icon d={s.icon} className="w-[18px] h-[18px]" />
+                </span>
+              </div>
+              <div className="text-2xl font-semibold tracking-tight tabular-nums text-metal-900 break-words">{s.value}</div>
+              <div className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-metal-500 group-hover:text-emerald-700 transition-colors">
+                {s.hint}
+                <Icon d={ICONS.chevron} className="w-3.5 h-3.5" />
+              </div>
+            </Link>
+          </Reveal>
+        ))}
+      </div>
+
+      {/* Quick actions */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
+        {quickActions.map((a) => (
+          <Link
+            key={a.label}
+            href={a.href}
+            className="group flex items-center gap-3 rounded-xl border border-metal-200 bg-white px-4 py-3 text-sm font-medium text-metal-800 transition-colors hover:border-emerald-200 hover:bg-emerald-50/50 hover:text-emerald-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-600/15"
+          >
+            <span className="w-8 h-8 shrink-0 rounded-lg bg-metal-50 text-metal-600 flex items-center justify-center transition-colors group-hover:bg-white group-hover:text-emerald-700">
+              <Icon d={a.icon} className="w-4 h-4" />
+            </span>
+            {a.label}
           </Link>
         ))}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Quick actions */}
-        <div className="lg:col-span-2 space-y-6">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            {[
-              { label: "Deposit", href: "/deposit", cls: "btn-primary" },
-              { label: "Buy Machine", href: "/machines", cls: "btn-gold" },
-              { label: "Watch Videos", href: "/videos", cls: "btn-secondary" },
-              { label: "Withdraw", href: "/withdraw", cls: "btn-secondary" },
-            ].map((a) => (
-              <Link key={a.label} href={a.href} className={`${a.cls} text-center text-sm !py-2.5`}>
-                {a.label}
-              </Link>
-            ))}
-          </div>
-
-          {/* Recent activity */}
+        {/* Recent activity */}
+        <div className="lg:col-span-2">
           <div className="card">
-            <h2 className="text-sm font-semibold text-white mb-4">Recent Activity</h2>
+            <SectionTitle
+              action={
+                data.recentLedger.length > 0 ? (
+                  <Link href="/wallet" className="text-xs font-medium text-emerald-700 hover:text-emerald-800">{t("common.action.seeAll")}</Link>
+                ) : undefined
+              }
+            >
+              {t("app.dashboard.recentActivity")}
+            </SectionTitle>
             {data.recentLedger.length === 0 ? (
-              <p className="text-sm text-navy-400">No activity yet. Make a deposit to get started.</p>
+              <div className="py-8 text-center">
+                <div className="mx-auto mb-3 w-11 h-11 rounded-full bg-metal-50 text-metal-500 flex items-center justify-center">
+                  <Icon d={ICONS.clock} />
+                </div>
+                <p className="text-sm font-medium text-metal-900">{t("app.dashboard.emptyTitle")}</p>
+                <p className="text-sm text-metal-500 mt-1 mb-5">{t("app.dashboard.emptyBody")}</p>
+                <Link href="/deposit" className="btn-primary inline-block text-sm !py-2.5 !px-5">{t("app.dashboard.emptyCta")}</Link>
+              </div>
             ) : (
-              <div className="space-y-3">
-                {data.recentLedger.map((entry) => (
-                  <div key={entry.id} className="flex items-center justify-between py-2 border-b border-navy-800 last:border-0">
-                    <div>
-                      <div className="text-sm text-navy-200">{entryLabel(entry.entry_type)}</div>
-                      <div className="text-xs text-navy-500">{new Date(entry.created_at).toLocaleDateString()}</div>
+              <div>
+                {data.recentLedger.map((entry) => {
+                  const positive = entry.amount_cents >= 0;
+                  return (
+                    <div key={entry.id} className="flex items-center justify-between gap-4 py-3 border-b border-metal-100 last:border-0">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className={`w-9 h-9 shrink-0 rounded-full flex items-center justify-center ${positive ? "bg-emerald-50 text-emerald-700" : "bg-metal-50 text-metal-600"}`}>
+                          <Icon d={positive ? ICONS.arrowIn : ICONS.arrowOut} className="w-4 h-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium text-metal-800 truncate">{entryLabel(t, entry.entry_type)}</div>
+                          <div className="text-xs text-metal-500">{formatDate(entry.created_at)}</div>
+                        </div>
+                      </div>
+                      <span className={`text-sm font-semibold tabular-nums whitespace-nowrap ${positive ? "text-emerald-700" : "text-metal-900"}`}>
+                        {positive ? "+" : ""}{formatMoney(entry.amount_cents)}
+                      </span>
                     </div>
-                    <span className={`text-sm font-semibold ${entry.amount_cents >= 0 ? "text-emerald-400" : "text-red-400"}`}>
-                      {entry.amount_cents >= 0 ? "+" : ""}{formatMoney(entry.amount_cents)}
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
         </div>
 
         {/* Announcements */}
-        <div className="space-y-4">
-          <h2 className="text-sm font-semibold text-white">Announcements</h2>
+        <div>
+          <SectionTitle>{t("app.dashboard.announcements")}</SectionTitle>
           {data.announcements.length === 0 ? (
             <div className="card">
-              <p className="text-sm text-navy-400">No announcements at this time.</p>
+              <div className="flex items-center gap-3">
+                <span className="w-9 h-9 shrink-0 rounded-full bg-metal-50 text-metal-500 flex items-center justify-center">
+                  <Icon d={ICONS.megaphone} className="w-4 h-4" />
+                </span>
+                <p className="text-sm text-metal-500">{t("app.dashboard.announcementsEmpty")}</p>
+              </div>
             </div>
           ) : (
-            data.announcements.map((a) => (
-              <div key={a.id} className="card border-l-2 border-l-gold-500">
-                <h3 className="text-sm font-semibold text-white mb-1">{a.title}</h3>
-                <p className="text-xs text-navy-300 leading-relaxed">{a.body}</p>
-                <div className="text-xs text-navy-500 mt-2">{new Date(a.publish_at).toLocaleDateString()}</div>
-              </div>
-            ))
+            <div className="space-y-4">
+              {data.announcements.map((a, i) => (
+                <Reveal key={a.id} delay={i * 60}>
+                  <div className="card relative overflow-hidden !p-5">
+                    <span aria-hidden="true" className="absolute left-0 top-0 bottom-0 w-[3px] bg-amber-500" />
+                    <h3 className="text-sm font-semibold text-metal-900 mb-1">{a.title}</h3>
+                    <p className="text-sm text-metal-600 leading-relaxed">{a.body}</p>
+                    <div className="text-xs text-metal-500 mt-3">{formatDate(a.publish_at)}</div>
+                  </div>
+                </Reveal>
+              ))}
+            </div>
           )}
         </div>
       </div>

@@ -2,180 +2,244 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
+import { useT } from "@/i18n/LanguageProvider";
 import { createClient } from "@/lib/supabase/client";
+import { DEFAULT_COUNTRY, phoneAuthEmail, toE164, type Country } from "@/lib/phone";
+import AuthShell from "../_components/AuthShell";
+import { FieldError, FormAlert, PasswordField, PhoneField, Spinner } from "../_components/fields";
+
+type FieldKey = "fullName" | "phone" | "password" | "risk";
+type FieldErrors = Partial<Record<FieldKey, string>>;
+type Notice = { tone: "error" | "warning"; text: string } | null;
+
+/** Minimum password length enforced on this form. */
+const MIN_PASSWORD = 8;
 
 export default function RegisterPage() {
+  const t = useT();
   const router = useRouter();
   const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
+  const [country, setCountry] = useState<Country>(DEFAULT_COUNTRY);
+  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
+  const [promoOpen, setPromoOpen] = useState(false);
   const [promoCode, setPromoCode] = useState("");
-  const [error, setError] = useState("");
+  const [acceptedRisk, setAcceptedRisk] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [notice, setNotice] = useState<Notice>(null);
   const [loading, setLoading] = useState(false);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setError("");
+  function clearError(key: FieldKey) {
+    if (!fieldErrors[key]) return;
+    const next: FieldErrors = { ...fieldErrors };
+    delete next[key];
+    setFieldErrors(next);
+  }
 
-    if (password.length < 8) {
-      setError("Password must be at least 8 characters.");
-      return;
-    }
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setNotice(null);
+
+    const name = fullName.trim().replace(/\s+/g, " ");
+    const e164 = toE164(country.dial, phone);
+    const errors: FieldErrors = {};
+    if (name.length < 2) errors.fullName = t("auth.errors.nameRequired");
+    if (!phone.trim()) errors.phone = t("auth.errors.phoneRequired");
+    else if (!e164) errors.phone = t("auth.errors.phoneInvalid");
+    if (password.length < MIN_PASSWORD) errors.password = t("auth.errors.passwordTooShort", { min: MIN_PASSWORD });
+    if (!acceptedRisk) errors.risk = t("auth.errors.riskRequired");
+    setFieldErrors(errors);
+    if (Object.values(errors).some(Boolean) || !e164) return;
 
     setLoading(true);
-
     const supabase = createClient();
-    const { error: authError } = await supabase.auth.signUp({
-      email,
+    const { data, error } = await supabase.auth.signUp({
+      email: phoneAuthEmail(e164),
       password,
       options: {
         data: {
-          full_name: fullName,
-          promo_code: promoCode.toUpperCase() || undefined,
+          full_name: name,
+          phone: e164,
+          promo_code: promoCode.trim().toUpperCase() || undefined,
         },
       },
     });
 
-    if (authError) {
-      setError(authError.message);
+    if (error) {
+      // Supabase returns English text, so the matching stays in English and only
+      // the message shown to the user is translated.
+      const msg = error.message.toLowerCase();
+      if (msg.includes("already registered") || msg.includes("already exists") || msg.includes("already been registered")) {
+        setFieldErrors({ phone: t("auth.errors.phoneTaken") });
+      } else if (msg.includes("password")) {
+        setFieldErrors({ password: t("auth.errors.passwordTooShort", { min: MIN_PASSWORD }) });
+      } else if (msg.includes("failed to fetch") || msg.includes("network")) {
+        setNotice({ tone: "error", text: t("common.error.network") });
+      } else {
+        // Supabase errors are untranslated English technical text; show our own wording.
+        setNotice({ tone: "error", text: t("common.error.generic") });
+      }
       setLoading(false);
       return;
     }
 
-    router.push("/dashboard");
-    router.refresh();
+    if (data.session) {
+      router.push("/dashboard");
+      router.refresh();
+      return;
+    }
+
+    // No session: either the number is already registered (Supabase hides this when
+    // email confirmation is on and returns a user with no identities), or confirmation is on.
+    const identities = data.user?.identities;
+    if (identities && identities.length === 0) {
+      setFieldErrors({ phone: t("auth.errors.phoneTaken") });
+    } else {
+      setNotice({ tone: "warning", text: t("auth.errors.signUpBlocked") });
+    }
+    setLoading(false);
   }
 
   return (
-    <div className="min-h-screen flex">
-      {/* Left panel — branding */}
-      <div className="hidden lg:flex lg:w-1/2 relative bg-navy-900 items-center justify-center p-12 overflow-hidden">
-        <div className="absolute inset-0">
-          <div className="absolute bottom-20 right-10 w-96 h-96 bg-emerald-500/8 rounded-full blur-3xl" />
-          <div className="absolute top-20 left-10 w-72 h-72 bg-gold-500/6 rounded-full blur-3xl" />
-        </div>
-        <div className="relative max-w-md">
-          <div className="flex items-center gap-3 mb-10">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-600 flex items-center justify-center">
-              <span className="text-navy-950 font-heading font-extrabold text-base">N</span>
-            </div>
-            <span className="font-heading font-bold text-xl text-white">Nexis<span className="text-emerald-400">Invest</span></span>
+    <AuthShell visualHeadline={t("auth.register.visualHeadline")}>
+      <h1 className="text-[1.85rem] font-semibold leading-tight tracking-tight text-metal-900">{t("auth.register.title")}</h1>
+      <p className="mt-2 text-metal-500">{t("auth.register.subtitle")}</p>
+
+      <div className="mt-8">
+        {notice && <FormAlert tone={notice.tone}>{notice.text}</FormAlert>}
+
+        <form onSubmit={handleSubmit} noValidate className="space-y-5">
+          <div>
+            <label htmlFor="fullName" className="l-label">{t("common.field.fullName")}</label>
+            <input
+              id="fullName"
+              type="text"
+              value={fullName}
+              onChange={(e) => {
+                setFullName(e.target.value);
+                clearError("fullName");
+              }}
+              autoComplete="name"
+              autoCapitalize="words"
+              placeholder={t("auth.register.fullNamePlaceholder")}
+              aria-invalid={fieldErrors.fullName ? true : undefined}
+              aria-describedby={fieldErrors.fullName ? "fullName-error" : undefined}
+              className={`l-input min-h-12 ${fieldErrors.fullName ? "border-red-400 focus:border-red-500 focus:ring-red-500/15" : ""}`}
+            />
+            <FieldError id="fullName-error">{fieldErrors.fullName}</FieldError>
           </div>
-          <h2 className="text-3xl font-heading font-extrabold text-white leading-tight mb-4">
-            Start building<br />your portfolio today.
-          </h2>
-          <p className="text-navy-300 leading-relaxed mb-10">
-            Join thousands of investors using Nexis machines to grow their capital.
-            Set up takes less than two minutes.
-          </p>
-          <div className="grid grid-cols-2 gap-4">
-            {[
-              { label: "Earning channels", value: "4+" },
-              { label: "Payout frequency", value: "Per period" },
-              { label: "Withdrawal", value: "Flexible" },
-              { label: "Casino", value: "Provably fair" },
-            ].map((stat) => (
-              <div key={stat.label} className="bg-navy-800/60 border border-navy-700/40 rounded-xl p-4">
-                <div className="text-lg font-heading font-bold text-white">{stat.value}</div>
-                <div className="text-xs text-navy-400 mt-0.5">{stat.label}</div>
-              </div>
-            ))}
+
+          <PhoneField
+            id="phone"
+            label={t("common.field.phone")}
+            country={country}
+            onCountryChange={setCountry}
+            value={phone}
+            onChange={(v: string) => {
+              setPhone(v);
+              clearError("phone");
+            }}
+            error={fieldErrors.phone}
+            hint={t("auth.register.phoneHint")}
+          />
+
+          <PasswordField
+            id="password"
+            label={t("common.field.password")}
+            value={password}
+            onChange={(v: string) => {
+              setPassword(v);
+              clearError("password");
+            }}
+            autoComplete="new-password"
+            placeholder={t("auth.register.passwordPlaceholder", { min: MIN_PASSWORD })}
+            hint={t("auth.register.passwordHint", { min: MIN_PASSWORD })}
+            error={fieldErrors.password}
+          />
+
+          <div>
+            {promoOpen ? (
+              <>
+                <label htmlFor="promoCode" className="l-label">
+                  {t("common.field.promoCode")}{" "}
+                  <span className="font-normal text-metal-400">({t("common.field.optional")})</span>
+                </label>
+                <input
+                  id="promoCode"
+                  type="text"
+                  value={promoCode}
+                  onChange={(e) => setPromoCode(e.target.value)}
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  placeholder={t("auth.register.promoPlaceholder")}
+                  autoFocus
+                  className="l-input min-h-12 uppercase tracking-wide placeholder:normal-case placeholder:tracking-normal"
+                />
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setPromoOpen(true)}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded text-sm font-medium text-emerald-700 hover:text-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+              >
+                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                </svg>
+                {t("auth.register.promoToggle")}
+              </button>
+            )}
           </div>
-        </div>
+
+          <div>
+            <label
+              htmlFor="acceptRisk"
+              className={`flex cursor-pointer items-start gap-3 rounded-xl border bg-white p-3.5 transition-colors ${
+                fieldErrors.risk ? "border-red-400" : "border-metal-200 hover:border-metal-300"
+              }`}
+            >
+              <input
+                id="acceptRisk"
+                type="checkbox"
+                checked={acceptedRisk}
+                onChange={(e) => {
+                  setAcceptedRisk(e.target.checked);
+                  clearError("risk");
+                }}
+                aria-invalid={fieldErrors.risk ? true : undefined}
+                aria-describedby={fieldErrors.risk ? "acceptRisk-error" : undefined}
+                className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer rounded accent-emerald-600 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-600/25"
+              />
+              <span className="text-sm leading-relaxed text-metal-700">
+                {t("auth.register.riskAccept")}
+              </span>
+            </label>
+            <FieldError id="acceptRisk-error">{fieldErrors.risk}</FieldError>
+          </div>
+
+          <button type="submit" disabled={loading} className="l-btn-primary min-h-12 w-full">
+            {loading ? (
+              <>
+                <Spinner />
+                {t("auth.register.submitting")}
+              </>
+            ) : (
+              t("auth.register.submit")
+            )}
+          </button>
+        </form>
+
+        <p className="mt-8 border-t border-metal-200 pt-6 text-center text-sm text-metal-600">
+          {t("auth.register.haveAccount")}{" "}
+          <Link
+            href="/login"
+            className="rounded font-semibold text-emerald-700 hover:text-emerald-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+          >
+            {t("common.action.signIn")}
+          </Link>
+        </p>
       </div>
-
-      {/* Right panel — form */}
-      <div className="flex-1 flex items-center justify-center p-6 sm:p-12 bg-navy-950">
-        <div className="w-full max-w-md">
-          <div className="lg:hidden flex items-center gap-2.5 mb-10">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-500 to-emerald-600 flex items-center justify-center">
-              <span className="text-navy-950 font-heading font-extrabold text-sm">N</span>
-            </div>
-            <span className="font-heading font-bold text-lg text-white">Nexis<span className="text-emerald-400">Invest</span></span>
-          </div>
-
-          <h1 className="text-2xl font-heading font-bold text-white mb-1">Create your account</h1>
-          <p className="text-navy-400 mb-8">Start investing in under two minutes</p>
-
-          {error && (
-            <div className="mb-6 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-sm text-red-400">
-              {error}
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-5">
-            <div>
-              <label htmlFor="fullName" className="label">Full Name</label>
-              <input
-                id="fullName"
-                type="text"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                className="input-field"
-                placeholder="John Doe"
-                required
-                autoComplete="name"
-              />
-            </div>
-            <div>
-              <label htmlFor="email" className="label">Email</label>
-              <input
-                id="email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="input-field"
-                placeholder="you@example.com"
-                required
-                autoComplete="email"
-              />
-            </div>
-            <div>
-              <label htmlFor="password" className="label">Password</label>
-              <input
-                id="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="input-field"
-                placeholder="Minimum 8 characters"
-                required
-                minLength={8}
-                autoComplete="new-password"
-              />
-            </div>
-            <div>
-              <label htmlFor="promoCode" className="label">
-                Promo Code <span className="text-navy-500">(optional)</span>
-              </label>
-              <input
-                id="promoCode"
-                type="text"
-                value={promoCode}
-                onChange={(e) => setPromoCode(e.target.value)}
-                className="input-field uppercase"
-                placeholder="e.g. NEXIS2024"
-                autoComplete="off"
-              />
-            </div>
-            <button type="submit" disabled={loading} className="btn-primary w-full mt-2">
-              {loading ? "Creating account..." : "Create Account"}
-            </button>
-          </form>
-
-          <p className="mt-6 text-xs text-navy-500 text-center leading-relaxed">
-            By creating an account, you agree to our Terms of Service and acknowledge that investment involves risk.
-          </p>
-
-          <p className="mt-6 text-center text-sm text-navy-400">
-            Already have an account?{" "}
-            <Link href="/login" className="text-emerald-400 hover:text-emerald-300 font-medium transition-colors">
-              Sign in
-            </Link>
-          </p>
-        </div>
-      </div>
-    </div>
+    </AuthShell>
   );
 }

@@ -1,0 +1,178 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import Reveal from "@/components/motion/Reveal";
+import { useT } from "@/i18n/LanguageProvider";
+import { bpsToPercent, formatMoney } from "@/lib/utils";
+import { CATEGORIES, annualEstimate, type Category, type PublicMachine } from "./data";
+import { Icon } from "./icons";
+import SectionHeading from "./SectionHeading";
+
+const CARD_SIZES = "(min-width: 1280px) 300px, (min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw";
+
+type Translate = (key: string, values?: Record<string, string | number>) => string;
+
+/** "every day" / "every 30 days", translated. */
+function cycleText(t: Translate, days: number): string {
+  return days === 1 ? t("landing.cycle.daily") : t("landing.cycle.every", { days });
+}
+
+function CategoryPhoto({ category }: { category: Category }) {
+  const t = useT();
+  return (
+    <div className="relative aspect-[16/10] overflow-hidden bg-linear-to-br from-metal-200 to-metal-100">
+      <Image
+        src={`/images/machine-${category}.jpg`}
+        alt={t(`landing.categories.${category}.alt`)}
+        fill
+        sizes={CARD_SIZES}
+        className="object-cover transition-transform duration-700 ease-out-expo group-hover:scale-[1.04]"
+      />
+      <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1 text-xs font-semibold text-metal-800 shadow-sm backdrop-blur">
+        <Icon name={category} className="h-4 w-4 text-emerald-700" />
+        {t(`landing.categories.${category}.label`)}
+      </span>
+    </div>
+  );
+}
+
+function MachineCard({ machine }: { machine: PublicMachine }) {
+  const t = useT();
+  const term = machine.term_cycles;
+  return (
+    <article className="group flex h-full flex-col overflow-hidden l-card transition-shadow duration-300 hover:shadow-[0_1px_2px_rgba(27,33,40,0.04),0_24px_48px_-20px_rgba(27,33,40,0.28)]">
+      <CategoryPhoto category={machine.category} />
+
+      <div className="flex flex-1 flex-col p-6">
+        <h3 className="text-xl font-semibold tracking-tight text-metal-900">{machine.name}</h3>
+        {machine.description && <p className="mt-2 text-sm leading-relaxed text-metal-600">{machine.description}</p>}
+
+        <dl className="mt-5 flex items-baseline justify-between gap-4 border-t border-metal-100 pt-5">
+          <dt className="text-sm text-metal-500">{t("landing.machines.price")}</dt>
+          <dd className="text-lg font-semibold tabular-nums text-metal-900">{formatMoney(machine.price_cents)}</dd>
+        </dl>
+
+        <div className="mt-4 rounded-xl bg-metal-50 p-4 ring-1 ring-metal-100">
+          <p className="flex flex-wrap items-baseline gap-x-2">
+            <span className="text-2xl font-semibold tabular-nums tracking-tight text-emerald-700">
+              {bpsToPercent(machine.rate_bps)}
+            </span>
+            <span className="text-sm font-medium text-metal-700">{cycleText(t, machine.period_days)}</span>
+          </p>
+          <p className="mt-1 text-xs text-metal-500">
+            {t("landing.machines.annual", { rate: annualEstimate(machine.rate_bps, machine.period_days) })}
+          </p>
+          {term !== null && (
+            <p className="mt-3 flex items-start gap-2 border-t border-metal-200/70 pt-3 text-sm text-metal-700">
+              <Icon name="withdraw" className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+              <span>
+                <span className="font-semibold text-metal-900">
+                  {t(term === 1 ? "landing.cycle.one" : "landing.cycle.other", { count: term })}
+                </span>{" "}
+                {t("landing.machines.termCapital")}
+              </span>
+            </p>
+          )}
+        </div>
+
+        <div className="mt-auto pt-6">
+          <Link
+            href="/register"
+            className="l-btn-ink w-full"
+            aria-label={t("landing.machines.chooseAria", { name: machine.name })}
+          >
+            {t("landing.machines.choose", { name: machine.name })}
+            <Icon name="arrowRight" className="h-4 w-4" />
+          </Link>
+          <p className="mt-2.5 text-center text-xs text-metal-500">
+            {t("landing.machines.maxPerPerson", { count: machine.max_per_user })}
+          </p>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function CategoryCard({ category }: { category: Category }) {
+  const t = useT();
+  return (
+    <article className="group flex h-full flex-col overflow-hidden l-card">
+      <CategoryPhoto category={category} />
+      <div className="flex flex-1 flex-col p-6">
+        <h3 className="text-xl font-semibold tracking-tight text-metal-900">
+          {t(`landing.categories.${category}.companies`)}
+        </h3>
+        <p className="mt-2 text-sm leading-relaxed text-metal-600">{t(`landing.categories.${category}.blurb`)}</p>
+      </div>
+    </article>
+  );
+}
+
+function gridColumns(count: number): string {
+  if (count === 1) return "max-w-sm";
+  if (count === 2) return "sm:grid-cols-2 max-w-3xl";
+  if (count % 3 === 0) return "sm:grid-cols-2 lg:grid-cols-3";
+  return "sm:grid-cols-2 xl:grid-cols-4";
+}
+
+export default function Machines({ machines }: { machines: PublicMachine[] }) {
+  const t = useT();
+  const hasMachines = machines.length > 0;
+
+  return (
+    <section id="machines" aria-labelledby="machines-title" className="scroll-mt-20 bg-white py-20 sm:py-28">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
+          <SectionHeading
+            id="machines-title"
+            numeral="II"
+            eyebrow={t("common.nav.machines")}
+            title={t("landing.machines.title")}
+            intro={t("landing.machines.intro")}
+          />
+          <Reveal delay={120} className="shrink-0">
+            <Link
+              href="/register"
+              className="inline-flex items-center gap-2 rounded-md text-sm font-semibold text-emerald-700 hover:text-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40"
+            >
+              {t("landing.machines.openAccountToInvest")}
+              <Icon name="arrowRight" className="h-4 w-4" />
+            </Link>
+          </Reveal>
+        </div>
+
+        {hasMachines ? (
+          <ul className={`mx-auto mt-12 grid gap-6 lg:mt-14 ${gridColumns(machines.length)}`}>
+            {machines.map((machine: PublicMachine, i: number) => (
+              <Reveal as="li" key={machine.id} delay={(i % 4) * 100}>
+                <MachineCard machine={machine} />
+              </Reveal>
+            ))}
+          </ul>
+        ) : (
+          <>
+            <ul className="mt-12 grid gap-6 sm:grid-cols-2 lg:mt-14 xl:grid-cols-4">
+              {CATEGORIES.map((category: Category, i: number) => (
+                <Reveal as="li" key={category} delay={i * 100}>
+                  <CategoryCard category={category} />
+                </Reveal>
+              ))}
+            </ul>
+            <p className="mt-8 text-sm text-metal-600">{t("landing.machines.preparing")}</p>
+          </>
+        )}
+
+        {hasMachines && (
+          <p className="mt-10 max-w-3xl text-sm leading-relaxed text-metal-600">
+            {t("landing.machines.riskNote")}{" "}
+            <a href="#faq" className="font-medium text-metal-900 underline decoration-metal-300 underline-offset-4 hover:decoration-metal-900">
+              {t("landing.machines.readRisks")}
+            </a>
+            .
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}

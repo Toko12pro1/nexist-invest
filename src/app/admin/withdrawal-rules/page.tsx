@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney } from "@/lib/utils";
+import { FieldHint, Spinner } from "../_components/ui";
 
 export default function AdminWithdrawalRulesPage() {
   const [rules, setRules] = useState<any>(null);
@@ -45,7 +46,7 @@ export default function AdminWithdrawalRulesPage() {
     setTimeout(() => setSaved(false), 3000);
   }
 
-  if (!rules) return <div className="flex items-center justify-center h-64"><div className="w-8 h-8 border-2 border-gold-500 border-t-transparent rounded-full animate-spin" /></div>;
+  if (!rules) return <Spinner />;
 
   return (
     <div>
@@ -56,25 +57,63 @@ export default function AdminWithdrawalRulesPage() {
 
       <div className="max-w-2xl">
         {saved && (
-          <div className="mb-6 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-sm text-emerald-400">Rules updated.</div>
+          <div role="status" className="mb-6 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-sm font-medium text-emerald-700">Rules updated.</div>
         )}
 
-        <form onSubmit={save} className="card space-y-5">
-          <div className="grid grid-cols-2 gap-4">
-            <div><label className="label">Min Withdrawal (FCFA)</label><input type="number" min="0" step="100" value={form.min} onChange={(e) => setForm({ ...form, min: e.target.value })} className="input-field" required /></div>
-            <div><label className="label">Max Withdrawal (FCFA)</label><input type="number" min="0" step="100" value={form.max} onChange={(e) => setForm({ ...form, max: e.target.value })} className="input-field" required /></div>
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div><label className="label">Fee (%)</label><input type="number" min="0" step="0.01" value={form.feeBps} onChange={(e) => setForm({ ...form, feeBps: e.target.value })} className="input-field" required /></div>
-            <div><label className="label">Flat Fee (FCFA)</label><input type="number" min="0" step="100" value={form.flatFee} onChange={(e) => setForm({ ...form, flatFee: e.target.value })} className="input-field" required /></div>
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div><label className="label">Lock Days After Deposit</label><input type="number" min="0" value={form.lockDays} onChange={(e) => setForm({ ...form, lockDays: e.target.value })} className="input-field" required /></div>
-            <div><label className="label">KYC Threshold (FCFA)</label><input type="number" min="0" step="100" value={form.kycThreshold} onChange={(e) => setForm({ ...form, kycThreshold: e.target.value })} className="input-field" required /></div>
-          </div>
-          <div>
-            <label className="label">Conditions Text (shown to user)</label>
-            <textarea value={form.conditions} onChange={(e) => setForm({ ...form, conditions: e.target.value })} rows={4} className="input-field resize-y" placeholder="Terms the user must accept before withdrawing..." />
+        <form onSubmit={save} className="card space-y-8">
+          <fieldset className="space-y-4">
+            <legend className="text-sm font-semibold text-metal-900 mb-3">Limits</legend>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="wr-min" className="label">Min Withdrawal (FCFA)</label>
+                <input id="wr-min" type="number" min="0" step="100" value={form.min} onChange={(e) => setForm({ ...form, min: e.target.value })} className="input-field tabular-nums" required />
+                <FieldHint>Currently {formatMoney(rules.min_cents)}.</FieldHint>
+              </div>
+              <div>
+                <label htmlFor="wr-max" className="label">Max Withdrawal (FCFA)</label>
+                <input id="wr-max" type="number" min="0" step="100" value={form.max} onChange={(e) => setForm({ ...form, max: e.target.value })} className="input-field tabular-nums" required />
+                <FieldHint>Currently {formatMoney(rules.max_cents)}.</FieldHint>
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset className="space-y-4 border-t border-metal-100 pt-6">
+            <legend className="sr-only">Fees</legend>
+            <div className="text-sm font-semibold text-metal-900">Fees</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="wr-fee" className="label">Fee (%)</label>
+                <input id="wr-fee" type="number" min="0" step="0.01" value={form.feeBps} onChange={(e) => setForm({ ...form, feeBps: e.target.value })} className="input-field tabular-nums" required />
+                <FieldHint>Percent of the withdrawal amount, e.g. 2.5 means 2.5%.</FieldHint>
+              </div>
+              <div>
+                <label htmlFor="wr-flat" className="label">Flat Fee (FCFA)</label>
+                <input id="wr-flat" type="number" min="0" step="100" value={form.flatFee} onChange={(e) => setForm({ ...form, flatFee: e.target.value })} className="input-field tabular-nums" required />
+                <FieldHint>Added on top of the percentage fee for every withdrawal.</FieldHint>
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset className="space-y-4 border-t border-metal-100 pt-6">
+            <legend className="sr-only">Safeguards</legend>
+            <div className="text-sm font-semibold text-metal-900">Safeguards</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="wr-lock" className="label">Lock Days After Deposit</label>
+                <input id="wr-lock" type="number" min="0" value={form.lockDays} onChange={(e) => setForm({ ...form, lockDays: e.target.value })} className="input-field tabular-nums" required />
+                <FieldHint>Withdrawals are blocked for this many days after an approved deposit. 0 = no lock.</FieldHint>
+              </div>
+              <div>
+                <label htmlFor="wr-kyc" className="label">KYC Threshold (FCFA)</label>
+                <input id="wr-kyc" type="number" min="0" step="100" value={form.kycThreshold} onChange={(e) => setForm({ ...form, kycThreshold: e.target.value })} className="input-field tabular-nums" required />
+                <FieldHint>Withdrawals at or above this amount need verified KYC. 0 = never required.</FieldHint>
+              </div>
+            </div>
+          </fieldset>
+
+          <div className="border-t border-metal-100 pt-6">
+            <label htmlFor="wr-conditions" className="label">Conditions Text (shown to user)</label>
+            <textarea id="wr-conditions" value={form.conditions} onChange={(e) => setForm({ ...form, conditions: e.target.value })} rows={4} className="input-field resize-y" placeholder="Terms the user must accept before withdrawing..." />
           </div>
           <button type="submit" className="btn-primary w-full">Save Rules</button>
         </form>

@@ -41,8 +41,15 @@ export async function updateSession(request: NextRequest) {
 
   const path = request.nextUrl.pathname;
 
+  // API endpoints answer in JSON and do their own auth: /api/sms is signed with
+  // the forwarder's HMAC secret and has no session at all, /api/claim checks
+  // the session itself and returns 401. Redirecting either to /login would turn
+  // a payment into a 200 page of HTML.
+  const apiPaths = ["/api/sms", "/api/claim"];
+  const isApi = apiPaths.some((prefix: string) => path === prefix || path.startsWith(prefix + "/"));
+
   const publicPaths = ["/", "/login", "/register"];
-  const isPublic = publicPaths.includes(path);
+  const isPublic = publicPaths.includes(path) || isApi;
 
   if (!user && !isPublic) {
     const url = request.nextUrl.clone();

@@ -1,11 +1,14 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, type CSSProperties } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney } from "@/lib/utils";
+import { useT } from "@/i18n/LanguageProvider";
+import styles from "../casino.module.css";
 
 const GRID_SIZE = 25;
+const QUICK_AMOUNTS = [500, 1000, 5000, 25000];
 
 type TileState = "hidden" | "safe" | "mine";
 
@@ -19,7 +22,27 @@ function calcMultiplier(mineCount: number, revealed: number, houseEdgeBps: numbe
   return prob > 0 ? (1 / prob) * factor : 0;
 }
 
+function GemIcon() {
+  return (
+    <svg className="h-1/2 w-1/2" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M7 3.5h10l4.5 5.5L12 20.5 2.5 9 7 3.5z" fill="currentColor" />
+      <path d="M2.5 9h19M9 3.5 7.5 9 12 20.5 16.5 9 15 3.5" fill="none" stroke="#fff" strokeOpacity={0.55} strokeWidth={1} strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function MineIcon() {
+  return (
+    <svg className="h-1/2 w-1/2" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke="currentColor" strokeWidth={2} strokeLinecap="round" />
+      <circle cx="12" cy="12" r="6" fill="currentColor" />
+      <circle cx="10" cy="10" r="1.6" fill="#fff" fillOpacity={0.6} />
+    </svg>
+  );
+}
+
 export default function MinesPage() {
+  const t = useT();
   const [balance, setBalance] = useState(0);
   const [userId, setUserId] = useState("");
   const [gameId, setGameId] = useState("");
@@ -36,6 +59,8 @@ export default function MinesPage() {
   const [payout, setPayout] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  // Display only: which tile the player last clicked, to highlight the mine that ended the round.
+  const [lastPick, setLastPick] = useState<number | null>(null);
 
   useEffect(() => {
     async function load() {
@@ -81,10 +106,10 @@ export default function MinesPage() {
     if (!gameId || !userId) return;
     setError("");
     const cents = Math.round(parseFloat(betAmount) * 100);
-    if (isNaN(cents) || cents <= 0) { setError("Enter a valid bet amount."); return; }
-    if (cents < minBet) { setError(`Minimum bet is ${formatMoney(minBet)}.`); return; }
-    if (cents > maxBet) { setError(`Maximum bet is ${formatMoney(maxBet)}.`); return; }
-    if (cents > balance) { setError("Insufficient balance."); return; }
+    if (isNaN(cents) || cents <= 0) { setError(t("casino.common.invalidAmount")); return; }
+    if (cents < minBet) { setError(t("casino.common.minBet", { amount: formatMoney(minBet) })); return; }
+    if (cents > maxBet) { setError(t("casino.common.maxBet", { amount: formatMoney(maxBet) })); return; }
+    if (cents > balance) { setError(t("casino.common.insufficientBalance")); return; }
 
     setLoading(true);
     const supabase = createClient();
@@ -108,7 +133,7 @@ export default function MinesPage() {
     setPayout(0);
     setBalance((prev) => prev - cents);
     setLoading(false);
-  }, [gameId, userId, betAmount, mineCount, balance, minBet, maxBet]);
+  }, [gameId, userId, betAmount, mineCount, balance, minBet, maxBet, t]);
 
   const revealTile = useCallback(async (index: number) => {
     if (!roundId || gameOver || tiles[index] !== "hidden" || loading) return;
@@ -184,136 +209,225 @@ export default function MinesPage() {
     if (walletRes.data) setBalance(walletRes.data.balance_cents);
   }
 
+  const active = !!roundId && !gameOver;
+  const safeTotal = GRID_SIZE - mineCount;
+
   return (
     <div>
-      <div className="flex items-center gap-3 mb-6">
-        <Link href="/casino" className="p-2 rounded-lg bg-navy-800 border border-navy-700 text-navy-300 hover:text-white transition-colors">
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" /></svg>
+      <div className="mb-6 flex flex-wrap items-center gap-3 sm:gap-4">
+        <Link
+          href="/casino"
+          aria-label={t("casino.common.backToCasino")}
+          className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-metal-200 bg-white text-metal-600 shadow-sm transition hover:border-metal-300 hover:text-metal-900 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-500/20"
+        >
+          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" /></svg>
         </Link>
-        <div>
-          <h1 className="font-heading font-bold text-xl text-white">Mines</h1>
-          <p className="text-xs text-navy-400">Reveal tiles, avoid mines, cash out anytime</p>
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-700 ring-1 ring-inset ring-red-600/15">
+          <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z" />
+          </svg>
         </div>
+        <div className="min-w-0 flex-1">
+          <h1 className="font-heading text-xl font-semibold tracking-tight text-metal-900">{t("casino.mines.title")}</h1>
+          <p className="text-sm text-metal-500">{t("casino.mines.subtitle")}</p>
+        </div>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-3 py-1 text-xs font-semibold text-red-700 ring-1 ring-inset ring-red-600/15">
+          <span className="h-1.5 w-1.5 rounded-full bg-red-600" aria-hidden="true" />
+          {t("casino.common.provablyFair")}
+        </span>
       </div>
 
       {!gameId ? (
-        <div className="card max-w-lg"><p className="text-sm text-navy-400 text-center py-8">Mines game is not available. The administrator needs to configure it.</p></div>
+        <div className="card max-w-lg"><p className="py-8 text-center text-sm text-metal-500">{t("casino.common.unavailable")}</p></div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:gap-8">
           <div className="lg:col-span-2">
             <div className="card">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="font-heading font-bold text-white text-lg">
-                  {!roundId ? "Setup" : gameOver ? (won ? "Cashed Out!" : "Game Over") : "Playing"}
-                </h2>
-                <div className="text-sm text-navy-400">Balance: <span className="text-white font-semibold">{formatMoney(balance)}</span></div>
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <h2 className="font-heading text-lg font-semibold text-metal-900">
+                    {!roundId
+                      ? t("casino.mines.phase.setup")
+                      : gameOver
+                        ? won ? t("casino.mines.phase.cashedOut") : t("casino.mines.phase.gameOver")
+                        : t("casino.mines.phase.playing")}
+                  </h2>
+                  {roundId && (
+                    <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold tabular-nums text-emerald-800 ring-1 ring-inset ring-emerald-600/15">
+                      {t("casino.mines.progress", { revealed: revealedCount, total: safeTotal })}
+                    </span>
+                  )}
+                </div>
+                <div className="rounded-full border border-metal-100 bg-metal-50 px-3 py-1.5 text-sm text-metal-500">
+                  {t("common.money.balance")} <span className="ml-1 font-semibold tabular-nums text-metal-900">{formatMoney(balance)}</span>
+                </div>
               </div>
 
-              {error && <div className="mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-sm text-red-400">{error}</div>}
+              {error && <div role="alert" className={`mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700 ${styles.pop}`}>{error}</div>}
 
               {/* Grid */}
-              <div className="grid grid-cols-5 gap-2 mb-6 max-w-sm mx-auto">
-                {tiles.map((state, i) => (
-                  <button
-                    key={i}
-                    onClick={() => revealTile(i)}
-                    disabled={!roundId || gameOver || state !== "hidden" || loading}
-                    className={`aspect-square rounded-lg text-lg font-bold transition-all duration-200 ${
-                      state === "hidden"
-                        ? roundId && !gameOver
-                          ? "bg-navy-700 border border-navy-600 hover:bg-navy-600 hover:border-navy-500 cursor-pointer"
-                          : "bg-navy-800 border border-navy-700"
-                        : state === "safe"
-                          ? "bg-emerald-500/20 border border-emerald-500/30 text-emerald-400"
-                          : "bg-red-500/20 border border-red-500/30 text-red-400"
-                    }`}
-                  >
-                    {state === "safe" && (
-                      <svg className="w-6 h-6 mx-auto" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>
-                    )}
-                    {state === "mine" && (
-                      <svg className="w-6 h-6 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" /></svg>
-                    )}
-                  </button>
-                ))}
+              <div className="mb-6 rounded-2xl border border-metal-100 bg-linear-to-b from-metal-50 to-white p-3 sm:p-5">
+                <div className={`${styles.tileGrid} mx-auto grid max-w-sm grid-cols-5 gap-2 sm:gap-2.5`}>
+                  {tiles.map((state, i) => {
+                    const busted = state === "mine" && !won && lastPick === i;
+                    const delay = state === "mine" && !busted ? 120 + ((i % 5) + Math.floor(i / 5)) * 40 : 0;
+                    const faceStyle: CSSProperties | undefined = delay ? { animationDelay: `${delay}ms` } : undefined;
+                    const iconStyle: CSSProperties | undefined = delay ? { animationDelay: `${delay + 100}ms` } : undefined;
+                    const pending = loading && lastPick === i && state === "hidden";
+                    return (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => { setLastPick(i); revealTile(i); }}
+                        disabled={!roundId || gameOver || state !== "hidden" || loading}
+                        aria-label={t("casino.mines.tileLabel", {
+                          index: i + 1,
+                          state: t(state === "hidden" ? "casino.mines.state.hidden" : state === "safe" ? "casino.mines.state.gem" : "casino.mines.state.mine"),
+                        })}
+                        className={`relative aspect-square min-h-11 rounded-xl border transition duration-200 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-500/25 ${
+                          state !== "hidden"
+                            ? "border-transparent"
+                            : active
+                              ? "cursor-pointer border-metal-200 bg-linear-to-b from-white to-metal-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_2px_4px_-2px_rgba(27,33,40,0.18)] hover:-translate-y-0.5 hover:border-metal-300 hover:shadow-[0_8px_16px_-8px_rgba(27,33,40,0.3)] active:translate-y-0 disabled:cursor-wait disabled:hover:translate-y-0"
+                              : "border-metal-100 bg-metal-50"
+                        } ${pending ? "animate-pulse" : ""}`}
+                      >
+                        {state !== "hidden" && (
+                          <span
+                            key={state}
+                            style={faceStyle}
+                            className={`absolute -inset-px flex items-center justify-center rounded-xl border ${
+                              state === "safe"
+                                ? `border-emerald-200 bg-emerald-50 text-emerald-600 ${styles.tileFlip}`
+                                : busted
+                                  ? `border-red-600 bg-red-600 text-white shadow-[0_8px_20px_-8px_rgba(220,38,38,0.6)] ${styles.tileBust}`
+                                  : `border-red-200 bg-red-50 text-red-600 ${styles.tileFlip}`
+                            }`}
+                          >
+                            <span className={`flex h-full w-full items-center justify-center ${styles.iconPop}`} style={iconStyle}>
+                              {state === "safe" ? <GemIcon /> : <MineIcon />}
+                            </span>
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               {/* Game info */}
-              {roundId && !gameOver && (
-                <div className="grid grid-cols-3 gap-4 bg-navy-800/50 rounded-xl p-4 mb-4">
-                  <div className="text-center"><div className="text-xs text-navy-400 mb-1">Current {revealedCount > 0 ? "Payout" : ""}</div><div className="text-sm font-semibold text-emerald-400">{revealedCount > 0 ? formatMoney(currentPayout) : "—"}</div></div>
-                  <div className="text-center"><div className="text-xs text-navy-400 mb-1">Multiplier</div><div className="text-sm font-semibold text-gold-400">{currentMultiplier.toFixed(2)}x</div></div>
-                  <div className="text-center"><div className="text-xs text-navy-400 mb-1">Next Tile</div><div className="text-sm font-semibold text-white">{nextMultiplier.toFixed(2)}x</div></div>
+              {active && (
+                <div className="mb-4 grid grid-cols-3 gap-px overflow-hidden rounded-xl border border-metal-100 bg-metal-100">
+                  <div className="bg-metal-50 px-2 py-3 text-center"><div className="mb-1 text-xs text-metal-500">{revealedCount > 0 ? t("casino.mines.currentPayout") : t("casino.mines.current")}</div><div className="text-sm font-semibold tabular-nums text-emerald-700">{revealedCount > 0 ? formatMoney(currentPayout) : "—"}</div></div>
+                  <div className="bg-metal-50 px-2 py-3 text-center"><div className="mb-1 text-xs text-metal-500">{t("casino.common.multiplier")}</div><div className="text-sm font-semibold tabular-nums text-amber-700">{currentMultiplier.toFixed(2)}x</div></div>
+                  <div className="bg-metal-50 px-2 py-3 text-center"><div className="mb-1 text-xs text-metal-500">{t("casino.mines.nextTile")}</div><div className="text-sm font-semibold tabular-nums text-metal-900">{nextMultiplier.toFixed(2)}x</div></div>
                 </div>
               )}
 
               {/* Result banner */}
-              {gameOver && (
-                <div className={`p-4 rounded-xl text-center mb-4 ${won ? "bg-emerald-500/10 border border-emerald-500/20" : "bg-red-500/10 border border-red-500/20"}`}>
-                  <div className={`text-lg font-semibold ${won ? "text-emerald-400" : "text-red-400"}`}>
-                    {won ? `Cashed out ${formatMoney(payout)}!` : "Hit a mine! Stake lost."}
+              <div aria-live="polite">
+                {gameOver && (
+                  <div className={`mb-4 rounded-xl border p-4 text-center ${styles.pop} ${won ? "border-emerald-200 bg-emerald-50" : "border-red-200 bg-red-50"}`}>
+                    <div className={`text-base font-semibold ${won ? "text-emerald-800" : "text-red-700"}`}>
+                      {won ? t("casino.mines.cashedOutAmount", { amount: formatMoney(payout) }) : t("casino.mines.hitMine")}
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
+              </div>
 
               {/* Controls */}
               {!roundId ? (
-                <div className="space-y-4">
+                <div className="space-y-6">
                   <div>
-                    <label className="label">Bet Amount (FCFA)</label>
+                    <label htmlFor="mines-bet" className="label">{t("casino.common.betAmount")}</label>
                     <div className="relative">
-                      <input type="number" min="100" step="100" value={betAmount} onChange={(e) => setBetAmount(e.target.value)} className="input-field pr-16" placeholder="0" />
-                      <span className="absolute right-4 top-1/2 -translate-y-1/2 text-navy-400 text-sm font-medium">FCFA</span>
+                      <input id="mines-bet" type="number" inputMode="numeric" min="100" step="100" value={betAmount} onChange={(e) => setBetAmount(e.target.value)} className="input-field min-h-12 pr-16 tabular-nums" placeholder="0" />
+                      <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-sm font-medium text-metal-500">FCFA</span>
                     </div>
-                    <div className="flex gap-2 mt-2">
-                      {[500, 1000, 5000, 25000].map((v) => (
-                        <button key={v} onClick={() => setBetAmount(String(v))} className="text-xs px-3 py-1.5 rounded-md bg-navy-800 border border-navy-600 text-navy-300 hover:text-white hover:border-navy-500 transition-colors">{v.toLocaleString("en-US").replace(/,/g, " ")}</button>
+                    <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                      {QUICK_AMOUNTS.map((v) => (
+                        <button
+                          key={v}
+                          type="button"
+                          onClick={() => setBetAmount(String(v))}
+                          className={`min-h-11 cursor-pointer rounded-lg border px-3 text-sm font-medium tabular-nums transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-600/20 ${
+                            betAmount === String(v)
+                              ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                              : "border-metal-200 bg-white text-metal-700 hover:border-metal-300 hover:bg-metal-50"
+                          }`}
+                        >
+                          {formatMoney(v * 100)}
+                        </button>
                       ))}
                     </div>
                   </div>
                   <div>
-                    <label className="label">Number of Mines: {mineCount}</label>
-                    <input type="range" min="1" max="24" value={mineCount} onChange={(e) => setMineCount(Number(e.target.value))} className="w-full accent-red-500" />
-                    <div className="flex justify-between text-xs text-navy-400 mt-1"><span>1 (Easy)</span><span>12</span><span>24 (Hard)</span></div>
+                    <div className="flex items-baseline justify-between">
+                      <label htmlFor="mines-count" className="label">{t("casino.mines.mineCountLabel")}</label>
+                      <span className="font-heading text-lg font-semibold tabular-nums text-metal-900">{mineCount}</span>
+                    </div>
+                    <input id="mines-count" type="range" min="1" max="24" value={mineCount} onChange={(e) => setMineCount(Number(e.target.value))} className="h-11 w-full cursor-pointer accent-red-600" />
+                    <div className="flex justify-between text-xs text-metal-500"><span>{t("casino.mines.easy")}</span><span>12</span><span>{t("casino.mines.hard")}</span></div>
                   </div>
-                  <button onClick={startGame} disabled={loading} className="btn-primary w-full text-base">{loading ? "Starting..." : "Start Game"}</button>
+                  <button onClick={startGame} disabled={loading} className="btn-primary min-h-12 w-full text-base focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-600/25">
+                    {loading ? t("casino.mines.starting") : t("casino.mines.startGame")}
+                  </button>
                 </div>
               ) : !gameOver ? (
                 <div className="flex gap-3">
                   <button
                     onClick={cashOut}
                     disabled={loading || revealedCount === 0}
-                    className="btn-gold flex-1 text-base"
+                    className="btn-gold min-h-12 flex-1 text-base focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-500/30 disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    {loading ? "Processing..." : `Cash Out ${revealedCount > 0 ? formatMoney(currentPayout) : ""}`}
+                    {loading
+                      ? t("casino.mines.processing")
+                      : revealedCount > 0
+                        ? t("casino.mines.cashOutAmount", { amount: formatMoney(currentPayout) })
+                        : t("casino.mines.cashOut")}
                   </button>
                 </div>
               ) : (
-                <button onClick={() => { resetGame(); refreshBalance(); }} className="btn-primary w-full text-base">Play Again</button>
+                <button onClick={() => { resetGame(); refreshBalance(); }} className="btn-primary min-h-12 w-full text-base focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-600/25">
+                  {t("casino.mines.playAgain")}
+                </button>
               )}
             </div>
           </div>
 
           {/* Side panel */}
-          <div>
-            <div className="card mb-4">
-              <h3 className="text-sm font-semibold text-white mb-3">How It Works</h3>
-              <ul className="space-y-2 text-xs text-navy-300 leading-relaxed">
-                <li className="flex gap-2"><span className="text-emerald-400 shrink-0">1.</span>Set your bet and number of mines</li>
-                <li className="flex gap-2"><span className="text-emerald-400 shrink-0">2.</span>Click tiles to reveal them — avoid mines</li>
-                <li className="flex gap-2"><span className="text-emerald-400 shrink-0">3.</span>Each safe tile increases your multiplier</li>
-                <li className="flex gap-2"><span className="text-emerald-400 shrink-0">4.</span>Cash out anytime to lock in your winnings</li>
-              </ul>
+          <div className="space-y-4">
+            <div className="card">
+              <h3 className="mb-4 text-sm font-semibold text-metal-900">{t("casino.mines.howItWorks")}</h3>
+              <ol className="space-y-3 text-sm leading-relaxed text-metal-600">
+                {[
+                  t("casino.mines.step1"),
+                  t("casino.mines.step2"),
+                  t("casino.mines.step3"),
+                  t("casino.mines.step4"),
+                ].map((step: string, idx: number) => (
+                  <li key={step} className="flex gap-3">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/15">{idx + 1}</span>
+                    <span>{step}</span>
+                  </li>
+                ))}
+              </ol>
             </div>
             <div className="card">
-              <h3 className="text-sm font-semibold text-white mb-3">Multiplier Table</h3>
-              <div className="space-y-1">
-                {[1, 2, 3, 5, 8, 10].map((n) => (
-                  <div key={n} className="flex justify-between text-xs">
-                    <span className="text-navy-400">{n} tile{n > 1 ? "s" : ""} safe</span>
-                    <span className="text-gold-400 font-semibold">{calcMultiplier(mineCount, n, houseEdgeBps).toFixed(2)}x</span>
-                  </div>
-                ))}
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-metal-900">{t("casino.mines.multiplierTable")}</h3>
+                <span className="text-xs text-metal-500">{t(mineCount > 1 ? "casino.mines.mineMany" : "casino.mines.mineOne", { count: mineCount })}</span>
+              </div>
+              <div className="divide-y divide-metal-100">
+                {[1, 2, 3, 5, 8, 10].map((n) => {
+                  const reached = active && revealedCount >= n;
+                  return (
+                    <div key={n} className={`flex justify-between py-2 text-sm transition-colors ${reached ? "text-metal-900" : ""}`}>
+                      <span className={reached ? "font-medium text-emerald-700" : "text-metal-500"}>{t(n > 1 ? "casino.mines.tilesSafeMany" : "casino.mines.tilesSafeOne", { count: n })}</span>
+                      <span className="font-semibold tabular-nums text-amber-700">{calcMultiplier(mineCount, n, houseEdgeBps).toFixed(2)}x</span>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>

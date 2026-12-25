@@ -1,56 +1,55 @@
-# Nexis Invest: Claude Code Guidance
+# Nexis Invest — project guide
 
-## Stack & Constraints
-- **Next.js 15** (App Router), TypeScript, Tailwind CSS v4, Supabase (no local scaffolding; code on GitHub, DB hosted)
-- **Money:** Always bigint, never floats. Stored as 1/100 of a franc internally (hence the `_cents` column names); the currency is **FCFA**, displayed as whole francs via `formatMoney` (e.g. `25 000 FCFA`, space-grouped). User/admin inputs are whole francs and converted with `* 100` on save. Every wallet change writes `ledger_entries` in the same transaction with `SELECT...FOR UPDATE` row locking.
-- **Auth:** Supabase email+password, middleware at `/src/lib/supabase/middleware.ts`, admin role check
-- **Database:** PostgreSQL, 20 tables + 14 RPC functions. Migrations: `0001` (schema), `0002` (9 core RPCs), `0003` (5 casino RPCs)
+Investment platform for the franc-CFA countries (Cameroon first). Users invest in **machines**: each is a stake in a company funding renewable-energy projects (solar, wind, hydro, biogas) that pays a return every cycle. Also: deposits, withdrawals, videos/tasks rewards, 4 provably-fair casino games, admin panel.
 
-## Code Style
-- No unnecessary comments; only WHY when non-obvious
-- No error handling for impossible scenarios; validate at boundaries (user input, external APIs) only
-- Prefer editing files to creating new ones; delete if unused, never create stubs
-- No feature flags, backwards-compat shims, or premature abstractions (3-line rule)
-- Use established patterns from `src/lib/utils.ts` (formatMoney, cn, statusColor), `src/lib/supabase/` clients
+## Hard rules
+- **No local installs or builds** — not in the project, not in temp folders (no npm/npx/pip/Docker). Code lives on GitHub (`Toko12pro1/nexist-invest`), deploys to Vercel on push to `main`, DB is hosted Supabase (`tkpbcssuhlpatzrlfzcw`). Verify builds by reading the Vercel log; verify UI with headless Chrome screenshots of the live site (`chrome.exe --headless=new --screenshot`).
+- Because nothing compiles locally, watch these strict-build traps: annotate callback params with no contextual type (`noImplicitAny`), no global `JSX` namespace (use `ReactNode`), Tailwind v4 forbids `@apply` of custom classes, hooks/handlers need `"use client"`.
+- **Money:** bigint only. Columns named `*_cents` hold francs × 100. Display with `formatMoney` → `25 000 FCFA`; inputs are whole francs, saved with `* 100`. Every wallet change happens inside an RPC that locks the wallet row and writes `ledger_entries`.
+- **RPC security:** every user RPC checks `p_user_id = auth.uid()`; admin RPCs check `is_admin()`; prices, rates and fees are read from the DB, never trusted from the client. Never update `wallets` from the frontend.
+- Marketing copy: never "guaranteed", no invented statistics, projects, partners or testimonials.
 
-## Payments & Operations
-- **Deposits:** Admin manually approves via `approve_deposit` RPC → ledger entry → wallet credit
-- **Withdrawals:** `request_withdrawal` RPC with fee rules, promo code waiver, KYC checks; admin approves, marks paid
-- **Payouts (machines):** Admin picks date → `preview_payouts` RPC → `confirm_payouts` RPC in one transaction (idempotent via unique(userMachineId, payoutDate))
-- **Casino:** 4 games (Dice, Coin Flip, Mines, Roulette) with provably fair HMAC-SHA256 seeds; house edge set per game
+## Database
+- `supabase/migrations/0001_init.sql` schema + RLS, `0002_rpc_functions.sql` money RPCs, `0003_casino_extra_games.sql` casino RPCs.
+- `0004_sms_payments.sql` Mobile Money SMS verification, `0005_responsible_gambling.sql` casino daily loss limit + self-exclusion (enforced in `casino_preflight`, which every game calls; user page `/limits`, linked from the games lobby, not the main menu).
+- `supabase/setup_all.sql` = 0001…0005 concatenated for one paste into the SQL Editor on an empty project. Regenerate it after adding a migration.
+- `supabase/seed_demo.sql` = demo accounts, machines, games, tasks. **Gitignored (contains passwords).** Remove demo accounts before real-money launch.
+- After the first deploy, schema changes go in a new numbered migration, next `0006_*.sql` (never edit applied migrations).
 
-## Colors & Design
-- **Palette:** Navy #0B1B3F (backgrounds), Emerald #10B981 (primary), Gold #F5B93A (highlights)
-- **UI:** Use `card`, `card-hover`, `btn-primary`, `btn-secondary`, `btn-gold`, `input-field`, `label`, `stat-value`, `badge-*` classes from `globals.css`
-- **Charts:** See `dataviz` skill before writing any visualization; adjust palette colors if needed
+## Payments (Mobile Money)
+Deposits arrive by **MTN MoMo** and **Orange Money**. Two paths:
+1. **Manual:** user pays the merchant number shown on the deposit page (`payment_methods` table, set in Admin → Settings), admin approves via `approve_deposit`.
+2. **SMS auto-verification (primary):** the owner's phone receives the payment SMS; an Android app in `android/` forwards it (HMAC-SHA256 signed, ±5-min window) to `/api/sms`; the server parses it (`src/lib/sms/parse.ts`), stores it in `sms_payments` and credits the user. Matching is by the **payer's phone number** against `profiles.phone` (automatic), falling back to the user typing the **transaction ID** at `/api/claim`. Works in either order.
+   - A transaction id credits **exactly once**: `unique (provider, transaction_id)` plus `select … for update` and a status re-check inside the lock.
+   - The amount always comes from the SMS, never from the user.
+   - Reject refunds, OTP codes, marketing and outgoing transfers; only credit incoming payments to a number in `MERCHANT_MSISDNS`.
+   - Migration `0004_sms_payments.sql`; admin view at `/admin/payments`; phone heartbeat every 15 min.
+   - The APK is **built by GitHub Actions** (`.github/workflows/android.yml`), never locally — download it from the Actions run artifacts.
+- Secrets (Vercel env only, never `NEXT_PUBLIC_`): `SUPABASE_SERVICE_ROLE_KEY`, `SMS_FORWARDER_SECRET`, `MERCHANT_MSISDNS`.
+- CinetPay was considered as an aggregator; not built. Revisit if coverage beyond Cameroon is needed.
 
-## File Locations
-- **Frontend pages:** `src/app/(app)/` for user routes, `src/app/admin/` for admin
-- **Casino:** Game hub at `src/app/(app)/casino/page.tsx`; individual games at `src/app/(app)/casino/{dice,coinflip,mines,roulette}/page.tsx`
-- **RPC functions:** Migrations `0002_rpc_functions.sql` (9 core functions) and `0003_casino_extra_games.sql` (Coin Flip, Mines, Roulette)
-- **Utils:** `src/lib/utils.ts` (formatMoney, formatDate, formatDateTime, cn, statusColor), `src/lib/supabase/{client,server}.ts`, `src/lib/supabase/middleware.ts`
+## Auth
+Phone number + country code + password. Supabase needs an email, so `phoneAuthEmail()` in `src/lib/phone.ts` maps `+237690000001` → `237690000001@phone.nexisinvest.app`. This requires **Confirm email = OFF** in Supabase Auth. `profiles.phone` stores E.164; show it with `formatPhone()`.
 
-## Common Tasks
-- **Add a user page:** Create `src/app/(app)/{name}/page.tsx`, use createClient, fetch from Supabase, call RPCs with `.rpc("name", {...})`
-- **Add an admin feature:** Create `src/app/admin/{name}/page.tsx`, check is_admin() in RPC, write `audit_logs` entries
-- **Add a casino game:** 
-  1. Create game page at `src/app/(app)/casino/{slug}/page.tsx` (copy Dice as template)
-  2. Create RPC function(s) in migration, return `{round_id, won, payout, ...}`
-  3. Add game metadata to casino hub
-  4. Admin creates game entry via `/admin/casino` form
-- **Money operations:** Always call an RPC, never update `wallets` directly in frontend
+## Languages (i18n)
+Five languages: **fr (default), en, es, de, it**. French first — the franc-CFA zone is mostly francophone.
+- Custom, dependency-free: `src/i18n/config.ts`, `LanguageProvider.tsx` (mounted in the root layout), `dictionaries.ts` (merges namespaces).
+- Dictionaries are **one file per section**, each holding all five locales: `src/i18n/dictionaries/{common,landing,auth,app,casino}.ts`. One file per section keeps parallel agents from colliding.
+- Usage (client components only — `useT` is a hook): `const t = useT(); t("app.dashboard.title")`, interpolation `t("x.y", { amount })` against `{amount}` in the string.
+- A missing key falls back to **English**, then to the key itself, so an untranslated string can never break a page or render blank.
+- Locale is chosen on the client (localStorage → browser language → French) and sets `<html lang>`; dates follow it via `setDateLocale` in `src/lib/utils.ts`. Because it is client-side, server-rendered HTML starts in French — fine for an app behind a login, a limitation for landing-page SEO.
+- `<LanguageSwitcher />` lives in the landing header/footer, the auth screens and the app sidebar.
+- **The admin panel is intentionally English only** (single operator).
+- Financial and risk wording must keep its full force in every language — never soften "capital is at risk" or "returns are not guaranteed".
 
-## Testing
-- Run app: `npm run dev` (or use `/run` skill)
-- Check Supabase migrations in project console
-- Test golden paths at desktop + mobile widths
+## Design
+- Brand comes from the logo: silver/graphite metal (`metal-50…900`) + emerald accent. Fonts: IBM Plex Sans (`font-sans`), Cinzel (`font-display`, logo-style serif).
+- Public pages (landing, login, register) use the light theme: root `theme-light`, classes `l-btn-primary`, `l-btn-ink`, `l-btn-ghost`, `l-card`, `l-input`, `l-label`, `l-eyebrow`.
+- The logged-in app still uses the older dark navy classes (`card`, `btn-primary`, `input-field`, `label`, `badge-*`) — to be migrated to the light system.
+- `src/components/brand/NexisLogo.tsx`: vector logo, `animate` plays the intro. `src/components/motion/Reveal.tsx`: scroll reveal. Motion utilities `animate-nx-*` in `globals.css`; reduced motion handled globally.
+- Design research: the `ui-ux-pro-max` skill in `C:\Users\User\Desktop\school start\.claude\skills\ui-ux-pro-max` (`python scripts/search.py "<query>" --design-system`).
+- Photos live in `public/images/` (free-licence sources only); credits in `src/lib/photo-credits.ts`.
 
-## Commit Attribution
-```
-Co-Authored-By: Claude Haiku 4.5 <noreply@anthropic.com>
-```
-
-## Contacts & References
-- **Repo:** https://github.com/Toko12pro1/nexist-invest.git
-- **Status:** 1 core migration (init) + 2 casino migrations done; RPCs deployed; frontend pages written; admin panel ready
-- **Next:** Configure games in admin, add remaining promo/announcement pages, deploy on Vercel
+## Where things are
+- User routes `src/app/(app)/`, admin `src/app/admin/`, auth `src/app/(auth)/`, landing `src/app/page.tsx` + `src/components/landing/`.
+- Helpers: `src/lib/utils.ts` (formatMoney, bpsToPercent, formatDate, statusColor, cn), `src/lib/phone.ts`, `src/lib/supabase/{client,server,middleware}.ts`.

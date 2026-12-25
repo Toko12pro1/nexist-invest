@@ -3,6 +3,9 @@
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney, formatDateTime, statusColor } from "@/lib/utils";
+import { formatPhone } from "@/lib/phone";
+import { EmptyState, FilterTabs, rowBtn } from "../_components/ui";
+import { PaymentMethodTag } from "../_components/PaymentMethodTag";
 
 export default function AdminDepositsPage() {
   const [deposits, setDeposits] = useState<any[]>([]);
@@ -13,7 +16,7 @@ export default function AdminDepositsPage() {
 
   async function load() {
     const supabase = createClient();
-    let query = supabase.from("deposits").select("*, profiles(email, full_name)").order("created_at", { ascending: false });
+    let query = supabase.from("deposits").select("*, profiles(phone, full_name)").order("created_at", { ascending: false });
     if (filter !== "all") query = query.eq("status", filter);
     const { data } = await query;
     setDeposits(data || []);
@@ -45,62 +48,52 @@ export default function AdminDepositsPage() {
         <p>Review and approve user deposit requests.</p>
       </div>
 
-      <div className="flex gap-2 mb-6">
-        {["pending", "approved", "rejected", "all"].map((f) => (
-          <button
-            key={f}
-            onClick={() => setFilter(f)}
-            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-              filter === f ? "bg-gold-500/15 text-gold-400" : "bg-navy-800 text-navy-300 hover:text-white"
-            }`}
-          >
-            {f.charAt(0).toUpperCase() + f.slice(1)}
-          </button>
-        ))}
-      </div>
+      <FilterTabs options={["pending", "approved", "rejected", "all"]} value={filter} onChange={setFilter} />
 
       {deposits.length === 0 ? (
-        <div className="card"><p className="text-sm text-navy-400">No deposits matching this filter.</p></div>
+        <EmptyState>No deposits matching this filter.</EmptyState>
       ) : (
-        <div className="card !p-0 table-container">
+        <div className="card p-0! table-container">
           <table>
             <thead>
               <tr>
                 <th>Date</th>
                 <th>User</th>
-                <th>Amount</th>
+                <th className="text-right">Amount</th>
                 <th>Method</th>
                 <th>Reference</th>
                 <th>Status</th>
-                <th>Actions</th>
+                <th className="text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
               {deposits.map((d) => (
                 <tr key={d.id}>
-                  <td className="whitespace-nowrap">{formatDateTime(d.created_at)}</td>
+                  <td className="whitespace-nowrap text-metal-600">{formatDateTime(d.created_at)}</td>
                   <td>
-                    <div className="text-white font-medium">{d.profiles?.full_name || "—"}</div>
-                    <div className="text-xs text-navy-400">{d.profiles?.email}</div>
+                    <div className="text-metal-900 font-medium">{d.profiles?.full_name || "—"}</div>
+                    <div className="text-xs text-metal-500 tabular-nums whitespace-nowrap">{formatPhone(d.profiles?.phone)}</div>
                   </td>
-                  <td className="font-semibold text-white">{formatMoney(d.amount_cents)}</td>
-                  <td className="capitalize">{d.method.replace(/_/g, " ")}</td>
-                  <td className="font-mono text-xs">{d.reference}</td>
-                  <td><span className={statusColor(d.status)}>{d.status}</span></td>
+                  <td className="text-right whitespace-nowrap tabular-nums font-semibold text-metal-900">{formatMoney(d.amount_cents)}</td>
+                  <td><PaymentMethodTag code={d.method} /></td>
                   <td>
+                    <span className="font-mono text-xs text-metal-700 bg-metal-50 ring-1 ring-metal-100 rounded px-1.5 py-0.5">{d.reference}</span>
+                  </td>
+                  <td><span className={`${statusColor(d.status)} capitalize`}>{d.status}</span></td>
+                  <td className="text-right">
                     {d.status === "pending" && (
-                      <div className="flex gap-2">
+                      <div className="inline-flex gap-2">
                         <button
                           onClick={() => reviewDeposit(d.id, "approved")}
                           disabled={processing === d.id}
-                          className="text-xs font-medium text-emerald-400 hover:text-emerald-300"
+                          className={rowBtn("approve")}
                         >
                           Approve
                         </button>
                         <button
                           onClick={() => reviewDeposit(d.id, "rejected")}
                           disabled={processing === d.id}
-                          className="text-xs font-medium text-red-400 hover:text-red-300"
+                          className={rowBtn("danger")}
                         >
                           Reject
                         </button>

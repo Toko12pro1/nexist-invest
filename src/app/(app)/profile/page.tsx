@@ -2,9 +2,20 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { statusColor } from "@/lib/utils";
+import { formatDate, statusColor } from "@/lib/utils";
+import { formatPhone } from "@/lib/phone";
+import { useT } from "@/i18n/LanguageProvider";
+
+/** Translated `profiles.kyc_status`; an unknown value falls back to its raw text. */
+function kycLabel(t: (key: string) => string, status: string | null | undefined): string {
+  const value = status || "";
+  const key = `app.profile.kyc.${value}`;
+  const label = t(key);
+  return label === key ? value : label;
+}
 
 export default function ProfilePage() {
+  const t = useT();
   const [profile, setProfile] = useState<any>(null);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -17,7 +28,7 @@ export default function ProfilePage() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
       const { data } = await supabase.from("profiles").select("*").eq("id", user.id).single();
-      setProfile({ ...data, email: user.email });
+      setProfile({ ...data, phone: data?.phone || user.user_metadata?.phone || null });
     }
     load();
   }, []);
@@ -25,7 +36,7 @@ export default function ProfilePage() {
   async function changePassword(e: React.FormEvent) {
     e.preventDefault();
     if (newPassword.length < 8) {
-      setPasswordMsg({ type: "error", text: "New password must be at least 8 characters." });
+      setPasswordMsg({ type: "error", text: t("app.profile.tooShort") });
       return;
     }
     setLoading(true);
@@ -37,7 +48,7 @@ export default function ProfilePage() {
     if (error) {
       setPasswordMsg({ type: "error", text: error.message });
     } else {
-      setPasswordMsg({ type: "success", text: "Password updated successfully." });
+      setPasswordMsg({ type: "success", text: t("app.profile.updated") });
       setCurrentPassword("");
       setNewPassword("");
     }
@@ -47,56 +58,77 @@ export default function ProfilePage() {
   if (!profile) {
     return (
       <div className="flex items-center justify-center h-64">
-        <div className="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+        <div className="w-8 h-8 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
 
+  const initial = (profile.full_name || "").trim()[0]?.toUpperCase() || "?";
+
   return (
     <div>
       <div className="page-header">
-        <h1>Profile</h1>
-        <p>Your account details and security settings.</p>
+        <h1>{t("app.profile.title")}</h1>
+        <p>{t("app.profile.subtitle")}</p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 max-w-4xl">
         {/* Account info */}
         <div className="card">
-          <h2 className="text-sm font-semibold text-white mb-6">Account Information</h2>
-          <div className="space-y-4">
-            <div>
-              <div className="text-xs text-navy-400 mb-1">Full Name</div>
-              <div className="text-white font-medium">{profile.full_name || "Not set"}</div>
+          <div className="flex items-center gap-4 pb-5 mb-5 border-b border-metal-100">
+            <div className="w-12 h-12 shrink-0 rounded-full bg-metal-100 ring-1 ring-metal-200 flex items-center justify-center text-lg font-semibold text-metal-700">
+              {initial}
             </div>
-            <div>
-              <div className="text-xs text-navy-400 mb-1">Email</div>
-              <div className="text-white font-medium">{profile.email}</div>
-            </div>
-            <div>
-              <div className="text-xs text-navy-400 mb-1">KYC Status</div>
-              <span className={statusColor(profile.kyc_status)}>{profile.kyc_status}</span>
-            </div>
-            <div>
-              <div className="text-xs text-navy-400 mb-1">Member Since</div>
-              <div className="text-navy-200">{new Date(profile.created_at).toLocaleDateString()}</div>
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold text-metal-900 truncate">{profile.full_name || t("app.nav.investor")}</h2>
+              <p className="text-sm text-metal-500 truncate tabular-nums">{formatPhone(profile.phone) || t("app.profile.noPhone")}</p>
             </div>
           </div>
+
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-metal-500 mb-4">{t("app.profile.accountInfo")}</h3>
+          <dl className="divide-y divide-metal-100">
+            <div className="flex items-center justify-between gap-4 py-3 first:pt-0">
+              <dt className="text-sm text-metal-500">{t("common.field.fullName")}</dt>
+              <dd className="text-sm font-medium text-metal-900 text-right">{profile.full_name || t("app.profile.notSet")}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-4 py-3">
+              <dt className="text-sm text-metal-500">{t("common.field.phone")}</dt>
+              <dd className="text-sm font-medium text-metal-900 text-right tabular-nums">{formatPhone(profile.phone) || t("app.profile.notSet")}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-4 py-3">
+              <dt className="text-sm text-metal-500">{t("app.profile.kycStatus")}</dt>
+              <dd><span className={statusColor(profile.kyc_status)}>{kycLabel(t, profile.kyc_status)}</span></dd>
+            </div>
+            <div className="flex items-center justify-between gap-4 py-3 last:pb-0">
+              <dt className="text-sm text-metal-500">{t("app.profile.memberSince")}</dt>
+              <dd className="text-sm text-metal-700 text-right">{formatDate(profile.created_at)}</dd>
+            </div>
+          </dl>
         </div>
 
         {/* Change password */}
         <div className="card">
-          <h2 className="text-sm font-semibold text-white mb-6">Change Password</h2>
+          <h2 className="text-base font-semibold text-metal-900">{t("app.profile.passwordTitle")}</h2>
+          <p className="text-sm text-metal-500 mt-1 mb-6">{t("app.profile.passwordSubtitle")}</p>
 
           {passwordMsg.text && (
-            <div className={`mb-4 p-3 rounded-lg text-sm ${passwordMsg.type === "error" ? "bg-red-500/10 border border-red-500/20 text-red-400" : "bg-emerald-500/10 border border-emerald-500/20 text-emerald-400"}`}>
+            <div
+              role={passwordMsg.type === "error" ? "alert" : "status"}
+              className={`mb-5 p-3.5 rounded-xl text-sm ${
+                passwordMsg.type === "error"
+                  ? "bg-red-50 border border-red-200 text-red-700"
+                  : "bg-emerald-50 border border-emerald-200 text-emerald-800"
+              }`}
+            >
               {passwordMsg.text}
             </div>
           )}
 
           <form onSubmit={changePassword} className="space-y-4">
             <div>
-              <label className="label">Current Password</label>
+              <label htmlFor="current-password" className="label">{t("app.profile.currentPassword")}</label>
               <input
+                id="current-password"
                 type="password"
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
@@ -106,20 +138,23 @@ export default function ProfilePage() {
               />
             </div>
             <div>
-              <label className="label">New Password</label>
+              <label htmlFor="new-password" className="label">{t("app.profile.newPassword")}</label>
               <input
+                id="new-password"
                 type="password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 className="input-field"
-                placeholder="Minimum 8 characters"
+                placeholder={t("app.profile.newPasswordPlaceholder")}
                 required
                 minLength={8}
                 autoComplete="new-password"
+                aria-describedby="new-password-help"
               />
+              <p id="new-password-help" className="mt-1.5 text-xs text-metal-500">{t("app.profile.newPasswordHelp")}</p>
             </div>
             <button type="submit" disabled={loading} className="btn-primary w-full">
-              {loading ? "Updating..." : "Update Password"}
+              {loading ? t("app.profile.updating") : t("app.profile.updatePassword")}
             </button>
           </form>
         </div>

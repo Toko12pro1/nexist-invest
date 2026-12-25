@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { formatMoney, formatDate } from "@/lib/utils";
+import { formatMoney, formatDate, statusColor } from "@/lib/utils";
+import { formatPhone } from "@/lib/phone";
+import { EmptyState, FieldHint, SectionTitle } from "../_components/ui";
 
 export default function AdminPayoutsPage() {
   const [date, setDate] = useState(() => new Date().toISOString().split("T")[0]);
@@ -48,59 +50,85 @@ export default function AdminPayoutsPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <div className="lg:col-span-2">
-          <div className="card mb-6">
-            <h2 className="text-sm font-semibold text-white mb-4">Run Payout Calculation</h2>
-            <div className="flex gap-3">
-              <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="input-field flex-1" />
-              <button onClick={previewPayouts} disabled={loading} className="btn-gold text-sm !py-2">
+        <div className="lg:col-span-2 space-y-6">
+          <div className="card">
+            <h2 className="text-sm font-semibold text-metal-900 mb-4">Run Payout Calculation</h2>
+            <label htmlFor="payout-date" className="label">Payout date</label>
+            <div className="flex flex-wrap gap-3">
+              <input id="payout-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className="input-field py-2.5 flex-1 min-w-48" aria-describedby="payout-date-hint" />
+              <button onClick={previewPayouts} disabled={loading} className="btn-gold text-sm py-2.5! disabled:opacity-50 disabled:cursor-not-allowed">
                 {loading ? "Calculating..." : "Preview"}
               </button>
             </div>
+            <FieldHint id="payout-date-hint">Preview first. Nothing is credited until you confirm the batch.</FieldHint>
           </div>
 
           {preview.length > 0 && (
-            <div className="card">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-sm font-semibold text-white">Preview: {preview.length} payouts</h2>
-                <div className="text-sm">
-                  Total: <span className="text-emerald-400 font-semibold">{formatMoney(totalPreview)}</span>
+            <div className="card p-0!">
+              <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-metal-100">
+                <h2 className="text-sm font-semibold text-metal-900">
+                  Preview <span className="ml-1 badge-neutral tabular-nums">{preview.length} payouts</span>
+                </h2>
+                <div className="text-sm text-metal-600">
+                  Total <span className="ml-1 text-base font-semibold text-emerald-700 tabular-nums">{formatMoney(totalPreview)}</span>
                 </div>
               </div>
               <div className="table-container">
                 <table>
-                  <thead><tr><th>User</th><th>Machine</th><th>Amount</th></tr></thead>
+                  <thead>
+                    <tr>
+                      <th>Phone</th>
+                      <th>Machine</th>
+                      <th>Cycle</th>
+                      <th className="text-right">Return</th>
+                      <th className="text-right">Capital returned</th>
+                      <th className="text-right">Total</th>
+                    </tr>
+                  </thead>
                   <tbody>
-                    {preview.map((p: any, i: number) => (
-                      <tr key={i}>
-                        <td className="text-white">{p.email || p.user_id}</td>
-                        <td>{p.machine_name || p.machine_id}</td>
-                        <td className="text-emerald-400 font-semibold">{formatMoney(p.amount_cents)}</td>
-                      </tr>
-                    ))}
+                    {preview.map((p: any, i: number) => {
+                      // preview_payouts: the "email" column holds the phone; amount_cents already includes principal_cents.
+                      const principal = Number(p.principal_cents || 0);
+                      const total = Number(p.amount_cents || 0);
+                      return (
+                        <tr key={p.user_machine_id || i}>
+                          <td className="text-metal-900 whitespace-nowrap tabular-nums">{formatPhone(p.email) || p.user_id}</td>
+                          <td>{p.machine_name || p.machine_id}</td>
+                          <td className="whitespace-nowrap tabular-nums">{p.cycle_no && p.term_cycles ? `${p.cycle_no} of ${p.term_cycles}` : "—"}</td>
+                          <td className="text-right whitespace-nowrap tabular-nums">{formatMoney(total - principal)}</td>
+                          <td className="text-right whitespace-nowrap tabular-nums">
+                            {principal > 0 ? <span className="text-amber-700 font-semibold">{formatMoney(principal)}</span> : <span className="text-metal-500">—</span>}
+                          </td>
+                          <td className="text-right whitespace-nowrap tabular-nums text-emerald-700 font-semibold">{formatMoney(total)}</td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
-              <button onClick={confirmPayouts} disabled={confirming} className="btn-primary w-full mt-4">
-                {confirming ? "Confirming..." : `Confirm & Credit ${preview.length} Payouts`}
-              </button>
+              <div className="px-6 py-4 border-t border-metal-100 bg-metal-50 rounded-b-2xl">
+                <button onClick={confirmPayouts} disabled={confirming} className="btn-primary w-full">
+                  {confirming ? "Confirming..." : `Confirm & Credit ${preview.length} Payouts`}
+                </button>
+                <p className="mt-2 text-center text-xs text-metal-500">Credits every wallet listed above for {date}.</p>
+              </div>
             </div>
           )}
         </div>
 
         <div>
-          <h2 className="text-sm font-semibold text-white mb-4">Past Batches</h2>
+          <SectionTitle className="mb-3">Past Batches</SectionTitle>
           {batches.length === 0 ? (
-            <div className="card"><p className="text-sm text-navy-400">No payout batches yet.</p></div>
+            <EmptyState>No payout batches yet.</EmptyState>
           ) : (
-            <div className="space-y-2">
+            <div className="card p-0! divide-y divide-metal-100">
               {batches.map((b) => (
-                <div key={b.id} className="card !p-3 flex items-center justify-between">
-                  <div>
-                    <div className="text-sm font-medium text-white">{formatDate(b.payout_date)}</div>
-                    <div className="text-xs text-navy-400 capitalize">{b.status}</div>
+                <div key={b.id} className="px-4 py-3 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium text-metal-900">{formatDate(b.payout_date)}</div>
+                    <span className={`${statusColor(b.status)} capitalize mt-1`}>{b.status}</span>
                   </div>
-                  <span className="text-sm font-semibold text-emerald-400">{formatMoney(b.total_cents)}</span>
+                  <span className="text-sm font-semibold text-emerald-700 tabular-nums whitespace-nowrap">{formatMoney(b.total_cents)}</span>
                 </div>
               ))}
             </div>

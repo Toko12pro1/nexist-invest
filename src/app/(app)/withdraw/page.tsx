@@ -3,6 +3,9 @@
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney, formatDateTime, statusColor, bpsToPercent } from "@/lib/utils";
+import { COUNTRIES, DEFAULT_COUNTRY, formatPhone, toE164 } from "@/lib/phone";
+import PaymentLogo, { PAYMENT_METHOD_LABELS, type PaymentMethodCode } from "@/components/brand/PaymentLogo";
+import { useT } from "@/i18n/LanguageProvider";
 
 interface Rules {
   min_cents: number;
@@ -12,7 +15,40 @@ interface Rules {
   conditions_text: string;
 }
 
+interface PayoutMethod {
+  code: string;
+  label: string | null;
+}
+
+function methodLabel(code: string, methods: PayoutMethod[]): string {
+  const found = methods.find((m) => m.code === code);
+  if (found?.label) return found.label;
+  return PAYMENT_METHOD_LABELS[code as PaymentMethodCode] ?? code.replace(/_/g, " ");
+}
+
+/**
+ * Translated status word. `requested` lives in `app.status`, the rest in
+ * `common.status`; an unknown value falls back to its raw text.
+ */
+function statusLabel(t: (key: string) => string, status: string): string {
+  for (const namespace of ["app.status", "common.status"]) {
+    const key = `${namespace}.${status}`;
+    const label = t(key);
+    if (label !== key) return label;
+  }
+  return status.replace(/_/g, " ");
+}
+
+/** Splits an E.164 number into its dial code and a spaced national part ("690 000 001"). Defaults to +237. */
+function splitPhone(e164: string | null | undefined): { dial: string; national: string } {
+  if (!e164) return { dial: DEFAULT_COUNTRY.dial, national: "" };
+  const country = COUNTRIES.find((c) => e164.startsWith("+" + c.dial));
+  if (!country) return { dial: DEFAULT_COUNTRY.dial, national: "" };
+  return { dial: country.dial, national: formatPhone(e164).slice(country.dial.length + 2) };
+}
+
 export default function WithdrawPage() {
+  const t = useT();
   const [amount, setAmount] = useState("");
   const [promoCode, setPromoCode] = useState("");
   const [rules, setRules] = useState<Rules | null>(null);
@@ -22,6 +58,12 @@ export default function WithdrawPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
   const [withdrawals, setWithdrawals] = useState<any[]>([]);
+  const [methods, setMethods] = useState<PayoutMethod[]>([]);
+  const [methodsLoaded, setMethodsLoaded] = useState(false);
+  const [payoutMethod, setPayoutMethod] = useState("mtn_momo");
+  const [payoutDial, setPayoutDial] = useState(DEFAULT_COUNTRY.dial);
+  const [payoutNumber, setPayoutNumber] = useState("");
+  const [prefilled, setPrefilled] = useState(false);
 
   useEffect(() => { load(); }, []);
 
@@ -30,15 +72,31 @@ export default function WithdrawPage() {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
 
-    const [rulesRes, walletRes, withdrawalsRes] = await Promise.all([
+    const [rulesRes, walletRes, withdrawalsRes, methodsRes, profileRes] = await Promise.all([
       supabase.from("withdrawal_rules").select("*").single(),
       supabase.from("wallets").select("balance_cents").eq("user_id", user.id).single(),
       supabase.from("withdrawals").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
+      supabase.from("payment_methods").select("code, label").eq("withdrawals_enabled", true).order("sort_order"),
+      supabase.from("profiles").select("phone").eq("id", user.id).single(),
     ]);
 
     setRules(rulesRes.data);
     setBalance(walletRes.data?.balance_cents || 0);
     setWithdrawals(withdrawalsRes.data || []);
+
+    const list = (methodsRes.data as PayoutMethod[] | null) || [];
+    setMethods(list);
+    setPayoutMethod((prev: string) => (list.some((m) => m.code === prev) ? prev : list[0]?.code ?? prev));
+    setMethodsLoaded(true);
+
+    // Prefill the payout number with the user's own phone, once, so a later
+    // reload (after a successful request) never overwrites what they typed.
+    if (!prefilled) {
+      const own = splitPhone(profileRes.data?.phone || user.user_metadata?.phone || null);
+      setPayoutDial(own.dial);
+      setPayoutNumber(own.national);
+      setPrefilled(true);
+    }
   }
 
   const cents = Math.round(parseFloat(amount) * 100) || 0;
@@ -51,10 +109,13 @@ export default function WithdrawPage() {
     setError("");
     setSuccess(false);
 
-    if (cents < rules.min_cents) { setError(`Minimum withdrawal is ${formatMoney(rules.min_cents)}.`); return; }
-    if (cents > rules.max_cents) { setError(`Maximum withdrawal is ${formatMoney(rules.max_cents)}.`); return; }
-    if (cents > balance) { setError("Insufficient balance."); return; }
-    if (!accepted && rules.conditions_text) { setError("You must accept the conditions."); return; }
+    if (cents < rules.min_cents) { setError(t("app.withdraw.errorMin", { amount: formatMoney(rules.min_cents) })); return; }
+    if (cents > rules.max_cents) { setError(t("app.withdraw.errorMax", { amount: formatMoney(rules.max_cents) })); return; }
+    if (cents > balance) { setError(t("app.withdraw.errorBalance")); return; }
+    if (!accepted && rules.conditions_text) { setError(t("app.withdraw.errorConditions")); return; }
+    if (!methods.some((m) => m.code === payoutMethod)) { setError(t("app.withdraw.errorMethod")); return; }
+    const payoutAccount = toE164(payoutDial, payoutNumber);
+    if (!payoutAccount) { setError(t("app.withdraw.errorNumber")); return; }
 
     setLoading(true);
     const supabase = createClient();
@@ -66,6 +127,8 @@ export default function WithdrawPage() {
       p_amount_cents: cents,
       p_fee_cents: feeCents,
       p_promo_code: promoCode.toUpperCase() || null,
+      p_payout_method: payoutMethod,
+      p_payout_account: payoutAccount,
     });
 
     if (rpcError) { setError(rpcError.message); setLoading(false); return; }
@@ -81,117 +144,230 @@ export default function WithdrawPage() {
   return (
     <div>
       <div className="page-header">
-        <h1>Withdraw Funds</h1>
-        <p>Request a withdrawal from your Nexis wallet. All withdrawals require admin approval.</p>
+        <h1>{t("app.withdraw.title")}</h1>
+        <p>{t("app.withdraw.subtitle")}</p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
         <div className="lg:col-span-2">
           <div className="card">
-            <div className="mb-6 text-sm text-navy-400">
-              Available balance: <span className="text-white font-semibold">{formatMoney(balance)}</span>
+            <div className="mb-6 rounded-xl bg-metal-50 border border-metal-100 px-4 py-3.5 flex items-center justify-between gap-4">
+              <span className="text-sm text-metal-500">{t("app.withdraw.availableBalance")}</span>
+              <span className="text-lg font-semibold text-metal-900 tabular-nums">{formatMoney(balance)}</span>
             </div>
 
             {success && (
-              <div className="mb-6 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-sm text-emerald-400">
-                Withdrawal request submitted. You will receive funds once approved.
+              <div role="status" className="mb-6 flex gap-3 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-800">
+                <svg className="w-5 h-5 shrink-0 text-emerald-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <span>{t("app.withdraw.success")}</span>
               </div>
             )}
             {error && (
-              <div className="mb-6 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-sm text-red-400">{error}</div>
+              <div role="alert" className="mb-6 p-3.5 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">{error}</div>
             )}
 
             <form onSubmit={handleSubmit} className="space-y-5">
               <div>
-                <label className="label">Amount (FCFA)</label>
+                <label htmlFor="withdraw-amount" className="label">{t("app.withdraw.amountLabel")}</label>
                 <div className="relative">
                   <input
+                    id="withdraw-amount"
                     type="number"
                     min="100"
                     step="100"
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
-                    className="input-field pr-16"
+                    className="input-field pr-16 tabular-nums"
                     placeholder="0"
+                    inputMode="numeric"
+                    aria-describedby="withdraw-amount-help"
                     required
                   />
-                  <span className="absolute right-4 top-1/2 -translate-y-1/2 text-navy-400 text-sm font-medium">FCFA</span>
+                  <span className="absolute right-4 top-1/2 -translate-y-1/2 text-metal-500 text-sm font-medium">FCFA</span>
                 </div>
+                <p id="withdraw-amount-help" className="mt-1.5 text-xs text-metal-500">
+                  {rules
+                    ? t("app.withdraw.amountHelpRange", { min: formatMoney(rules.min_cents), max: formatMoney(rules.max_cents) })
+                    : t("app.withdraw.amountHelpFallback")}
+                </p>
+              </div>
+
+              <fieldset>
+                <legend className="label">{t("app.withdraw.receiveOn")}</legend>
+                {!methodsLoaded ? (
+                  <div className="grid grid-cols-2 gap-3" aria-hidden="true">
+                    <div className="h-[84px] rounded-xl bg-metal-50 border border-metal-100 animate-pulse" />
+                    <div className="h-[84px] rounded-xl bg-metal-50 border border-metal-100 animate-pulse" />
+                  </div>
+                ) : methods.length === 0 ? (
+                  <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-800">
+                    {t("app.withdraw.methodsNone")}
+                  </p>
+                ) : (
+                  <div className={`grid gap-3 ${methods.length >= 3 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2"}`}>
+                    {methods.map((m) => {
+                      const checked = payoutMethod === m.code;
+                      return (
+                        <label
+                          key={m.code}
+                          className={`relative flex flex-col items-center justify-center gap-2 rounded-xl border bg-white px-3 py-4 text-center cursor-pointer transition-colors focus-within:ring-4 focus-within:ring-emerald-600/15 ${
+                            checked ? "border-emerald-600 bg-emerald-50/40 ring-1 ring-emerald-600" : "border-metal-200 hover:border-metal-300 hover:bg-metal-50"
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="payout-method"
+                            value={m.code}
+                            checked={checked}
+                            onChange={() => setPayoutMethod(m.code)}
+                            className="sr-only"
+                          />
+                          {checked && (
+                            <span aria-hidden="true" className="absolute right-2 top-2 w-4 h-4 rounded-full bg-emerald-700 text-white flex items-center justify-center">
+                              <svg className="w-2.5 h-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                              </svg>
+                            </span>
+                          )}
+                          <PaymentLogo method={m.code as PaymentMethodCode} className="h-8 w-auto" />
+                          <span className={`text-sm font-medium ${checked ? "text-emerald-800" : "text-metal-700"}`}>
+                            {methodLabel(m.code, methods)}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+              </fieldset>
+
+              <div>
+                <label htmlFor="withdraw-number" className="label">{t("app.withdraw.numberLabel")}</label>
+                <div className="flex rounded-xl border border-metal-200 bg-white shadow-sm shadow-metal-900/5 focus-within:border-emerald-600 focus-within:ring-4 focus-within:ring-emerald-600/15 transition">
+                  <span className="flex items-center px-3.5 border-r border-metal-200 text-sm font-medium text-metal-600 tabular-nums select-none">
+                    +{payoutDial}
+                  </span>
+                  <input
+                    id="withdraw-number"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel-national"
+                    value={payoutNumber}
+                    onChange={(e) => setPayoutNumber(e.target.value)}
+                    className="min-w-0 flex-1 rounded-r-xl bg-transparent px-4 py-3 text-metal-900 placeholder:text-metal-400 tabular-nums focus:outline-none"
+                    placeholder={payoutDial === "237" ? "6 90 12 34 56" : t("app.withdraw.numberPlaceholder")}
+                    aria-describedby="withdraw-number-help"
+                    required
+                  />
+                </div>
+                <p id="withdraw-number-help" className="mt-1.5 text-xs text-metal-500">
+                  {t("app.withdraw.numberHelp", { method: methodLabel(payoutMethod, methods) })}
+                </p>
               </div>
 
               <div>
-                <label className="label">Promo Code <span className="text-navy-500">(optional — may waive fees)</span></label>
+                <label htmlFor="withdraw-promo" className="label">
+                  {t("common.field.promoCode")} <span className="font-normal text-metal-500">({t("common.field.optional")})</span>
+                </label>
                 <input
+                  id="withdraw-promo"
                   type="text"
                   value={promoCode}
                   onChange={(e) => setPromoCode(e.target.value)}
                   className="input-field uppercase"
-                  placeholder="e.g. NOFEE"
+                  placeholder={t("app.withdraw.promoPlaceholder")}
                   autoComplete="off"
+                  aria-describedby="withdraw-promo-help"
                 />
+                <p id="withdraw-promo-help" className="mt-1.5 text-xs text-metal-500">{t("app.withdraw.promoHelp")}</p>
               </div>
 
               {/* Fee breakdown */}
               {cents > 0 && rules && (
-                <div className="bg-navy-800/50 rounded-xl p-4 space-y-2 text-sm">
-                  <div className="flex justify-between">
-                    <span className="text-navy-400">Amount</span>
-                    <span className="text-white">{formatMoney(cents)}</span>
+                <div className="bg-metal-50 border border-metal-100 rounded-xl p-4 space-y-2.5 text-sm">
+                  <div className="flex justify-between gap-4">
+                    <span className="text-metal-500">{t("app.withdraw.feeAmount")}</span>
+                    <span className="text-metal-900 tabular-nums">{formatMoney(cents)}</span>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-navy-400">Fee ({bpsToPercent(rules.fee_bps)} + {formatMoney(rules.flat_fee_cents)})</span>
-                    <span className="text-red-400">-{formatMoney(feeCents)}</span>
+                  <div className="flex justify-between gap-4">
+                    <span className="text-metal-500">{t("app.withdraw.feeLine", { rate: bpsToPercent(rules.fee_bps), flat: formatMoney(rules.flat_fee_cents) })}</span>
+                    <span className="text-red-700 tabular-nums whitespace-nowrap">-{formatMoney(feeCents)}</span>
                   </div>
-                  <div className="flex justify-between pt-2 border-t border-navy-700">
-                    <span className="text-navy-200 font-medium">You receive</span>
-                    <span className="text-emerald-400 font-semibold">{formatMoney(netCents)}</span>
+                  <div className="flex justify-between gap-4 pt-2.5 border-t border-metal-200">
+                    <span className="text-metal-800 font-medium">{t("common.money.youReceive")}</span>
+                    <span className="text-emerald-700 font-semibold tabular-nums">{formatMoney(netCents)}</span>
                   </div>
                 </div>
               )}
 
               {rules?.conditions_text && (
-                <label className="flex items-start gap-3 cursor-pointer">
+                <label className="flex items-start gap-3 cursor-pointer rounded-xl border border-metal-100 p-3.5 hover:bg-metal-50 transition-colors">
                   <input
                     type="checkbox"
                     checked={accepted}
                     onChange={(e) => setAccepted(e.target.checked)}
-                    className="mt-1 accent-emerald-500"
+                    className="mt-0.5 w-4 h-4 accent-emerald-700"
                   />
-                  <span className="text-xs text-navy-300 leading-relaxed">{rules.conditions_text}</span>
+                  <span className="text-xs text-metal-600 leading-relaxed">{rules.conditions_text}</span>
                 </label>
               )}
 
-              <button type="submit" disabled={loading} className="btn-primary w-full">
-                {loading ? "Submitting..." : "Request Withdrawal"}
+              <button type="submit" disabled={loading || methods.length === 0} className="btn-primary w-full">
+                {loading ? t("app.withdraw.submitting") : t("app.withdraw.submit")}
               </button>
             </form>
           </div>
         </div>
 
         <div className="lg:col-span-3">
-          <h2 className="text-sm font-semibold text-white mb-4">Withdrawal History</h2>
+          <h2 className="text-sm font-semibold text-metal-900 mb-4">{t("app.withdraw.historyTitle")}</h2>
           {withdrawals.length === 0 ? (
-            <div className="card"><p className="text-sm text-navy-400">No withdrawals yet.</p></div>
+            <div className="card text-center py-10">
+              <div className="mx-auto mb-3 w-11 h-11 rounded-full bg-metal-50 text-metal-500 flex items-center justify-center">
+                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+                </svg>
+              </div>
+              <p className="text-sm font-medium text-metal-900">{t("app.withdraw.historyEmptyTitle")}</p>
+              <p className="text-sm text-metal-500 mt-1">{t("app.withdraw.historyEmptyBody")}</p>
+            </div>
           ) : (
             <div className="card !p-0 table-container">
               <table>
                 <thead>
                   <tr>
-                    <th>Date</th>
-                    <th>Amount</th>
-                    <th>Fee</th>
-                    <th>Net</th>
-                    <th>Status</th>
+                    <th>{t("app.withdraw.colDate")}</th>
+                    <th>{t("app.withdraw.colAmount")}</th>
+                    <th>{t("app.withdraw.colFee")}</th>
+                    <th>{t("app.withdraw.colNet")}</th>
+                    <th>{t("app.withdraw.colPaidTo")}</th>
+                    <th>{t("app.withdraw.colStatus")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {withdrawals.map((w) => (
                     <tr key={w.id}>
                       <td className="whitespace-nowrap">{formatDateTime(w.created_at)}</td>
-                      <td className="font-semibold text-white">{formatMoney(w.amount_cents)}</td>
-                      <td className="text-red-400">{formatMoney(w.fee_cents)}</td>
-                      <td className="text-emerald-400 font-semibold">{formatMoney(w.net_cents)}</td>
-                      <td><span className={statusColor(w.status)}>{w.status}</span></td>
+                      <td className="font-semibold text-metal-900 whitespace-nowrap tabular-nums">{formatMoney(w.amount_cents)}</td>
+                      <td className="text-red-700 whitespace-nowrap tabular-nums">{formatMoney(w.fee_cents)}</td>
+                      <td className="text-emerald-700 font-semibold whitespace-nowrap tabular-nums">{formatMoney(w.net_cents)}</td>
+                      <td className="whitespace-nowrap">
+                        {w.payout_method ? (
+                          <span className="inline-flex items-center gap-2">
+                            <PaymentLogo method={w.payout_method as PaymentMethodCode} className="h-5 w-auto" />
+                            <span>
+                              <span className="block text-metal-800">{methodLabel(String(w.payout_method), methods)}</span>
+                              {w.payout_account && (
+                                <span className="block text-xs text-metal-500 tabular-nums">{formatPhone(w.payout_account)}</span>
+                              )}
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="text-metal-500">—</span>
+                        )}
+                      </td>
+                      <td><span className={statusColor(w.status)}>{statusLabel(t, String(w.status || ""))}</span></td>
                     </tr>
                   ))}
                 </tbody>
