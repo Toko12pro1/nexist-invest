@@ -2,7 +2,9 @@ name: Type check
 
 # Nothing is built on the owner's machine, so this is the fast feedback loop
 # for TypeScript errors. setup-node's built-in tsc problem matcher turns each
-# error into an annotation on the commit. Vercel still does the real build.
+# error into an annotation on the commit. The second job runs a full
+# `next build` (with dummy public env) so build-only failures show up here
+# too, as annotations, before Vercel's own build.
 
 on:
   push:
@@ -39,3 +41,53 @@ jobs:
 
       - name: Type check
         run: npx tsc --noEmit --pretty false
+
+  build:
+    name: next build
+    runs-on: ubuntu-latest
+    # Dummy public values only; no secret is needed to build. The landing page's
+    # machine list falls back to an empty list when Supabase is unreachable.
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: dummy
+      NEXT_PUBLIC_SITE_URL: https://example.com
+      NEXT_TELEMETRY_DISABLED: '1'
+      NO_COLOR: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      # Each error line becomes an annotation (with file and line for type errors),
+      # readable without logging in through the check-runs API.
+      - name: Build
+        run: |
+          set +e
+          npx next build 2>&1 | tee build.log
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" -ne 0 ]; then
+            esc() { local s=$1 p='%' pe='%25'; s=${s//$p/$pe}; printf '%s' "$s"; }
+            n=0
+            prev=""
+            while IFS= read -r line; do
+              case "$line" in
+                *"Type error"*|*"Error:"*|*"Failed to compile"*|*"Module not found"*|*"Error occurred prerendering"*)
+                  n=$((n + 1))
+                  [ "$n" -gt 10 ] && break
+                  if [[ "$prev" =~ ^\./([^:]+):([0-9]+):([0-9]+) ]]; then
+                    echo "::error file=${BASH_REMATCH[1]},line=${BASH_REMATCH[2]},col=${BASH_REMATCH[3]},title=next build::$(esc "$line")"
+                  else
+                    echo "::error title=next build::$(esc "$line")"
+                  fi
+                  ;;
+              esac
+              [ -n "$line" ] && prev=$line
+            done < <(sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g' build.log)
+            [ "$n" -eq 0 ] && echo "::error title=next build::next build failed with exit code $rc"
+            exit "$rc"
+          fi

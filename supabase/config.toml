@@ -1,0 +1,37 @@
+# Supabase CLI config for the throwaway database used by the CI tests
+# (.github/workflows/db-tests.yml). Nothing here touches the hosted project.
+#
+# `supabase db start` starts only Postgres. On a fresh volume it also runs the
+# auth service's own migrations once, so auth.users, auth.uid() and the roles
+# anon / authenticated / service_role exist exactly as in production, and then
+# applies supabase/migrations/*.sql in order (numeric prefixes are valid
+# versions: the CLI accepts any `<digits>_<name>.sql`).
+project_id = "nexis-invest"
+
+[db]
+port = 54322
+# Keep in step with the hosted project (Settings > Infrastructure).
+major_version = 17
+
+[db.seed]
+# supabase/seed_demo.sql is gitignored (it holds passwords); CI never loads it.
+enabled = false
+
+[auth]
+enabled = true
+
+# Not needed to test the database; turning them off keeps start-up fast.
+[realtime]
+enabled = false
+
+[storage]
+enabled = false
+
+[studio]
+enabled = false
+
+[edge_runtime]
+enabled = false
+
+[analytics]
+enabled = false

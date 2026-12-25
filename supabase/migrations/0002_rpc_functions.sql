@@ -38,6 +38,10 @@ begin
     raise exception 'Machine not available.';
   end if;
 
+  -- Lock the wallet BEFORE counting, so two purchases sent at the same moment
+  -- run one after the other and cannot both pass the max-per-user check.
+  select balance_cents into v_balance from wallets where user_id = p_user_id for update;
+
   select count(*) into v_owned_count
     from user_machines
    where user_id = p_user_id and machine_id = p_machine_id and status = 'active';
@@ -45,7 +49,6 @@ begin
     raise exception 'You already own the maximum number of this machine.';
   end if;
 
-  select balance_cents into v_balance from wallets where user_id = p_user_id for update;
   if v_balance < v_machine.price_cents then
     raise exception 'Insufficient balance.';
   end if;
@@ -394,6 +397,10 @@ begin
   select * into v_video from videos where id = p_video_id and active;
   if not found then raise exception 'Video not available.'; end if;
 
+  -- Lock the wallet first: a second claim sent at the same moment waits here,
+  -- then sees rewarded = true below and is refused instead of paying twice.
+  select balance_cents into v_balance from wallets where user_id = p_user_id for update;
+
   if exists (select 1 from video_views where user_id = p_user_id and video_id = p_video_id and rewarded) then
     raise exception 'Already claimed.';
   end if;
@@ -402,7 +409,6 @@ begin
   values (p_user_id, p_video_id, now(), true)
   on conflict (user_id, video_id) do update set completed_at = now(), rewarded = true;
 
-  select balance_cents into v_balance from wallets where user_id = p_user_id for update;
   v_new_balance := v_balance + v_video.reward_cents;
   update wallets set balance_cents = v_new_balance, updated_at = now() where user_id = p_user_id;
 
@@ -434,13 +440,15 @@ begin
   select * into v_task from tasks where id = p_task_id and active;
   if not found then raise exception 'Task not available.'; end if;
 
+  -- Same ordering as claim_video_reward: lock first, then check.
+  select balance_cents into v_balance from wallets where user_id = p_user_id for update;
+
   if exists (select 1 from task_completions where user_id = p_user_id and task_id = p_task_id) then
     raise exception 'Already completed.';
   end if;
 
   insert into task_completions (user_id, task_id) values (p_user_id, p_task_id);
 
-  select balance_cents into v_balance from wallets where user_id = p_user_id for update;
   v_new_balance := v_balance + v_task.reward_cents;
   update wallets set balance_cents = v_new_balance, updated_at = now() where user_id = p_user_id;
 

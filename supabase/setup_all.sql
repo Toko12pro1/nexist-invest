@@ -2,7 +2,8 @@
 -- Run this entire file once in the Supabase SQL Editor (on an empty project), then click RUN.
 -- Combines migrations 0001 (schema), 0002 (core RPCs), 0003 (casino RPCs),
 -- 0004 (Mobile Money SMS payments + deposit requests), 0005 (responsible gambling limits),
--- 0006 (tap-to-pay USSD codes), 0007 (machine categories + admin delete).
+-- 0006 (tap-to-pay USSD codes), 0007 (machine categories + admin delete),
+-- 0008 (site settings: support contact), 0009 (Data API grants).
 -- Generated from supabase/migrations — edit those files, then regenerate this one.
 
 -- ============================================================
@@ -496,6 +497,10 @@ begin
     raise exception 'Machine not available.';
   end if;
 
+  -- Lock the wallet BEFORE counting, so two purchases sent at the same moment
+  -- run one after the other and cannot both pass the max-per-user check.
+  select balance_cents into v_balance from wallets where user_id = p_user_id for update;
+
   select count(*) into v_owned_count
     from user_machines
    where user_id = p_user_id and machine_id = p_machine_id and status = 'active';
@@ -503,7 +508,6 @@ begin
     raise exception 'You already own the maximum number of this machine.';
   end if;
 
-  select balance_cents into v_balance from wallets where user_id = p_user_id for update;
   if v_balance < v_machine.price_cents then
     raise exception 'Insufficient balance.';
   end if;
@@ -852,6 +856,10 @@ begin
   select * into v_video from videos where id = p_video_id and active;
   if not found then raise exception 'Video not available.'; end if;
 
+  -- Lock the wallet first: a second claim sent at the same moment waits here,
+  -- then sees rewarded = true below and is refused instead of paying twice.
+  select balance_cents into v_balance from wallets where user_id = p_user_id for update;
+
   if exists (select 1 from video_views where user_id = p_user_id and video_id = p_video_id and rewarded) then
     raise exception 'Already claimed.';
   end if;
@@ -860,7 +868,6 @@ begin
   values (p_user_id, p_video_id, now(), true)
   on conflict (user_id, video_id) do update set completed_at = now(), rewarded = true;
 
-  select balance_cents into v_balance from wallets where user_id = p_user_id for update;
   v_new_balance := v_balance + v_video.reward_cents;
   update wallets set balance_cents = v_new_balance, updated_at = now() where user_id = p_user_id;
 
@@ -892,13 +899,15 @@ begin
   select * into v_task from tasks where id = p_task_id and active;
   if not found then raise exception 'Task not available.'; end if;
 
+  -- Same ordering as claim_video_reward: lock first, then check.
+  select balance_cents into v_balance from wallets where user_id = p_user_id for update;
+
   if exists (select 1 from task_completions where user_id = p_user_id and task_id = p_task_id) then
     raise exception 'Already completed.';
   end if;
 
   insert into task_completions (user_id, task_id) values (p_user_id, p_task_id);
 
-  select balance_cents into v_balance from wallets where user_id = p_user_id for update;
   v_new_balance := v_balance + v_task.reward_cents;
   update wallets set balance_cents = v_new_balance, updated_at = now() where user_id = p_user_id;
 
@@ -2994,4 +3003,46 @@ $$;
 -- ============================================================
 revoke execute on function public.admin_delete_machine(uuid) from public, anon;
 grant execute on function public.admin_delete_machine(uuid) to authenticated;
+
+-- ============================================================
+-- 0008_site_settings.sql
+-- ============================================================
+-- Public site text the owner edits in Admin -> Settings (today: the support
+-- contact shown in the landing-page footer and the login help). Everyone may
+-- read it, including visitors who are not signed in; only an admin may change it.
+
+create table public.site_settings (
+  key text primary key check (key in ('support_contact')),
+  value text not null default '' check (length(value) <= 500),
+  updated_at timestamptz not null default now()
+);
+
+insert into public.site_settings (key, value) values ('support_contact', '')
+on conflict (key) do nothing;
+
+alter table public.site_settings enable row level security;
+
+create policy site_settings_public_select on public.site_settings for select to anon, authenticated
+  using (true);
+
+create policy site_settings_admin_update on public.site_settings for update to authenticated
+  using (public.is_admin())
+  with check (public.is_admin());
+
+-- ============================================================
+-- 0009_api_grants.sql
+-- ============================================================
+-- Explicit Data API privileges. Older Supabase projects grant these by default;
+-- newer ones may not, and then every query from the app fails with "permission
+-- denied". Row Level Security is enabled on every table (0001-0008), so these
+-- grants open nothing by themselves: the policies still decide which rows each
+-- role can read or change, and tables without a write policy stay read-only.
+-- Function EXECUTE rights are granted per function in each migration.
+
+grant usage on schema public to anon, authenticated, service_role;
+
+grant select, insert, update, delete on all tables in schema public to authenticated, service_role;
+grant select on all tables in schema public to anon;
+
+grant usage, select on all sequences in schema public to authenticated, service_role;
 

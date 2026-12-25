@@ -1,0 +1,273 @@
+-- Shared fixtures for the pgTAP files in this folder.
+--
+-- Every test file opens a transaction, includes this file with \ir, and rolls
+-- back at the end, so nothing created here outlives a test file. The name ends
+-- in .psql, not .sql, so pg_prove never runs it as a test of its own.
+--
+-- Acting as someone:
+--   tests.authenticate_as(tests.id('alice'))  a signed-in user (role authenticated,
+--                                              request.jwt.claims sub = alice), as
+--                                              PostgREST does for a request with her JWT
+--   tests.as_service_role()                   the server-side service-role key
+--   tests.as_anon()                           a visitor who is not signed in
+--   tests.as_owner()                          back to the test runner (postgres, the
+--                                              table owner: RLS hides nothing)
+
+create schema tests;
+grant usage on schema tests to anon, authenticated, service_role;
+
+-- Named fixture ids, so test SQL can say tests.id('alice') instead of a uuid.
+create table tests.ids (
+  name text primary key,
+  id uuid not null default gen_random_uuid()
+);
+grant select on tests.ids to anon, authenticated, service_role;
+
+create function tests.new_id(p_name text)
+returns uuid
+language sql
+as $$
+  insert into tests.ids (name) values (p_name) returning id;
+$$;
+
+create function tests.id(p_name text)
+returns uuid
+language plpgsql
+stable
+as $$
+declare
+  v_id uuid;
+begin
+  select id into v_id from tests.ids where name = p_name;
+  if v_id is null then
+    raise exception 'tests.id: no fixture named %', p_name;
+  end if;
+  return v_id;
+end;
+$$;
+
+-- A user signing up. The on_auth_user_created trigger (0001) creates the
+-- profiles and wallets rows, exactly as a real sign-up does.
+create function tests.create_user(p_name text, p_phone text default null, p_admin boolean default false)
+returns uuid
+language plpgsql
+as $$
+declare
+  v_id uuid := tests.new_id(p_name);
+begin
+  insert into auth.users (
+    instance_id, id, aud, role, email, encrypted_password,
+    email_confirmed_at, created_at, updated_at,
+    raw_app_meta_data, raw_user_meta_data
+  ) values (
+    '00000000-0000-0000-0000-000000000000', v_id, 'authenticated', 'authenticated',
+    p_name || '@test.nexisinvest.invalid', '',
+    now(), now(), now(),
+    '{"provider":"email","providers":["email"]}'::jsonb,
+    jsonb_build_object('phone', p_phone, 'full_name', 'Test ' || p_name)
+  );
+  if p_admin then
+    update public.profiles set role = 'admin' where id = v_id;
+  end if;
+  return v_id;
+end;
+$$;
+
+-- Put money in a wallet the way an admin adjustment does: wallet and ledger together.
+create function tests.fund(p_user uuid, p_cents bigint)
+returns bigint
+language plpgsql
+as $$
+declare
+  v_balance bigint;
+begin
+  update public.wallets
+     set balance_cents = balance_cents + p_cents, updated_at = now()
+   where user_id = p_user
+  returning balance_cents into v_balance;
+  if v_balance is null then
+    raise exception 'tests.fund: no wallet for %', p_user;
+  end if;
+  insert into public.ledger_entries (user_id, amount_cents, balance_after_cents, entry_type, ref_type, ref_id)
+  values (p_user, p_cents, v_balance, 'admin_adjustment', 'tests', 'fund');
+  return v_balance;
+end;
+$$;
+
+create function tests.balance(p_user uuid)
+returns bigint
+language sql
+stable
+as $$
+  select balance_cents from public.wallets where user_id = p_user;
+$$;
+
+-- (now() + p_days days)::date, the way the payout RPCs compare dates.
+create function tests.day(p_days integer)
+returns date
+language sql
+stable
+as $$
+  select (now() + make_interval(days => p_days))::date;
+$$;
+
+create function tests.authenticate_as(p_user uuid)
+returns void
+language plpgsql
+as $$
+begin
+  perform set_config('request.jwt.claim.sub', '', true);
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', p_user, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+end;
+$$;
+
+create function tests.as_service_role()
+returns void
+language plpgsql
+as $$
+begin
+  perform set_config('request.jwt.claim.sub', '', true);
+  perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  perform set_config('role', 'service_role', true);
+end;
+$$;
+
+create function tests.as_anon()
+returns void
+language plpgsql
+as $$
+begin
+  perform set_config('request.jwt.claim.sub', '', true);
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+  perform set_config('role', 'anon', true);
+end;
+$$;
+
+create function tests.as_owner()
+returns void
+language plpgsql
+as $$
+begin
+  perform set_config('role', 'none', true);
+  perform set_config('request.jwt.claims', '', true);
+  perform set_config('request.jwt.claim.sub', '', true);
+end;
+$$;
+
+-- Run a statement that returns jsonb as the current role. An exception comes
+-- back as {"error": <message>, "sqlstate": <code>} instead of aborting the file.
+create function tests.try_jsonb(p_sql text)
+returns jsonb
+language plpgsql
+as $$
+declare
+  v_result jsonb;
+begin
+  execute p_sql into v_result;
+  return v_result;
+exception when others then
+  return jsonb_build_object('error', sqlerrm, 'sqlstate', sqlstate);
+end;
+$$;
+
+-- Run a statement as the current role and ignore the outcome ('ok' or the
+-- SQLSTATE). For attempts whose effect is checked afterwards.
+create function tests.try_exec(p_sql text)
+returns text
+language plpgsql
+as $$
+begin
+  execute p_sql;
+  return 'ok';
+exception when others then
+  return sqlstate;
+end;
+$$;
+
+-- How many rows the current role can see; -1 if it may not read the table at all.
+create function tests.visible_count(p_sql text)
+returns bigint
+language plpgsql
+as $$
+declare
+  v_count bigint;
+begin
+  execute 'select count(*) from (' || p_sql || ') as q' into v_count;
+  return v_count;
+exception when insufficient_privilege then
+  return -1;
+end;
+$$;
+
+-- is(result->>key, want) that also prints the whole result when it fails.
+create function tests.field_is(p_result jsonb, p_key text, p_want text, p_description text)
+returns text
+language plpgsql
+as $$
+declare
+  v_out text;
+begin
+  v_out := is(p_result ->> p_key, p_want, p_description);
+  if (p_result ->> p_key) is distinct from p_want then
+    v_out := v_out || E'\n' || diag('full result: ' || coalesce(p_result::text, 'NULL'));
+  end if;
+  return v_out;
+end;
+$$;
+
+create function tests.status_is(p_result jsonb, p_want text, p_description text)
+returns text
+language sql
+as $$
+  select tests.field_is(p_result, 'status', p_want, p_description);
+$$;
+
+create function tests.error_is(p_result jsonb, p_want text, p_description text)
+returns text
+language sql
+as $$
+  select tests.field_is(p_result, 'error', p_want, p_description);
+$$;
+
+-- Every way a wallet can disagree with its ledger. Empty = the books balance.
+--   * the wallet differs from the user's latest ledger balance_after_cents
+--   * the wallet differs from the sum of the user's ledger amounts
+--   * a ledger entry's balance_after_cents differs from the running total
+create function tests.ledger_mismatches()
+returns table (user_id uuid, problem text)
+language sql
+stable
+as $$
+  select w.user_id,
+         format('wallet %s, latest balance_after_cents %s, ledger sum %s',
+                w.balance_cents, last.balance_after_cents, coalesce(total.amount, 0))
+    from public.wallets w
+    left join lateral (
+      select le.balance_after_cents
+        from public.ledger_entries le
+       where le.user_id = w.user_id
+       order by le.id desc
+       limit 1
+    ) as last on true
+    left join lateral (
+      select sum(le.amount_cents)::bigint as amount
+        from public.ledger_entries le
+       where le.user_id = w.user_id
+    ) as total on true
+   where w.balance_cents is distinct from coalesce(last.balance_after_cents, 0)
+      or w.balance_cents is distinct from coalesce(total.amount, 0)
+  union all
+  select r.user_id,
+         format('ledger entry %s (%s) has balance_after_cents %s but the running total is %s',
+                r.id, r.entry_type, r.balance_after_cents, r.running)
+    from (
+      select le.id, le.user_id, le.entry_type, le.balance_after_cents,
+             sum(le.amount_cents) over (partition by le.user_id order by le.id) as running
+        from public.ledger_entries le
+    ) as r
+   where r.balance_after_cents <> r.running;
+$$;
+
+grant execute on all functions in schema tests to anon, authenticated, service_role;

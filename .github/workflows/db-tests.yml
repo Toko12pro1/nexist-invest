@@ -1,0 +1,123 @@
+name: Database tests
+
+# The money logic tested against a real Postgres with Supabase's own auth schema:
+# every migration in supabase/migrations, the pgTAP files in supabase/tests,
+# then real two-session races (supabase/tests/ci/race_test.sh). Nothing runs on
+# the owner's machine; the database is thrown away with the job.
+#
+# Every failure becomes a check-run annotation. On a public repository those can
+# be read without logging in (workflow logs cannot):
+#   curl -s https://api.github.com/repos/Toko12pro1/nexist-invest/commits/<sha>/check-runs
+#   curl -s https://api.github.com/repos/Toko12pro1/nexist-invest/check-runs/<check_run_id>/annotations
+
+on:
+  push:
+    paths:
+      - 'supabase/**'
+      - '.github/workflows/db-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  db:
+    name: Migrations, pgTAP and race tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      # setup-cli v1 installs CLI 2.20.3, which cannot run Postgres 17; v3 installs the current CLI.
+      - name: Set up the Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: 3.8.0
+
+      - name: Make sure psql is available
+        run: psql --version || { sudo apt-get update -q && sudo apt-get install -y -q postgresql-client; }
+
+      # Starts only Postgres, runs the auth service's migrations (auth.users, auth.uid()),
+      # then applies supabase/migrations/*.sql in order.
+      - name: Start Postgres and apply every migration
+        id: migrate
+        run: |
+          . supabase/tests/ci/lib.sh
+          set +e
+          supabase db start 2>&1 | tee db-start.log
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" -ne 0 ]; then
+            mapfile -t lines < <(strip_ansi < db-start.log)
+            title="supabase db start"
+            skip=-1
+            for i in "${!lines[@]}"; do
+              line=${lines[$i]}
+              case "$line" in
+                "Applying migration "*)
+                  title="supabase/migrations/${line#Applying migration }"
+                  title=${title%...}
+                  ;;
+                *ERROR*|*Error*|*error*|*FATAL*|*failed*)
+                  [ "$i" -le "$skip" ] && continue
+                  msg=$line
+                  for j in 1 2 3 4 5; do
+                    next=${lines[$((i + j))]:-}
+                    [ -n "$next" ] && msg+=$'\n'"$next"
+                  done
+                  skip=$((i + 5))
+                  annotate "$title" "$msg"
+                  ;;
+              esac
+            done
+            [ "$ANNOTATIONS" -eq 0 ] && annotate "supabase db start" "failed with exit code $rc (no error line found in its output)"
+            annotate_flush
+            exit "$rc"
+          fi
+
+          db_url=$(supabase status -o env 2>/dev/null | sed -n 's/^DB_URL=//p' | tr -d '"')
+          [ -n "$db_url" ] || db_url=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+          echo "DB_URL=$db_url" >> "$GITHUB_ENV"
+
+          expected=$(ls supabase/migrations/*.sql | wc -l)
+          applied=$(psql "$db_url" -X -q -t -A -c 'select count(*) from supabase_migrations.schema_migrations' 2>/dev/null)
+          echo "Migrations applied: ${applied:-unknown} of $expected"
+          if [ -n "$applied" ] && [ "$applied" -ne "$expected" ]; then
+            annotate "supabase/migrations" "only $applied of $expected migration files were applied"
+            annotate_flush
+            exit 1
+          fi
+
+      - name: pgTAP tests (supabase test db)
+        if: ${{ !cancelled() && steps.migrate.outcome == 'success' }}
+        run: |
+          . supabase/tests/ci/lib.sh
+          set +e
+          supabase test db 2>&1 | tee test-db.log
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" -ne 0 ]; then
+            while IFS= read -r line; do
+              annotate "supabase test db" "$line"
+            done < <(strip_ansi < test-db.log | grep -E 'not ok|Failed test|Dubious|No plan|Parse errors|Bad plan|ERROR|Failed [0-9]+/[0-9]+ subtests|Result: FAIL')
+            [ "$ANNOTATIONS" -eq 0 ] && annotate "supabase test db" "failed with exit code $rc"
+            annotate_flush
+            exit "$rc"
+          fi
+
+      # Same files through plain psql, so every failing assertion gets its own annotation.
+      - name: pgTAP tests (one annotation per failing assertion)
+        if: ${{ !cancelled() && steps.migrate.outcome == 'success' }}
+        run: bash supabase/tests/ci/run_tap.sh
+
+      - name: Race tests (two sessions at the same instant)
+        if: ${{ !cancelled() && steps.migrate.outcome == 'success' }}
+        run: bash supabase/tests/ci/race_test.sh
+
+      - name: Database log on failure
+        if: failure()
+        run: docker logs --tail 200 supabase_db_nexis-invest 2>&1 || true
