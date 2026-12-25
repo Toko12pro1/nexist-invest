@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <style name="Theme.NexisForwarder" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/nexis_emerald</item>
+        <item name="colorOnPrimary">@color/nexis_on_emerald</item>
+        <item name="colorSecondary">@color/nexis_graphite</item>
+        <item name="colorOnSecondary">@color/nexis_on_emerald</item>
+    </style>
+
+</resources>

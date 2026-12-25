@@ -1,0 +1,28 @@
+# Android / Gradle build output
+build/
+.gradle/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Android Studio / IntelliJ
+*.iml
+.idea/
+
+# Signed or unsigned output artefacts — the APK comes from GitHub Actions
+*.apk
+*.aab
+*.ap_
+*.dex
+output.json
+
+# Keystores and secrets must never be committed
+*.jks
+*.keystore
+keystore.properties
+secrets.properties
+
+# The wrapper JAR is a binary; CI regenerates it with `gradle wrapper`.
+# gradle/wrapper/gradle-wrapper.properties IS committed so CI pins Gradle 8.9.
+gradle/wrapper/gradle-wrapper.jar

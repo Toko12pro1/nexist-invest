@@ -1,0 +1,41 @@
+name: Type check
+
+# Nothing is built on the owner's machine, so this is the fast feedback loop
+# for TypeScript errors. setup-node's built-in tsc problem matcher turns each
+# error into an annotation on the commit. Vercel still does the real build.
+
+on:
+  push:
+    paths-ignore:
+      - 'android/**'
+      - 'supabase/**'
+      - '**/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: typecheck-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tsc:
+    name: tsc --noEmit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      # next-env.d.ts is gitignored; it declares CSS-module and image imports.
+      - name: Next.js type declarations
+        run: printf '/// <reference types="next" />\n/// <reference types="next/image-types/global" />\n' > next-env.d.ts
+
+      - name: Type check
+        run: npx tsc --noEmit --pretty false

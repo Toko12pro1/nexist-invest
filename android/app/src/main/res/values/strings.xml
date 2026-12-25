@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nexis Forwarder</string>
+
+    <string name="header_title">Nexis payment forwarder</string>
+    <string name="header_subtitle">Forwards MTN MoMo and Orange Money SMS to your own Nexis server. Nothing else is read, stored or sent.</string>
+
+    <!-- Settings -->
+    <string name="section_settings">1. Server settings</string>
+    <string name="label_server_url">Server address (https only)</string>
+    <string name="hint_server_url">https://your-site.vercel.app</string>
+    <string name="label_shared_secret">Shared secret</string>
+    <string name="label_allowlist">Senders to forward (comma separated)</string>
+    <string name="hint_allowlist">MobileMoney, OrangeMoney</string>
+    <string name="label_device_id">Device ID (give this to your server)</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_save">Save settings</string>
+
+    <!-- Permissions and battery -->
+    <string name="section_permissions">2. Permissions and battery</string>
+    <string name="action_permissions">Grant SMS and notification permissions</string>
+    <string name="action_battery">Open battery / app launch settings</string>
+    <string name="huawei_instructions">Huawei EMUI kills background apps. Open Settings, Battery, App launch, find Nexis Forwarder, switch it to Manage manually and turn on all three switches (Auto-launch, Secondary launch, Run in background). Then open your recent apps, swipe this app down and tap the padlock so it is never cleared.</string>
+
+    <!-- Test -->
+    <string name="section_test">3. Send a test</string>
+    <string name="label_test_sender">Sender to pretend</string>
+    <string name="label_test_body">Sample SMS text</string>
+    <string name="action_paste_mtn">Paste MTN sample</string>
+    <string name="action_paste_orange">Paste Orange sample</string>
+    <string name="action_send_test">Send test to server</string>
+    <string name="test_sending">Sending…</string>
+    <string name="test_result">Test: %1$s — %2$s</string>
+
+    <!-- Status -->
+    <string name="section_status">4. Status</string>
+    <string name="action_refresh">Refresh status</string>
+    <string name="status_service">Service running: %1$s</string>
+    <string name="status_permissions">Permissions granted: %1$s</string>
+    <string name="status_last_forwarded">Last SMS forwarded: %1$s</string>
+    <string name="status_queued">Waiting to send: %1$d</string>
+    <string name="status_heartbeat">Last heartbeat: %1$s</string>
+    <string name="status_last_error">Last error: %1$s</string>
+    <string name="status_secure_storage">Secure storage: %1$s</string>
+    <string name="secure_storage_ok">encrypted</string>
+    <string name="secure_storage_fallback">UNENCRYPTED fallback — reinstall the app</string>
+    <string name="yes">yes</string>
+    <string name="no">no</string>
+    <string name="none">none yet</string>
+
+    <!-- Notification -->
+    <string name="channel_name">Forwarder status</string>
+    <string name="channel_description">Keeps the payment forwarder alive in the background.</string>
+    <string name="notification_text">Nexis payment forwarder is running</string>
+
+    <!-- Messages -->
+    <string name="saved">Settings saved</string>
+    <string name="permissions_all_granted">All permissions already granted</string>
+    <string name="device_id_copied">Device ID copied</string>
+    <string name="error_https_required">The server address must start with https://</string>
+    <string name="error_not_configured">Set the server address and the shared secret first</string>
+    <string name="error_empty_test">Paste a sample SMS first</string>
+    <string name="error_open_settings">Could not open the settings screen — open it by hand</string>
+    <string name="status_not_configured">Not configured: server address or secret is missing</string>
+</resources>

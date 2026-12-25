@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path
+        android:fillColor="#0F7A5A"
+        android:pathData="M18,10h72a8,8 0,0 1,8 8v72a8,8 0,0 1,-8 8h-72a8,8 0,0 1,-8 -8v-72a8,8 0,0 1,8 -8z" />
+
+    <!-- Envelope body -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M28,40h52a4,4 0,0 1,4 4v24a4,4 0,0 1,-4 4h-52a4,4 0,0 1,-4 -4v-24a4,4 0,0 1,4 -4z" />
+
+    <!-- Envelope flap -->
+    <path
+        android:fillColor="#0F7A5A"
+        android:pathData="M28,44 L54,60 L80,44 L80,48 L54,64 L28,48 Z" />
+
+    <!-- Upward arrow: the message leaving the phone -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,20 L66,34 L58,34 L58,40 L50,40 L50,34 L42,34 Z" />
+</vector>
