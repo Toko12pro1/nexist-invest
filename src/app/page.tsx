@@ -1,6 +1,6 @@
 import SkipLink from "@/components/SkipLink";
 import ClosingCta from "@/components/landing/ClosingCta";
-import { getActiveMachines } from "@/components/landing/data";
+import { getActiveMachines, getSupportContact } from "@/components/landing/data";
 import EarnMore from "@/components/landing/EarnMore";
 import Faq from "@/components/landing/Faq";
 import Footer from "@/components/landing/Footer";
@@ -14,7 +14,7 @@ import TrustStrip from "@/components/landing/TrustStrip";
 export const revalidate = 300;
 
 export default async function HomePage() {
-  const machines = await getActiveMachines();
+  const [machines, supportContact] = await Promise.all([getActiveMachines(), getSupportContact()]);
 
   return (
     <div className="theme-light min-h-screen overflow-x-clip">
@@ -30,7 +30,7 @@ export default async function HomePage() {
         <Faq />
         <ClosingCta />
       </main>
-      <Footer />
+      <Footer supportContact={supportContact} />
     </div>
   );
 }

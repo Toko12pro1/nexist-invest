@@ -11,9 +11,6 @@ const linkClass =
 
 type FooterLink = { href: string; key: string };
 
-// The owner's support line (WhatsApp number, email…). The column stays hidden until it is set.
-const SUPPORT_CONTACT = process.env.NEXT_PUBLIC_SUPPORT_CONTACT?.trim() ?? "";
-
 const EXPLORE: FooterLink[] = [
   { href: "#how-it-works", key: "common.nav.howItWorks" },
   { href: "#machines", key: "common.nav.machines" },
@@ -26,7 +23,8 @@ const ACCOUNT: FooterLink[] = [
   { href: "/login", key: "common.action.signIn" },
 ];
 
-export default function Footer() {
+/** supportContact is set by the admin in Settings; the Contact column stays hidden until then. */
+export default function Footer({ supportContact = "" }: { supportContact?: string }) {
   const t = useT();
   const year = new Date().getFullYear();
 
@@ -71,12 +69,12 @@ export default function Footer() {
             </div>
           </nav>
 
-          {SUPPORT_CONTACT && (
+          {supportContact && (
             <div className="md:col-span-3">
               <h2 className="text-xs font-semibold uppercase tracking-[0.18em] text-metal-500">
                 {t("landing.footer.contact")}
               </h2>
-              <p className="mt-4 whitespace-pre-line text-sm leading-relaxed text-metal-600">{SUPPORT_CONTACT}</p>
+              <p className="mt-4 whitespace-pre-line text-sm leading-relaxed text-metal-600">{supportContact}</p>
             </div>
           )}
         </div>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useT } from "@/i18n/LanguageProvider";
 import { createClient } from "@/lib/supabase/client";
 import { DEFAULT_COUNTRY, phoneAuthEmail, toE164, type Country } from "@/lib/phone";
@@ -20,7 +20,19 @@ export default function LoginPage() {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState("");
   const [showResetHelp, setShowResetHelp] = useState(false);
+  const [supportContact, setSupportContact] = useState("");
   const [loading, setLoading] = useState(false);
+
+  // The admin sets the support contact in Settings; fetch it only when the help opens.
+  useEffect(() => {
+    if (!showResetHelp || supportContact) return;
+    createClient()
+      .from("site_settings")
+      .select("value")
+      .eq("key", "support_contact")
+      .maybeSingle()
+      .then(({ data }: { data: { value?: unknown } | null }) => setSupportContact(String(data?.value ?? "").trim()));
+  }, [showResetHelp, supportContact]);
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -114,6 +126,9 @@ export default function LoginPage() {
             <div id="reset-help" className="rounded-xl border border-metal-200 bg-white p-4 text-sm leading-relaxed text-metal-700">
               <p className="font-medium text-metal-900">{t("auth.login.resetTitle")}</p>
               <p className="mt-1">{t("auth.login.resetBody")}</p>
+              {supportContact && (
+                <p className="mt-2 whitespace-pre-line font-medium text-metal-900">{supportContact}</p>
+              )}
             </div>
           )}
 

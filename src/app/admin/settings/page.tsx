@@ -84,10 +84,43 @@ export default function AdminSettingsPage() {
   const [feedback, setFeedback] = useState<Record<string, Feedback>>({});
   const [methodsError, setMethodsError] = useState("");
 
+  const [supportContact, setSupportContact] = useState("");
+  const [savedSupportContact, setSavedSupportContact] = useState("");
+  const [savingSupport, setSavingSupport] = useState(false);
+  const [supportFeedback, setSupportFeedback] = useState<Feedback | null>(null);
+
   useEffect(() => {
     load();
     loadMethods();
+    loadSupportContact();
   }, []);
+
+  async function loadSupportContact() {
+    const supabase = createClient();
+    const { data } = await supabase.from("site_settings").select("value").eq("key", "support_contact").maybeSingle();
+    const value = String((data as { value?: unknown } | null)?.value ?? "");
+    setSupportContact(value);
+    setSavedSupportContact(value);
+  }
+
+  async function saveSupportContact() {
+    setSavingSupport(true);
+    setSupportFeedback(null);
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from("site_settings")
+      .update({ value: supportContact.trim(), updated_at: new Date().toISOString() })
+      .eq("key", "support_contact")
+      .select();
+    setSavingSupport(false);
+    if (error || !data || data.length === 0) {
+      setSupportFeedback({ kind: "error", message: error?.message || "Nothing was saved. Check that you are signed in as an admin." });
+      return;
+    }
+    setSavedSupportContact(supportContact.trim());
+    setSupportContact(supportContact.trim());
+    setSupportFeedback({ kind: "success", message: "Saved. The landing page shows it within 5 minutes." });
+  }
 
   async function load() {
     const supabase = createClient();
@@ -190,6 +223,46 @@ export default function AdminSettingsPage() {
       </div>
 
       <div className="max-w-3xl space-y-10">
+        <section aria-labelledby="support-contact-title">
+          <h2 id="support-contact-title" className="text-base font-semibold text-metal-900">Support contact</h2>
+          <p className="mt-1 mb-4 text-sm text-metal-500">
+            Shown in the landing-page footer and in the login &quot;Forgot password?&quot; help, for example
+            &quot;WhatsApp +237 6XX XX XX XX · support@yourdomain.com&quot;. Leave it empty to hide it.
+          </p>
+          <div className="card space-y-3">
+            <label htmlFor="support-contact" className="label">Contact details</label>
+            <textarea
+              id="support-contact"
+              rows={3}
+              maxLength={500}
+              value={supportContact}
+              onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => {
+                setSupportContact(e.target.value);
+                setSupportFeedback(null);
+              }}
+              className="input-field"
+            />
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={saveSupportContact}
+                disabled={savingSupport || supportContact.trim() === savedSupportContact}
+                className="btn-primary"
+              >
+                {savingSupport ? "Saving…" : "Save contact"}
+              </button>
+              {supportFeedback && (
+                <span
+                  role={supportFeedback.kind === "error" ? "alert" : "status"}
+                  className={`text-sm ${supportFeedback.kind === "error" ? "text-red-700" : "text-emerald-700"}`}
+                >
+                  {supportFeedback.message}
+                </span>
+              )}
+            </div>
+          </div>
+        </section>
+
         {/* Payment methods */}
         <section aria-labelledby="payment-methods-title">
           <h2 id="payment-methods-title" className="text-base font-semibold text-metal-900">Payment methods</h2>

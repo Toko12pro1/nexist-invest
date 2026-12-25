@@ -62,6 +62,26 @@ export function payoutPerCycle(priceCents: number, rateBps: number): number {
 
 const BASE_COLUMNS = "id, name, category, description, price_cents, rate_bps, period_days, max_per_user";
 
+/** Support contact the admin sets in Settings (migration 0008). Empty when unset or unreachable. Never throws. */
+export async function getSupportContact(): Promise<string> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) return "";
+
+  try {
+    const supabase = createClient(url, key, { auth: { persistSession: false } });
+    const { data, error } = await supabase
+      .from("site_settings")
+      .select("value")
+      .eq("key", "support_contact")
+      .maybeSingle();
+    if (error || !data) return "";
+    return String((data as { value: unknown }).value ?? "").trim();
+  } catch {
+    return "";
+  }
+}
+
 /** Public, cookie-less read so the landing page can be statically cached. Never throws. */
 export async function getActiveMachines(): Promise<PublicMachine[]> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
