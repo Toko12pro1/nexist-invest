@@ -197,8 +197,10 @@ check $R "the payment is credited to the claimer" \
   "$(q -c "select status || ' ' || matched_user_id from public.sms_payments where transaction_id = 'RACE0002TX'")" "credited $U3"
 check $R "the claimer is credited once" "$(q -c "select balance_cents from public.wallets where user_id = '$U3'")" 180000
 check $R "one deposit" "$(q -c "select count(*) from public.deposits where reference like 'SMS-ORA-RACE0002TX%'")" 1
-check $R "the claim is matched" \
-  "$(q -c "select status from public.sms_claims where user_id = '$U3' and transaction_id = 'RACE0002TX'")" matched
+# SMS-first order credits straight from the claim call and leaves no sms_claims
+# row; claim-first leaves one marked 'matched'. Either way nothing stays pending.
+check $R "no claim is left pending" \
+  "$(q -c "select count(*) from public.sms_claims where user_id = '$U3' and transaction_id = 'RACE0002TX' and status = 'pending'")" 0
 
 
 # ------------------------------ 3. request pickup vs someone else's claim ----
