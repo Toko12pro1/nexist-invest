@@ -21,8 +21,9 @@ class SecureSettings private constructor(
     val encrypted: Boolean
 ) {
 
+    // Pre-filled with the live site, so a fresh install only needs the shared secret.
     var serverUrl: String
-        get() = prefs.getString(KEY_SERVER_URL, "").orEmpty()
+        get() = prefs.getString(KEY_SERVER_URL, null).takeUnless { it.isNullOrBlank() } ?: DEFAULT_SERVER_URL
         set(value) {
             prefs.edit().putString(KEY_SERVER_URL, value.trim()).apply()
         }
@@ -60,6 +61,7 @@ class SecureSettings private constructor(
         private const val PREFS_NAME = "nexis_forwarder_secure"
         private const val PREFS_NAME_FALLBACK = "nexis_forwarder_fallback"
 
+        const val DEFAULT_SERVER_URL = "https://nexist-invest.vercel.app"
         private const val KEY_SERVER_URL = "server_url"
         private const val KEY_SHARED_SECRET = "shared_secret"
         private const val KEY_ALLOWLIST = "sender_allowlist"
