@@ -77,7 +77,11 @@ export function verifyForwarderSignature(
   return { ok: true };
 }
 
-/** Merchant numbers (the owner's own MoMo/OM numbers), E.164, from env. */
+/**
+ * OPTIONAL extra allowlist of merchant numbers, E.164, from env. The real list
+ * is payment_methods.account_number (see merchants.ts); when this is set, a
+ * printed recipient must be in both. Bare 8-9 digit entries are read as +237.
+ */
 export function merchantMsisdns(): string[] {
   return (process.env.MERCHANT_MSISDNS ?? "")
     .split(",")

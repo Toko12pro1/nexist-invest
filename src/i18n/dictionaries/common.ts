@@ -20,6 +20,7 @@ export const common: Namespace = {
       howItWorks: "How it works",
       renewableEnergy: "Renewable energy",
       faq: "FAQ",
+      markets: "Markets",
     },
     action: {
       signIn: "Sign in",
@@ -60,6 +61,7 @@ export const common: Namespace = {
     },
     money: { balance: "Balance", total: "Total", fee: "Fee", youReceive: "You receive" },
     language: { label: "Language", change: "Change language" },
+    theme: { toggle: "Dark mode", toDark: "Switch to dark mode", toLight: "Switch to light mode" },
     error: {
       generic: "Something went wrong. Please try again.",
       network: "We couldn't reach the server. Check your internet connection and try again.",
@@ -114,6 +116,7 @@ export const common: Namespace = {
       howItWorks: "Comment ça marche",
       renewableEnergy: "Énergies renouvelables",
       faq: "Questions fréquentes",
+      markets: "Marchés",
     },
     action: {
       signIn: "Se connecter",
@@ -154,6 +157,7 @@ export const common: Namespace = {
     },
     money: { balance: "Solde", total: "Total", fee: "Frais", youReceive: "Vous recevez" },
     language: { label: "Langue", change: "Changer de langue" },
+    theme: { toggle: "Mode sombre", toDark: "Passer en mode sombre", toLight: "Passer en mode clair" },
     error: {
       generic: "Une erreur s’est produite. Veuillez réessayer.",
       network: "Impossible de joindre le serveur. Vérifiez votre connexion internet et réessayez.",
@@ -208,6 +212,7 @@ export const common: Namespace = {
       howItWorks: "Cómo funciona",
       renewableEnergy: "Energías renovables",
       faq: "Preguntas frecuentes",
+      markets: "Mercados",
     },
     action: {
       signIn: "Iniciar sesión",
@@ -248,6 +253,7 @@ export const common: Namespace = {
     },
     money: { balance: "Saldo", total: "Total", fee: "Comisión", youReceive: "Usted recibe" },
     language: { label: "Idioma", change: "Cambiar idioma" },
+    theme: { toggle: "Modo oscuro", toDark: "Cambiar al modo oscuro", toLight: "Cambiar al modo claro" },
     error: {
       generic: "Algo salió mal. Inténtelo de nuevo.",
       network: "No pudimos conectar con el servidor. Compruebe su conexión a internet e inténtelo de nuevo.",
@@ -302,6 +308,7 @@ export const common: Namespace = {
       howItWorks: "So funktioniert es",
       renewableEnergy: "Erneuerbare Energien",
       faq: "Häufige Fragen",
+      markets: "Märkte",
     },
     action: {
       signIn: "Anmelden",
@@ -342,6 +349,7 @@ export const common: Namespace = {
     },
     money: { balance: "Guthaben", total: "Gesamt", fee: "Gebühr", youReceive: "Sie erhalten" },
     language: { label: "Sprache", change: "Sprache ändern" },
+    theme: { toggle: "Dunkelmodus", toDark: "Zum Dunkelmodus wechseln", toLight: "Zum hellen Modus wechseln" },
     error: {
       generic: "Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut.",
       network: "Der Server war nicht erreichbar. Bitte prüfen Sie Ihre Internetverbindung.",
@@ -396,6 +404,7 @@ export const common: Namespace = {
       howItWorks: "Come funziona",
       renewableEnergy: "Energie rinnovabili",
       faq: "Domande frequenti",
+      markets: "Mercati",
     },
     action: {
       signIn: "Accedi",
@@ -436,6 +445,7 @@ export const common: Namespace = {
     },
     money: { balance: "Saldo", total: "Totale", fee: "Commissione", youReceive: "Riceve" },
     language: { label: "Lingua", change: "Cambia lingua" },
+    theme: { toggle: "Modalità scura", toDark: "Passa alla modalità scura", toLight: "Passa alla modalità chiara" },
     error: {
       generic: "Si è verificato un errore. Riprovi.",
       network: "Impossibile raggiungere il server. Controlli la connessione internet e riprovi.",

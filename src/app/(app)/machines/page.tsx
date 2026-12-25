@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney, bpsToPercent, formatDate } from "@/lib/utils";
 import Reveal from "@/components/motion/Reveal";
@@ -161,14 +162,76 @@ function CategoryIcon({ category, className = "w-5 h-5" }: { category: Category;
   }
 }
 
-function CategoryBadge({ category }: { category: Category }) {
+/** Same pill as the landing page's machine cards: white, emerald icon, ink label. */
+function CategoryBadge({ category, overlay = false }: { category: Category; overlay?: boolean }) {
   const t = useT();
-  const meta = CATEGORY_META[category];
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${meta.badge}`}>
-      <CategoryIcon category={category} className="w-3.5 h-3.5" />
-      {t(meta.labelKey)}
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold text-metal-800 ${
+        overlay ? "bg-white/95 shadow-sm backdrop-blur" : "bg-white ring-1 ring-metal-200 shadow-sm shadow-metal-900/5"
+      }`}
+    >
+      <CategoryIcon category={category} className="w-4 h-4 text-emerald-700" />
+      {t(CATEGORY_META[category].labelKey)}
     </span>
+  );
+}
+
+/**
+ * Category photo with its badge, as on the landing page. A category this build does
+ * not know yet gets a neutral panel instead of another sector's photo.
+ */
+function CategoryPhoto({ category }: { category: Category | null }) {
+  return (
+    <div className="relative -mx-6 -mt-6 mb-5 aspect-video overflow-hidden bg-linear-to-br from-metal-200 to-metal-100">
+      {category ? (
+        <>
+          <Image
+            src={`/images/machine-${category}.jpg`}
+            alt=""
+            fill
+            sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+            className="object-cover transition-transform duration-700 ease-out-expo group-hover:scale-[1.04]"
+          />
+          <span className="absolute left-3 top-3">
+            <CategoryBadge category={category} overlay />
+          </span>
+        </>
+      ) : (
+        <div className="absolute inset-0 flex items-center justify-center text-metal-400" aria-hidden="true">
+          <svg className="w-10 h-10" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z" />
+          </svg>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Bone({ className }: { className: string }) {
+  return <span aria-hidden="true" className={`nx-skeleton block ${className}`} />;
+}
+
+/** Card-shaped placeholders while the catalogue loads, so the empty state never flashes. */
+function MachinesSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" aria-busy="true" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+      <span className="sr-only">{label}</span>
+      {[0, 1, 2].map((i: number) => (
+        <div key={i} className="card overflow-hidden" aria-hidden="true">
+          <Bone className="-mx-6 -mt-6 mb-5 aspect-video !rounded-none" />
+          <Bone className="h-4 w-40 rounded-full" />
+          <Bone className="mt-4 h-3 w-full rounded-full" />
+          <Bone className="mt-2 h-3 w-4/5 rounded-full" />
+          <div className="mt-6 space-y-3">
+            <Bone className="h-3.5 w-full rounded-full" />
+            <Bone className="h-3.5 w-full rounded-full" />
+            <Bone className="h-3.5 w-2/3 rounded-full" />
+          </div>
+          <Bone className="mt-6 h-11 w-full rounded-xl" />
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -180,6 +243,7 @@ export default function MachinesPage() {
   const [buying, setBuying] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<"browse" | "mine">("browse");
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => { load(); }, []);
 
@@ -194,9 +258,12 @@ export default function MachinesPage() {
       supabase.from("wallets").select("balance_cents").eq("user_id", user.id).single(),
     ]);
 
+    const loadError = machinesRes.error || userMachinesRes.error;
+    if (loadError) setError(friendlyError(t, loadError));
     setMachines((machinesRes.data as Machine[] | null) || []);
     setUserMachines((userMachinesRes.data as any) || []);
     setBalance(walletRes.data?.balance_cents || 0);
+    setLoaded(true);
   }
 
   async function buyMachine(machine: Machine) {
@@ -267,7 +334,9 @@ export default function MachinesPage() {
         </div>
       )}
 
-      {tab === "browse" ? (
+      {!loaded ? (
+        <MachinesSkeleton label={t("common.status.loading")} />
+      ) : tab === "browse" ? (
         <div>
           <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-metal-200 bg-white px-4 py-1.5 text-sm text-metal-500">
             {t("app.machines.yourBalance")} <span className="text-metal-900 font-semibold tabular-nums">{formatMoney(balance)}</span>
@@ -279,27 +348,10 @@ export default function MachinesPage() {
               const category = categoryOf(m.category);
               const term = m.term_cycles ?? 12;
               return (
-                <Reveal key={m.id} delay={Math.min(i, 5) * 60} className="h-full">
-                <div className="card-hover flex flex-col h-full">
-                  <div className="flex items-start gap-3 mb-4">
-                    <div
-                      className={`w-10 h-10 shrink-0 rounded-xl border flex items-center justify-center ${
-                        category ? CATEGORY_META[category].tile : "bg-emerald-50 border-emerald-200 text-emerald-700"
-                      }`}
-                    >
-                      {category ? (
-                        <CategoryIcon category={category} />
-                      ) : (
-                        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z" />
-                        </svg>
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <h3 className="font-semibold text-metal-900 leading-snug">{m.name}</h3>
-                      {category && <div className="mt-1"><CategoryBadge category={category} /></div>}
-                    </div>
-                  </div>
+                <Reveal key={m.id} delay={Math.min(i, 5) * 80} className="h-full">
+                <article className="nx-lift card-hover group flex flex-col h-full overflow-hidden">
+                  <CategoryPhoto category={category} />
+                  <h3 className="text-lg font-semibold tracking-tight text-metal-900 leading-snug mb-3">{m.name}</h3>
 
                   {m.description && (
                     <p className="text-sm text-metal-600 leading-relaxed mb-4 line-clamp-4">{m.description}</p>
@@ -342,7 +394,7 @@ export default function MachinesPage() {
                   >
                     {buying === m.id ? t("app.machines.buying") : !canBuy ? (balance < m.price_cents ? t("app.machines.insufficient") : t("app.machines.maxOwned")) : t("app.machines.buy")}
                   </button>
-                </div>
+                </article>
                 </Reveal>
               );
             })}
@@ -378,12 +430,12 @@ export default function MachinesPage() {
                 const paid = completed ? term : Math.min(um.cycles_paid ?? 0, term);
                 const progress = Math.round((paid / term) * 100);
                 return (
-                  <Reveal key={um.id} delay={Math.min(i, 5) * 60} className="h-full">
-                  <div className="card h-full">
+                  <Reveal key={um.id} delay={Math.min(i, 5) * 80} className="h-full">
+                  <article className="nx-lift card-hover h-full">
                     <div className="flex items-start justify-between gap-3 mb-4">
                       <div className="min-w-0">
                         <h3 className="font-semibold text-metal-900 leading-snug">{um.machines?.name || t("app.machines.unnamed")}</h3>
-                        {category && <div className="mt-1"><CategoryBadge category={category} /></div>}
+                        {category && <div className="mt-2"><CategoryBadge category={category} /></div>}
                       </div>
                       {completed ? (
                         <span className="badge-neutral shrink-0">{t("common.status.completed")}</span>
@@ -405,11 +457,21 @@ export default function MachinesPage() {
                         aria-valuenow={paid}
                         aria-label={t("app.machines.cycleOf", { current: paid, total: term })}
                       >
+                        {/* Real width, then scaleX 0 → 1 from the left (transform only). */}
                         <div
-                          className={`h-full rounded-full transition-[width] duration-700 ${completed ? "bg-metal-400" : "bg-emerald-600"}`}
-                          style={{ width: `${progress}%` }}
+                          className={`h-full rounded-full origin-left animate-nx-grow-x ${completed ? "bg-metal-400" : "bg-emerald-600"}`}
+                          style={{ width: `${progress}%`, animationDelay: `${200 + Math.min(i, 5) * 80}ms` }}
                         />
                       </div>
+                      {um.status === "active" && !completed && (
+                        <p className="mt-2 flex items-center justify-between gap-3 text-xs">
+                          <span className="text-metal-500">{t("app.machines.nextPayout")}</span>
+                          <span className="inline-flex items-center gap-1.5 font-semibold text-metal-800">
+                            <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                            {formatDate(um.next_payout_at)}
+                          </span>
+                        </p>
+                      )}
                     </div>
 
                     <div className="space-y-2.5 text-sm">
@@ -425,19 +487,14 @@ export default function MachinesPage() {
                         <span className="text-metal-500">{t("app.machines.started")}</span>
                         <span className="text-metal-700">{formatDate(um.started_at)}</span>
                       </div>
-                      {completed ? (
+                      {completed && (
                         <div className="flex justify-between gap-4">
                           <span className="text-metal-500">{t("app.machines.capital")}</span>
                           <span className="text-metal-700 text-right">{t("app.machines.capitalReturned")}</span>
                         </div>
-                      ) : um.status === "active" ? (
-                        <div className="flex justify-between gap-4">
-                          <span className="text-metal-500">{t("app.machines.nextPayout")}</span>
-                          <span className="text-amber-700 font-semibold">{formatDate(um.next_payout_at)}</span>
-                        </div>
-                      ) : null}
+                      )}
                     </div>
-                  </div>
+                  </article>
                   </Reveal>
                 );
               })}

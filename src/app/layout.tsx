@@ -67,13 +67,28 @@ export const viewport: Viewport = {
   themeColor: "#F7F8FA",
 };
 
+/* Runs in <head> before first paint, so the page never flashes the wrong theme.
+   Choice: localStorage "nexis.theme" = "light" | "dark" | "system" (default), resolved
+   to <html data-theme="light|dark">. A ?theme=light|dark|system link saves that choice.
+   Dark styles only apply inside .theme-public (landing, auth, legal, markets). */
+const THEME_SCRIPT = `(function(){var d=document.documentElement;try{var k="nexis.theme",m=/[?&]theme=(light|dark|system)\\b/.exec(location.search),p=m?m[1]:localStorage.getItem(k);if(m){try{localStorage.setItem(k,p)}catch(e){}}if(p!=="light"&&p!=="dark"){p=window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}d.setAttribute("data-theme",p)}catch(e){d.setAttribute("data-theme","light")}})();`;
+
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     // lang is set to the chosen locale on the client by LanguageProvider.
     // translate="no": the site ships its own five languages. Browser auto-translate
     // (Chrome/Google Translate) rewrites text nodes behind React's back, which garbles
     // the copy and stops the language switcher from updating the page.
-    <html lang="fr" translate="no" className={`notranslate ${plex.variable} ${cinzel.variable}`}>
+    // suppressHydrationWarning: data-theme is set by THEME_SCRIPT before React hydrates.
+    <html
+      lang="fr"
+      translate="no"
+      className={`notranslate ${plex.variable} ${cinzel.variable}`}
+      suppressHydrationWarning
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body>
         <LanguageProvider>{children}</LanguageProvider>
       </body>

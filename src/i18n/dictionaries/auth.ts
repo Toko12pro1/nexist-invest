@@ -10,6 +10,10 @@ import type { Namespace } from "../dictionaries";
  * `auth.errors.*`    — validation and sign-in/sign-up failures. The Supabase error
  *                      text is matched in English (it comes from the server) and one
  *                      of these translated messages is shown to the user.
+ * `auth.welcome.*`   — the sign-in "welcome back" touches.
+ * `auth.lamps.*`     — sign-up progress lamps, password strength, sign-in status
+ *                      light (mostly screen-reader labels).
+ * `auth.picker.*`    — the searchable dial-code picker.
  * `auth.countries.*` — country names for the dial-code picker, keyed by ISO code.
  *                      The English name from `src/lib/phone.ts` is the fallback.
  *
@@ -21,7 +25,8 @@ export const auth: Namespace = {
   en: {
     shell: {
       homeAria: "Nexis Invest home",
-      footerRisk: "Investing involves risk: you could lose some or all of the money you invest. Payouts are not guaranteed.",
+      footerLine: "Our team works every day to deliver the best possible results for your money.",
+      footerLink: "Risks and privacy policy",
       appPreview: "Example screens, for illustration only",
       trustLine: "Deposits by Mobile Money · Every franc on your ledger · Fees shown before you confirm.",
       card: {
@@ -65,6 +70,7 @@ export const auth: Namespace = {
       promoPlaceholder: "Enter code",
       promoToggle: "I have a promo code",
       riskAccept: "I understand that investing involves risk and returns are not guaranteed.",
+      legalLead: "Read before signing up:",
       submit: "Create account",
       submitting: "Creating your account…",
       haveAccount: "Already have an account?",
@@ -82,6 +88,38 @@ export const auth: Namespace = {
       signUpBlocked: "Your account was created, but sign-in is blocked by a server setting. Please contact support.",
       phoneTaken: "This phone number already has an account.",
       currentPasswordWrong: "Your current password is incorrect.",
+    },
+    welcome: {
+      eyebrow: "Welcome back",
+    },
+    lamps: {
+      progressLabel: "Sign-up progress",
+      name: "Name",
+      phone: "Phone",
+      password: "Password",
+      risk: "Risks",
+      done: "{label}: complete",
+      todo: "{label}: not complete yet",
+      strength: {
+        aria: "Password strength: {level}",
+        short: "Too short",
+        l1: "Weak",
+        l2: "Fair",
+        l3: "Strong",
+      },
+      status: {
+        idle: "Status light: waiting for your details",
+        typing: "Status light: receiving your details",
+        ready: "Status light: ready to sign in",
+        error: "Status light: please check your details",
+        submitting: "Status light: signing in",
+      },
+    },
+    picker: {
+      trigger: "Country code: {country}, +{dial}",
+      search: "Search a country or code",
+      list: "Countries",
+      noResults: "No matching country.",
     },
     countries: {
       CM: "Cameroon",
@@ -107,8 +145,8 @@ export const auth: Namespace = {
   fr: {
     shell: {
       homeAria: "Nexis Invest — accueil",
-      footerRisk:
-        "Investir comporte des risques\u00a0: vous pouvez perdre tout ou partie de l’argent investi. Les versements ne sont pas garantis.",
+      footerLine: "Notre équipe travaille chaque jour pour obtenir les meilleurs résultats possibles pour votre argent.",
+      footerLink: "Risques et politique de confidentialité",
       appPreview: "Exemples d’écrans, à titre d’illustration",
       trustLine:
         "Dépôts par Mobile Money · Chaque franc inscrit dans votre registre · Frais affichés avant confirmation.",
@@ -154,6 +192,7 @@ export const auth: Namespace = {
       promoToggle: "J’ai un code promo",
       riskAccept:
         "Je comprends qu’investir comporte des risques et que les rendements ne sont pas garantis.",
+      legalLead: "À lire avant de vous inscrire :",
       submit: "Créer le compte",
       submitting: "Création de votre compte…",
       haveAccount: "Vous avez déjà un compte\u202f?",
@@ -175,6 +214,38 @@ export const auth: Namespace = {
         "Votre compte a été créé, mais la connexion est bloquée par un réglage du serveur. Veuillez contacter le service client.",
       phoneTaken: "Un compte existe déjà avec ce numéro de téléphone.",
       currentPasswordWrong: "Votre mot de passe actuel est incorrect.",
+    },
+    welcome: {
+      eyebrow: "Bon retour parmi nous",
+    },
+    lamps: {
+      progressLabel: "Progression de l’inscription",
+      name: "Nom",
+      phone: "Téléphone",
+      password: "Mot de passe",
+      risk: "Risques",
+      done: "{label} : complété",
+      todo: "{label} : à compléter",
+      strength: {
+        aria: "Robustesse du mot de passe : {level}",
+        short: "Trop court",
+        l1: "Faible",
+        l2: "Moyen",
+        l3: "Robuste",
+      },
+      status: {
+        idle: "Voyant d’état : en attente de vos informations",
+        typing: "Voyant d’état : saisie en cours",
+        ready: "Voyant d’état : prêt pour la connexion",
+        error: "Voyant d’état : veuillez vérifier vos informations",
+        submitting: "Voyant d’état : connexion en cours",
+      },
+    },
+    picker: {
+      trigger: "Indicatif du pays : {country}, +{dial}",
+      search: "Rechercher un pays ou un indicatif",
+      list: "Pays",
+      noResults: "Aucun pays ne correspond.",
     },
     countries: {
       CM: "Cameroun",
@@ -200,8 +271,8 @@ export const auth: Namespace = {
   es: {
     shell: {
       homeAria: "Nexis Invest — inicio",
-      footerRisk:
-        "Invertir conlleva riesgos: puede perder una parte o la totalidad del dinero invertido. Los pagos no están garantizados.",
+      footerLine: "Nuestro equipo trabaja cada día para lograr los mejores resultados posibles para su dinero.",
+      footerLink: "Riesgos y política de privacidad",
       appPreview: "Pantallas de ejemplo, solo ilustrativas",
       trustLine:
         "Depósitos por Mobile Money · Cada franco en su registro · Comisiones mostradas antes de confirmar.",
@@ -246,6 +317,7 @@ export const auth: Namespace = {
       promoPlaceholder: "Introducir el código",
       promoToggle: "Tengo un código promocional",
       riskAccept: "Entiendo que invertir conlleva riesgos y que los rendimientos no están garantizados.",
+      legalLead: "Lea antes de registrarse:",
       submit: "Crear la cuenta",
       submitting: "Creando su cuenta…",
       haveAccount: "¿Ya tiene una cuenta?",
@@ -267,6 +339,38 @@ export const auth: Namespace = {
         "Su cuenta se creó, pero un ajuste del servidor bloquea el inicio de sesión. Póngase en contacto con la atención al cliente.",
       phoneTaken: "Ya existe una cuenta con este número de teléfono.",
       currentPasswordWrong: "Su contraseña actual es incorrecta.",
+    },
+    welcome: {
+      eyebrow: "Bienvenido de nuevo",
+    },
+    lamps: {
+      progressLabel: "Progreso del registro",
+      name: "Nombre",
+      phone: "Teléfono",
+      password: "Contraseña",
+      risk: "Riesgos",
+      done: "{label}: completado",
+      todo: "{label}: pendiente",
+      strength: {
+        aria: "Seguridad de la contraseña: {level}",
+        short: "Demasiado corta",
+        l1: "Débil",
+        l2: "Aceptable",
+        l3: "Fuerte",
+      },
+      status: {
+        idle: "Indicador de estado: esperando sus datos",
+        typing: "Indicador de estado: recibiendo sus datos",
+        ready: "Indicador de estado: listo para iniciar sesión",
+        error: "Indicador de estado: revise sus datos",
+        submitting: "Indicador de estado: iniciando sesión",
+      },
+    },
+    picker: {
+      trigger: "Prefijo del país: {country}, +{dial}",
+      search: "Buscar un país o prefijo",
+      list: "Países",
+      noResults: "Ningún país coincide.",
     },
     countries: {
       CM: "Camerún",
@@ -292,8 +396,8 @@ export const auth: Namespace = {
   de: {
     shell: {
       homeAria: "Nexis Invest — Startseite",
-      footerRisk:
-        "Investitionen sind mit Risiken verbunden: Sie können das investierte Geld ganz oder teilweise verlieren. Auszahlungen sind nicht garantiert.",
+      footerLine: "Unser Team arbeitet jeden Tag daran, die bestmöglichen Ergebnisse für Ihr Geld zu erzielen.",
+      footerLink: "Risiken und Datenschutzerklärung",
       appPreview: "Beispielansichten, nur zur Veranschaulichung",
       trustLine:
         "Einzahlungen per Mobile Money · Jeder Franc in Ihrem Kontobuch · Gebühren vor der Bestätigung sichtbar.",
@@ -339,6 +443,7 @@ export const auth: Namespace = {
       promoToggle: "Ich habe einen Aktionscode",
       riskAccept:
         "Ich verstehe, dass Investitionen mit Risiken verbunden sind und Renditen nicht garantiert werden.",
+      legalLead: "Vor der Registrierung lesen:",
       submit: "Konto erstellen",
       submitting: "Ihr Konto wird erstellt…",
       haveAccount: "Sie haben bereits ein Konto?",
@@ -360,6 +465,38 @@ export const auth: Namespace = {
         "Ihr Konto wurde erstellt, aber die Anmeldung wird durch eine Servereinstellung blockiert. Bitte wenden Sie sich an den Kundendienst.",
       phoneTaken: "Für diese Telefonnummer besteht bereits ein Konto.",
       currentPasswordWrong: "Ihr aktuelles Passwort ist falsch.",
+    },
+    welcome: {
+      eyebrow: "Willkommen zurück",
+    },
+    lamps: {
+      progressLabel: "Fortschritt der Registrierung",
+      name: "Name",
+      phone: "Telefon",
+      password: "Passwort",
+      risk: "Risiken",
+      done: "{label}: erledigt",
+      todo: "{label}: noch offen",
+      strength: {
+        aria: "Passwortstärke: {level}",
+        short: "Zu kurz",
+        l1: "Schwach",
+        l2: "Mittel",
+        l3: "Stark",
+      },
+      status: {
+        idle: "Statusanzeige: wartet auf Ihre Angaben",
+        typing: "Statusanzeige: Eingabe läuft",
+        ready: "Statusanzeige: bereit zur Anmeldung",
+        error: "Statusanzeige: Bitte prüfen Sie Ihre Angaben",
+        submitting: "Statusanzeige: Anmeldung läuft",
+      },
+    },
+    picker: {
+      trigger: "Ländervorwahl: {country}, +{dial}",
+      search: "Land oder Vorwahl suchen",
+      list: "Länder",
+      noResults: "Kein passendes Land gefunden.",
     },
     countries: {
       CM: "Kamerun",
@@ -385,8 +522,8 @@ export const auth: Namespace = {
   it: {
     shell: {
       homeAria: "Nexis Invest — pagina iniziale",
-      footerRisk:
-        "Investire comporta dei rischi: può perdere in parte o del tutto il denaro investito. I pagamenti non sono garantiti.",
+      footerLine: "Il nostro team lavora ogni giorno per ottenere i migliori risultati possibili per il suo denaro.",
+      footerLink: "Rischi e informativa sulla privacy",
       appPreview: "Schermate di esempio, solo illustrative",
       trustLine:
         "Depositi con Mobile Money · Ogni franco nel suo registro movimenti · Commissioni indicate prima della conferma.",
@@ -431,6 +568,7 @@ export const auth: Namespace = {
       promoPlaceholder: "Inserisca il codice",
       promoToggle: "Ho un codice promozionale",
       riskAccept: "Comprendo che investire comporta dei rischi e che i rendimenti non sono garantiti.",
+      legalLead: "Da leggere prima di registrarsi:",
       submit: "Crea l’account",
       submitting: "Creazione del suo account…",
       haveAccount: "Ha già un account?",
@@ -452,6 +590,38 @@ export const auth: Namespace = {
         "Il suo account è stato creato, ma l’accesso è bloccato da un’impostazione del server. Contatti l’assistenza.",
       phoneTaken: "Esiste già un account con questo numero di telefono.",
       currentPasswordWrong: "La password attuale non è corretta.",
+    },
+    welcome: {
+      eyebrow: "Bentornato",
+    },
+    lamps: {
+      progressLabel: "Avanzamento della registrazione",
+      name: "Nome",
+      phone: "Telefono",
+      password: "Password",
+      risk: "Rischi",
+      done: "{label}: completato",
+      todo: "{label}: da completare",
+      strength: {
+        aria: "Sicurezza della password: {level}",
+        short: "Troppo corta",
+        l1: "Debole",
+        l2: "Media",
+        l3: "Forte",
+      },
+      status: {
+        idle: "Spia di stato: in attesa dei suoi dati",
+        typing: "Spia di stato: inserimento in corso",
+        ready: "Spia di stato: pronto per l’accesso",
+        error: "Spia di stato: controlli i suoi dati",
+        submitting: "Spia di stato: accesso in corso",
+      },
+    },
+    picker: {
+      trigger: "Prefisso internazionale: {country}, +{dial}",
+      search: "Cerchi un paese o un prefisso",
+      list: "Paesi",
+      noResults: "Nessun paese corrispondente.",
     },
     countries: {
       CM: "Camerun",

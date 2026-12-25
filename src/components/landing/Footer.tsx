@@ -23,6 +23,11 @@ const ACCOUNT: FooterLink[] = [
   { href: "/login", key: "common.action.signIn" },
 ];
 
+const LEGAL: FooterLink[] = [
+  { href: "/legal/risks", key: "legal.common.risksLink" },
+  { href: "/legal/privacy", key: "legal.common.privacyLink" },
+];
+
 /** supportContact is set by the admin in Settings; the Contact column stays hidden until then. */
 export default function Footer({ supportContact = "" }: { supportContact?: string }) {
   const t = useT();
@@ -32,13 +37,13 @@ export default function Footer({ supportContact = "" }: { supportContact?: strin
     <footer className="border-t border-metal-100 bg-white">
       <div className="mx-auto max-w-7xl px-4 pb-10 pt-16 sm:px-6 lg:px-8">
         <div className="grid gap-12 md:grid-cols-12">
-          <div className="md:col-span-5">
+          <div className="md:col-span-4">
             <NexisLogo tone="graphite" className="w-[150px]" />
             <p className="mt-5 max-w-sm text-sm leading-relaxed text-metal-600">{t("landing.footer.blurb")}</p>
             <LanguageSwitcher className="mt-6 inline-block" />
           </div>
 
-          <nav aria-label={t("landing.footer.navAria")} className="grid grid-cols-2 gap-8 md:col-span-4">
+          <nav aria-label={t("landing.footer.navAria")} className="grid grid-cols-2 gap-8 sm:grid-cols-3 md:col-span-5">
             <div>
               <h2 className="text-xs font-semibold uppercase tracking-[0.18em] text-metal-500">
                 {t("landing.footer.explore")}
@@ -59,6 +64,20 @@ export default function Footer({ supportContact = "" }: { supportContact?: strin
               </h2>
               <ul className="mt-4 space-y-3">
                 {ACCOUNT.map((link: FooterLink) => (
+                  <li key={link.href}>
+                    <Link href={link.href} className={linkClass}>
+                      {t(link.key)}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <h2 className="text-xs font-semibold uppercase tracking-[0.18em] text-metal-500">
+                {t("legal.common.footerTitle")}
+              </h2>
+              <ul className="mt-4 space-y-3">
+                {LEGAL.map((link: FooterLink) => (
                   <li key={link.href}>
                     <Link href={link.href} className={linkClass}>
                       {t(link.key)}

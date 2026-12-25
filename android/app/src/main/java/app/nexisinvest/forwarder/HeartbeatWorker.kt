@@ -40,11 +40,12 @@ class HeartbeatWorker(
         val queuedCount = Forwarder.queue(context).size()
         status.queuedCount = queuedCount
 
-        val body = Json.obj(
-            "deviceId" to Json.str(settings.deviceId),
-            "appVersion" to Json.str(BuildConfig.VERSION_NAME),
-            "battery" to batteryPercent(context).toString(),
-            "queuedCount" to queuedCount.toString()
+        val body = Payloads.heartbeat(
+            deviceId = settings.deviceId,
+            appVersion = BuildConfig.VERSION_NAME,
+            battery = batteryPercent(context),
+            queuedCount = queuedCount,
+            country = settings.country
         )
 
         val result = Http.postSigned(

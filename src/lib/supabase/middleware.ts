@@ -48,7 +48,7 @@ export async function updateSession(request: NextRequest) {
   const apiPaths = ["/api/sms", "/api/claim"];
   const isApi = apiPaths.some((prefix: string) => path === prefix || path.startsWith(prefix + "/"));
 
-  const publicPaths = ["/", "/login", "/register"];
+  const publicPaths = ["/", "/login", "/register", "/legal/privacy", "/legal/risks", "/markets"];
   const isPublic = publicPaths.includes(path) || isApi;
 
   if (!user && !isPublic) {

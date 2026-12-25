@@ -76,10 +76,37 @@ export default function ProfilePage() {
     setLoading(false);
   }
 
+  const header = (
+    <div className="page-header">
+      <h1>{t("app.profile.title")}</h1>
+      <p>{t("app.profile.subtitle")}</p>
+    </div>
+  );
+
   if (!profile) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="w-8 h-8 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin" />
+      <div>
+        {header}
+        {/* Same two-card shape as the loaded page, so nothing jumps. */}
+        <div role="status" aria-busy="true" className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8 max-w-4xl items-start">
+          <span className="sr-only">{t("common.status.loading")}</span>
+          {[0, 1].map((i: number) => (
+            <div key={i} className="card" aria-hidden="true">
+              <div className="flex items-center gap-4 pb-5 mb-5 border-b border-metal-100">
+                <span className="nx-skeleton block w-12 h-12 shrink-0 rounded-full" />
+                <div className="flex-1">
+                  <span className="nx-skeleton block h-4 w-36 rounded-full" />
+                  <span className="nx-skeleton block mt-2 h-3 w-24 rounded-full" />
+                </div>
+              </div>
+              <div className="space-y-4">
+                <span className="nx-skeleton block h-3.5 w-full rounded-full" />
+                <span className="nx-skeleton block h-3.5 w-full rounded-full" />
+                <span className="nx-skeleton block h-3.5 w-2/3 rounded-full" />
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     );
   }
@@ -88,16 +115,13 @@ export default function ProfilePage() {
 
   return (
     <div>
-      <div className="page-header">
-        <h1>{t("app.profile.title")}</h1>
-        <p>{t("app.profile.subtitle")}</p>
-      </div>
+      {header}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 max-w-4xl">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8 max-w-4xl items-start">
         {/* Account info */}
-        <div className="card">
+        <section className="card animate-nx-rise" aria-labelledby="profile-account-title">
           <div className="flex items-center gap-4 pb-5 mb-5 border-b border-metal-100">
-            <div className="w-12 h-12 shrink-0 rounded-full bg-metal-100 ring-1 ring-metal-200 flex items-center justify-center text-lg font-semibold text-metal-700">
+            <div className="w-12 h-12 shrink-0 rounded-full bg-linear-to-br from-metal-100 to-metal-200 ring-1 ring-metal-200 flex items-center justify-center text-lg font-semibold text-metal-700">
               {initial}
             </div>
             <div className="min-w-0">
@@ -106,7 +130,7 @@ export default function ProfilePage() {
             </div>
           </div>
 
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-metal-500 mb-4">{t("app.profile.accountInfo")}</h3>
+          <h3 id="profile-account-title" className="text-xs font-semibold uppercase tracking-wider text-metal-500 mb-3">{t("app.profile.accountInfo")}</h3>
           <dl className="divide-y divide-metal-100">
             <div className="flex items-center justify-between gap-4 py-3 first:pt-0">
               <dt className="text-sm text-metal-500">{t("common.field.fullName")}</dt>
@@ -131,17 +155,26 @@ export default function ProfilePage() {
               <dd className="text-sm text-metal-700 text-right">{profile.created_at ? formatDate(profile.created_at) : "—"}</dd>
             </div>
           </dl>
-        </div>
+        </section>
 
         {/* Change password */}
-        <div className="card">
-          <h2 className="text-base font-semibold text-metal-900">{t("app.profile.passwordTitle")}</h2>
-          <p className="text-sm text-metal-500 mt-1 mb-6">{t("app.profile.passwordSubtitle")}</p>
+        <section className="card animate-nx-rise" style={{ animationDelay: "80ms" }} aria-labelledby="profile-password-title">
+          <div className="flex items-start gap-4 pb-5 mb-5 border-b border-metal-100">
+            <span className="w-12 h-12 shrink-0 rounded-full bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/10 flex items-center justify-center">
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
+              </svg>
+            </span>
+            <div className="min-w-0">
+              <h2 id="profile-password-title" className="text-base font-semibold text-metal-900">{t("app.profile.passwordTitle")}</h2>
+              <p className="text-sm text-metal-500 mt-0.5">{t("app.profile.passwordSubtitle")}</p>
+            </div>
+          </div>
 
           {passwordMsg.text && (
             <div
               role={passwordMsg.type === "error" ? "alert" : "status"}
-              className={`mb-5 p-3.5 rounded-xl text-sm ${
+              className={`mb-5 p-3.5 rounded-xl text-sm animate-nx-fade ${
                 passwordMsg.type === "error"
                   ? "bg-red-50 border border-red-200 text-red-700"
                   : "bg-emerald-50 border border-emerald-200 text-emerald-800"
@@ -184,7 +217,7 @@ export default function ProfilePage() {
               {loading ? t("app.profile.updating") : t("app.profile.updatePassword")}
             </button>
           </form>
-        </div>
+        </section>
       </div>
     </div>
   );

@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useT } from "@/i18n/LanguageProvider";
 import { createClient } from "@/lib/supabase/client";
 import { DEFAULT_COUNTRY, phoneAuthEmail, toE164, type Country } from "@/lib/phone";
 import AuthShell from "../_components/AuthShell";
 import { FormAlert, PasswordField, PhoneField, Spinner } from "../_components/fields";
+import { StatusLamp, type StatusLampState } from "../_components/Lamps";
+import motion from "../_components/authMotion.module.css";
 
 type FieldErrors = { phone?: string; password?: string };
 
@@ -22,6 +24,39 @@ export default function LoginPage() {
   const [showResetHelp, setShowResetHelp] = useState(false);
   const [supportContact, setSupportContact] = useState("");
   const [loading, setLoading] = useState(false);
+  // Status light: a flare per keystroke, amber after a failed attempt, one shake per failure.
+  const [keyTick, setKeyTick] = useState(0);
+  const [errorLit, setErrorLit] = useState(false);
+  const [shaking, setShaking] = useState(false);
+  const shakeTimer = useRef<number | undefined>(undefined);
+
+  useEffect(() => () => window.clearTimeout(shakeTimer.current), []);
+
+  function flagError() {
+    setErrorLit(true);
+    setShaking(false);
+    // Re-apply on the next frame so a second failure shakes again.
+    window.requestAnimationFrame(() => setShaking(true));
+    window.clearTimeout(shakeTimer.current);
+    shakeTimer.current = window.setTimeout(() => setShaking(false), 600);
+  }
+
+  function noteInput() {
+    setKeyTick((n: number) => n + 1);
+    if (errorLit) setErrorLit(false);
+  }
+
+  const phoneValid = toE164(country.dial, phone) !== null;
+  const fillLevel = (phoneValid ? 0.5 : phone.trim() ? 0.2 : 0) + (password ? 0.5 : 0);
+  const lampState: StatusLampState = loading
+    ? "submitting"
+    : errorLit
+      ? "error"
+      : phoneValid && password
+        ? "ready"
+        : phone || password
+          ? "typing"
+          : "idle";
 
   // The admin sets the support contact in Settings; fetch it only when the help opens.
   useEffect(() => {
@@ -44,7 +79,10 @@ export default function LoginPage() {
     else if (!e164) errors.phone = t("auth.errors.phoneInvalid");
     if (!password) errors.password = t("auth.errors.passwordRequired");
     setFieldErrors(errors);
-    if (errors.phone || errors.password || !e164) return;
+    if (errors.phone || errors.password || !e164) {
+      flagError();
+      return;
+    }
 
     setLoading(true);
     const supabase = createClient();
@@ -68,6 +106,7 @@ export default function LoginPage() {
         setFormError(t("common.error.generic"));
       }
       setLoading(false);
+      flagError();
       return;
     }
 
@@ -76,14 +115,20 @@ export default function LoginPage() {
   }
 
   return (
-    <AuthShell visualHeadline={t("auth.login.visualHeadline")}>
-      <h1 className="text-[1.85rem] font-semibold leading-tight tracking-tight text-metal-900">{t("auth.login.title")}</h1>
+    <AuthShell variant="login" visualHeadline={t("auth.login.visualHeadline")}>
+      <div className="flex items-center justify-between gap-4">
+        <div className="min-w-0">
+          <p className="l-eyebrow">{t("auth.welcome.eyebrow")}</p>
+          <h1 className="mt-2 text-[1.85rem] font-semibold leading-tight tracking-tight text-metal-900">{t("auth.login.title")}</h1>
+        </div>
+        <StatusLamp state={lampState} level={fillLevel} tick={keyTick} />
+      </div>
       <p className="mt-2 text-metal-500">{t("auth.login.subtitle")}</p>
 
       <div className="mt-8">
         {formError && <FormAlert>{formError}</FormAlert>}
 
-        <form onSubmit={handleSubmit} noValidate className="space-y-5">
+        <form onSubmit={handleSubmit} noValidate className={`space-y-5 ${shaking ? motion.shake : ""}`}>
           <PhoneField
             id="phone"
             label={t("common.field.phone")}
@@ -92,6 +137,7 @@ export default function LoginPage() {
             value={phone}
             onChange={(v: string) => {
               setPhone(v);
+              noteInput();
               if (fieldErrors.phone) setFieldErrors({ ...fieldErrors, phone: undefined });
             }}
             error={fieldErrors.phone}
@@ -104,6 +150,7 @@ export default function LoginPage() {
             value={password}
             onChange={(v: string) => {
               setPassword(v);
+              noteInput();
               if (fieldErrors.password) setFieldErrors({ ...fieldErrors, password: undefined });
             }}
             autoComplete="current-password"

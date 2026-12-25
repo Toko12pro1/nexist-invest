@@ -9,6 +9,7 @@ import Hero from "@/components/landing/Hero";
 import Machines from "@/components/landing/Machines";
 import MoneyFlow from "@/components/landing/MoneyFlow";
 import RenewableEnergy from "@/components/landing/RenewableEnergy";
+import Simulator from "@/components/landing/Simulator";
 import TrustStrip from "@/components/landing/TrustStrip";
 
 export const revalidate = 300;
@@ -17,7 +18,7 @@ export default async function HomePage() {
   const [machines, supportContact] = await Promise.all([getActiveMachines(), getSupportContact()]);
 
   return (
-    <div className="theme-light min-h-screen overflow-x-clip">
+    <div className="theme-light theme-public min-h-screen overflow-x-clip">
       <SkipLink />
       <Header />
       <main id="main">
@@ -25,6 +26,7 @@ export default async function HomePage() {
         <TrustStrip />
         <MoneyFlow />
         <Machines machines={machines} />
+        <Simulator machines={machines} />
         <RenewableEnergy example={machines[0]} />
         <EarnMore />
         <Faq />

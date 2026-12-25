@@ -49,11 +49,12 @@ class ForwardWorker(
         val endpoint = Endpoints.sms(settings.serverUrl)
         val deviceId = settings.deviceId
         val secret = settings.sharedSecret
+        val country = settings.country
 
         for (message in pending) {
             if (isStopped) return@withContext Result.retry()
 
-            val result = Http.postSigned(endpoint, secret, message.jsonBody(deviceId))
+            val result = Http.postSigned(endpoint, secret, message.jsonBody(deviceId, country))
 
             when (result.outcome) {
                 Outcome.SUCCESS -> {

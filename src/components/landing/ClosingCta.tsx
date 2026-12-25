@@ -12,13 +12,13 @@ export default function ClosingCta() {
   const t = useT();
 
   return (
-    <section aria-labelledby="closing-title" className="relative isolate overflow-hidden bg-metal-900 py-20 text-white sm:py-28">
+    <section aria-labelledby="closing-title" className="nx-ink nx-cta relative isolate overflow-hidden bg-metal-900 py-20 text-white sm:py-28">
       {/* Fine concentric rings, like the sweep of a turbine or the arc of the sun: quiet texture, no glow.
           They settle outwards once, from the centre, when the section scrolls in. */}
       <Reveal variant="fade" className="pointer-events-none absolute inset-0 -z-10">
         <svg
           aria-hidden="true"
-          className="absolute left-1/2 top-1/2 h-[900px] w-[900px] -translate-x-1/2 -translate-y-1/2 text-white/[0.05]"
+          className="nx-rings absolute left-1/2 top-1/2 h-[900px] w-[900px] -translate-x-1/2 -translate-y-1/2 text-white/[0.05]"
           viewBox="0 0 900 900"
           fill="none"
         >

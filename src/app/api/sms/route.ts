@@ -1,15 +1,22 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { parseMobileMoneySms } from "@/lib/sms/parse";
+import { countryFromPayload, getCountrySmsConfig, parseForwardedSms } from "@/lib/sms/parsers";
+import { checkMerchant, loadPaymentMethods } from "@/lib/sms/merchants";
 import { merchantMsisdns, verifyForwarderSignature } from "@/lib/sms/signature";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * The owner's Android SMS forwarder POSTs every MTN MoMo / Orange Money
- * notification here, HMAC-signed (see src/lib/sms/signature.ts for the exact
- * contract the app must implement).
+ * The owner's Android SMS forwarder POSTs every Mobile Money notification here,
+ * HMAC-signed (see src/lib/sms/signature.ts for the exact contract the app must
+ * implement).
+ *
+ * Body: {"deviceId","sender","body","receivedAt","simSlot"?,"country"?}
+ * `country` is the ISO2 of the SIM that received the SMS (APK 1.2.0+); when it
+ * is missing the SMS is treated as Cameroonian, so older APKs keep working.
+ * Parsers come from the registry in src/lib/sms/parsers; merchant numbers from
+ * payment_methods (src/lib/sms/merchants.ts).
  *
  * Status codes are a contract with the phone's retry queue:
  *   200  handled — stop retrying (credited, duplicate, or deliberately ignored)
@@ -23,6 +30,7 @@ type ForwardedSms = {
   sender?: unknown;
   body?: unknown;
   deviceId?: unknown;
+  country?: unknown;
 };
 
 function ignored(reason: string) {
@@ -55,42 +63,48 @@ export async function POST(request: Request) {
     // The phone's own bug — retrying will not fix it.
     return ignored("invalid_json");
   }
+  if (payload === null || typeof payload !== "object") return ignored("invalid_json");
 
   const sender = typeof payload.sender === "string" ? payload.sender : "";
   const body = typeof payload.body === "string" ? payload.body : "";
   if (body.trim() === "") return ignored("empty_body");
 
-  const parsed = parseMobileMoneySms(sender, body);
+  const country = countryFromPayload(payload.country);
+  if (country === null) return ignored("invalid_country");
+
+  const parsed = parseForwardedSms(country, sender, body);
   if (parsed === null) return ignored("empty_body");
   if (parsed.kind === "rejected") {
-    // Refunds, OTP codes, outgoing transfers, marketing… never credited.
+    // Unsupported country, unknown sender, refunds, OTP codes, outgoing
+    // transfers, marketing… never credited.
     return ignored(parsed.rejectedReason);
   }
 
-  const merchants = merchantMsisdns();
-  if (merchants.length === 0) {
-    // Without the owner's own numbers we cannot tell incoming money from
-    // outgoing, so refuse to guess — and make the phone retry once it's set.
-    return NextResponse.json(
-      { ok: false, error: "merchant_numbers_not_configured" },
-      { status: 503 }
-    );
-  }
-
-  // Orange prints both numbers, so money must have landed ON one of ours.
-  if (parsed.recipientMsisdn !== null && merchants.indexOf(parsed.recipientMsisdn) < 0) {
-    return ignored("recipient_not_a_merchant_number");
-  }
-
-  // …and it must not have come FROM one of ours: that would be the owner
-  // sending money out, which the SMS phrases exactly like money coming in.
-  if (parsed.payerMsisdn !== null && merchants.indexOf(parsed.payerMsisdn) >= 0) {
-    return ignored("payer_is_a_merchant_number");
-  }
+  const config = getCountrySmsConfig(country);
+  if (config === null) return ignored("unsupported_country");
 
   const admin = createAdminClient();
   if (!admin) {
     return NextResponse.json({ ok: false, error: "service_role_not_configured" }, { status: 503 });
+  }
+
+  const methods = await loadPaymentMethods(admin);
+  if (methods === null) {
+    return NextResponse.json({ ok: false, error: "merchant_numbers_unavailable" }, { status: 503 });
+  }
+
+  const merchant = checkMerchant({
+    parsed,
+    country,
+    toE164: (value: string) => config.toE164(value),
+    methods,
+    envAllowlist: merchantMsisdns(),
+  });
+  if (!merchant.ok) {
+    if (merchant.retry) {
+      return NextResponse.json({ ok: false, error: merchant.reason }, { status: 503 });
+    }
+    return ignored(merchant.reason);
   }
 
   const { data, error } = await admin.rpc("sms_record_payment", {

@@ -12,6 +12,8 @@
     <string name="label_shared_secret">Shared secret</string>
     <string name="label_allowlist">Senders to forward (comma separated)</string>
     <string name="hint_allowlist">MobileMoney, OrangeMoney</string>
+    <string name="label_country">Country of this SIM</string>
+    <string name="hint_country">Sent with every SMS so the server reads it in that country\'s formats. A country the server does not support yet is refused, never guessed.</string>
     <string name="label_device_id">Device ID (give this to your server)</string>
     <string name="action_copy">Copy</string>
     <string name="action_save">Save settings</string>

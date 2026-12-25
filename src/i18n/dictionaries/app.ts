@@ -64,6 +64,16 @@ export const app: Namespace = {
       emptyCta: "Make a deposit",
       announcements: "Announcements",
       announcementsEmpty: "No announcements right now. News from the team will appear here.",
+      portfolioTitle: "Your investments",
+      portfolioInvested: "Invested in active machines",
+      portfolioPayouts: "Payouts received",
+      portfolioNextPayout: "Next payout",
+      portfolioNoPayout: "None scheduled",
+      portfolioSeeMachines: "My machines",
+      portfolioEmptyTitle: "No investments yet",
+      portfolioEmptyBody: "Invest in a machine to follow your capital and payouts here.",
+      portfolioEmptyCta: "Browse machines",
+      portfolioRisk: "Payouts depend on the results of the funded companies. Returns are not guaranteed and your capital is at risk.",
     },
 
     wallet: {
@@ -79,6 +89,7 @@ export const app: Namespace = {
       colType: "Type",
       colAmount: "Amount",
       colBalanceAfter: "Balance after",
+      loadErrorTitle: "Your wallet could not be loaded",
     },
 
     deposit: {
@@ -158,6 +169,7 @@ export const app: Namespace = {
       colNet: "Net",
       colPaidTo: "Paid to",
       colStatus: "Status",
+      successTitle: "Request received",
     },
 
     machines: {
@@ -312,6 +324,16 @@ export const app: Namespace = {
       announcements: "Annonces",
       announcementsEmpty:
         "Aucune annonce pour le moment. Les actualités de l'équipe s'afficheront ici.",
+      portfolioTitle: "Vos investissements",
+      portfolioInvested: "Investi dans des machines actives",
+      portfolioPayouts: "Versements reçus",
+      portfolioNextPayout: "Prochain versement",
+      portfolioNoPayout: "Aucun prévu",
+      portfolioSeeMachines: "Mes machines",
+      portfolioEmptyTitle: "Aucun investissement pour l'instant",
+      portfolioEmptyBody: "Investissez dans une machine pour suivre ici votre capital et vos versements.",
+      portfolioEmptyCta: "Parcourir les machines",
+      portfolioRisk: "Les versements dépendent des résultats des entreprises financées. Les rendements ne sont pas garantis et votre capital est à risque.",
     },
 
     wallet: {
@@ -327,6 +349,7 @@ export const app: Namespace = {
       colType: "Type",
       colAmount: "Montant",
       colBalanceAfter: "Solde après",
+      loadErrorTitle: "Impossible de charger votre portefeuille",
     },
 
     deposit: {
@@ -412,6 +435,7 @@ export const app: Namespace = {
       colNet: "Net",
       colPaidTo: "Versé sur",
       colStatus: "Statut",
+      successTitle: "Demande reçue",
     },
 
     machines: {
@@ -573,6 +597,16 @@ export const app: Namespace = {
       emptyCta: "Hacer un depósito",
       announcements: "Anuncios",
       announcementsEmpty: "No hay anuncios por ahora. Las novedades del equipo aparecerán aquí.",
+      portfolioTitle: "Sus inversiones",
+      portfolioInvested: "Invertido en máquinas activas",
+      portfolioPayouts: "Pagos recibidos",
+      portfolioNextPayout: "Próximo pago",
+      portfolioNoPayout: "Ninguno previsto",
+      portfolioSeeMachines: "Mis máquinas",
+      portfolioEmptyTitle: "Aún no tiene inversiones",
+      portfolioEmptyBody: "Invierta en una máquina para seguir aquí su capital y sus pagos.",
+      portfolioEmptyCta: "Ver las máquinas",
+      portfolioRisk: "Los pagos dependen de los resultados de las empresas financiadas. Los rendimientos no están garantizados y su capital está en riesgo.",
     },
 
     wallet: {
@@ -588,6 +622,7 @@ export const app: Namespace = {
       colType: "Tipo",
       colAmount: "Importe",
       colBalanceAfter: "Saldo posterior",
+      loadErrorTitle: "No se pudo cargar su cartera",
     },
 
     deposit: {
@@ -672,6 +707,7 @@ export const app: Namespace = {
       colNet: "Neto",
       colPaidTo: "Abonado en",
       colStatus: "Estado",
+      successTitle: "Solicitud recibida",
     },
 
     machines: {
@@ -831,6 +867,16 @@ export const app: Namespace = {
       announcements: "Mitteilungen",
       announcementsEmpty:
         "Derzeit gibt es keine Mitteilungen. Neuigkeiten vom Team erscheinen hier.",
+      portfolioTitle: "Ihre Anlagen",
+      portfolioInvested: "In aktive Maschinen investiert",
+      portfolioPayouts: "Erhaltene Zahlungen",
+      portfolioNextPayout: "Nächste Zahlung",
+      portfolioNoPayout: "Keine geplant",
+      portfolioSeeMachines: "Meine Maschinen",
+      portfolioEmptyTitle: "Noch keine Anlagen",
+      portfolioEmptyBody: "Investieren Sie in eine Maschine, um Ihr Kapital und Ihre Zahlungen hier zu verfolgen.",
+      portfolioEmptyCta: "Maschinen ansehen",
+      portfolioRisk: "Die Zahlungen hängen von den Ergebnissen der finanzierten Unternehmen ab. Renditen sind nicht garantiert, und Ihr Kapital ist einem Verlustrisiko ausgesetzt.",
     },
 
     wallet: {
@@ -846,6 +892,7 @@ export const app: Namespace = {
       colType: "Art",
       colAmount: "Betrag",
       colBalanceAfter: "Guthaben danach",
+      loadErrorTitle: "Ihr Guthaben konnte nicht geladen werden",
     },
 
     deposit: {
@@ -930,6 +977,7 @@ export const app: Namespace = {
       colNet: "Netto",
       colPaidTo: "Ausgezahlt an",
       colStatus: "Status",
+      successTitle: "Antrag eingegangen",
     },
 
     machines: {
@@ -1088,6 +1136,16 @@ export const app: Namespace = {
       emptyCta: "Effettua un deposito",
       announcements: "Comunicazioni",
       announcementsEmpty: "Nessuna comunicazione al momento. Le novità del team appariranno qui.",
+      portfolioTitle: "I suoi investimenti",
+      portfolioInvested: "Investito in macchine attive",
+      portfolioPayouts: "Versamenti ricevuti",
+      portfolioNextPayout: "Prossimo versamento",
+      portfolioNoPayout: "Nessuno previsto",
+      portfolioSeeMachines: "Le mie macchine",
+      portfolioEmptyTitle: "Nessun investimento ancora",
+      portfolioEmptyBody: "Investa in una macchina per seguire qui il suo capitale e i suoi versamenti.",
+      portfolioEmptyCta: "Sfoglia le macchine",
+      portfolioRisk: "I versamenti dipendono dai risultati delle aziende finanziate. I rendimenti non sono garantiti e il suo capitale è a rischio.",
     },
 
     wallet: {
@@ -1103,6 +1161,7 @@ export const app: Namespace = {
       colType: "Tipo",
       colAmount: "Importo",
       colBalanceAfter: "Saldo successivo",
+      loadErrorTitle: "Impossibile caricare il suo portafoglio",
     },
 
     deposit: {
@@ -1187,6 +1246,7 @@ export const app: Namespace = {
       colNet: "Netto",
       colPaidTo: "Accreditato su",
       colStatus: "Stato",
+      successTitle: "Richiesta ricevuta",
     },
 
     machines: {

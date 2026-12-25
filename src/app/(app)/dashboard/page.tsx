@@ -14,6 +14,12 @@ interface DashboardData {
   totalEarned: number;
   activeMachines: number;
   pendingWithdrawals: number;
+  /** Sum of price_paid_cents over active machines (cents). */
+  investedActive: number;
+  /** Sum of machine_payout ledger entries (cents): the per-cycle returns, not returned capital. */
+  payoutsReceived: number;
+  /** Earliest next_payout_at among active machines, or null when none is scheduled. */
+  nextPayoutAt: string | null;
   announcements: { id: string; title: string; body: string; publish_at: string }[];
   recentLedger: { id: number; amount_cents: number; entry_type: string; created_at: string }[];
 }
@@ -30,6 +36,7 @@ const ICONS = {
   trend: "M2.25 18L9 11.25l4.306 4.307a11.95 11.95 0 015.814-5.519l2.74-1.22m0 0l-5.94-2.28m5.94 2.28l-2.28 5.941",
   cpu: "M8.25 3v1.5M4.5 8.25H3m18 0h-1.5M4.5 12H3m18 0h-1.5m-15 3.75H3m18 0h-1.5M8.25 19.5V21M12 3v1.5m0 15V21m3.75-18v1.5m0 15V21m-9-1.5h10.5a2.25 2.25 0 002.25-2.25V6.75a2.25 2.25 0 00-2.25-2.25H6.75A2.25 2.25 0 004.5 6.75v10.5a2.25 2.25 0 002.25 2.25z",
   clock: "M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z",
+  calendar: "M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5",
   plus: "M12 4.5v15m7.5-7.5h-15",
   play: "M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z",
   down: "M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3",
@@ -111,6 +118,109 @@ function ActivitySkeleton() {
   );
 }
 
+function PortfolioSkeleton() {
+  return (
+    <div className="card mb-6" aria-hidden="true">
+      <div className="flex items-center justify-between gap-4 mb-5">
+        <Bone className="h-3.5 w-36 rounded-full" />
+        <Bone className="h-3 w-20 rounded-full" />
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        {[0, 1, 2].map((i: number) => (
+          <div key={i} className="rounded-xl bg-metal-50 p-4">
+            <Bone className="h-3 w-28 rounded-full" />
+            <Bone className="mt-3 h-6 w-32 rounded-lg" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Capital in active machines, machine payouts received so far and the next payout
+ * date. Figures come from the user's own rows (RLS); nothing here writes money.
+ */
+function PortfolioCard({ data }: { data: DashboardData }) {
+  const t = useT();
+  const empty = data.activeMachines === 0 && data.payoutsReceived === 0;
+
+  if (empty) {
+    return (
+      <Reveal className="mb-6">
+        <div className="card flex flex-col sm:flex-row sm:items-center gap-4">
+          <span className="w-11 h-11 shrink-0 rounded-xl bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/10 flex items-center justify-center">
+            <Icon d={ICONS.cpu} />
+          </span>
+          <div className="flex-1 min-w-0">
+            <h2 className="text-sm font-semibold text-metal-900">{t("app.dashboard.portfolioEmptyTitle")}</h2>
+            <p className="text-sm text-metal-500 mt-0.5">{t("app.dashboard.portfolioEmptyBody")}</p>
+          </div>
+          <Link href="/machines" className="btn-primary text-sm !py-2.5 !px-5 text-center shrink-0">
+            {t("app.dashboard.portfolioEmptyCta")}
+          </Link>
+        </div>
+      </Reveal>
+    );
+  }
+
+  const figures: { label: string; icon: string; chip: string; value: ReactNode }[] = [
+    {
+      label: t("app.dashboard.portfolioInvested"),
+      icon: ICONS.cpu,
+      chip: "bg-metal-100 text-metal-700 ring-metal-500/10",
+      value: <CountUp value={data.investedActive} format={formatMoney} onceKey="dashboard-invested" delayMs={250} durationMs={1000} />,
+    },
+    {
+      label: t("app.dashboard.portfolioPayouts"),
+      icon: ICONS.trend,
+      chip: "bg-emerald-50 text-emerald-700 ring-emerald-600/10",
+      value: <CountUp value={data.payoutsReceived} format={formatMoney} onceKey="dashboard-payouts" delayMs={350} durationMs={1000} />,
+    },
+    {
+      label: t("app.dashboard.portfolioNextPayout"),
+      icon: ICONS.calendar,
+      chip: "bg-amber-50 text-amber-700 ring-amber-600/15",
+      value: data.nextPayoutAt ? (
+        formatDate(data.nextPayoutAt)
+      ) : (
+        <span className="text-base font-medium text-metal-500">{t("app.dashboard.portfolioNoPayout")}</span>
+      ),
+    },
+  ];
+
+  return (
+    <Reveal className="mb-6">
+      <section className="card" aria-labelledby="portfolio-title">
+        <SectionTitle
+          action={
+            <Link href="/machines" className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:text-emerald-800">
+              {t("app.dashboard.portfolioSeeMachines")}
+              <Icon d={ICONS.chevron} className="w-3.5 h-3.5" />
+            </Link>
+          }
+        >
+          <span id="portfolio-title">{t("app.dashboard.portfolioTitle")}</span>
+        </SectionTitle>
+        <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {figures.map((f, i) => (
+            <div key={f.label} className="nx-stagger rounded-xl bg-metal-50 ring-1 ring-metal-100 p-4" style={staggerStyle(i + 1)}>
+              <dt className="flex items-center gap-2 text-xs font-medium text-metal-500">
+                <span className={`w-7 h-7 shrink-0 rounded-lg ring-1 flex items-center justify-center ${f.chip}`}>
+                  <Icon d={f.icon} className="w-4 h-4" />
+                </span>
+                {f.label}
+              </dt>
+              <dd className="mt-3 text-xl font-semibold tracking-tight tabular-nums text-metal-900 break-words">{f.value}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="mt-4 text-xs leading-relaxed text-metal-500">{t("app.dashboard.portfolioRisk")}</p>
+      </section>
+    </Reveal>
+  );
+}
+
 export default function DashboardPage() {
   const t = useT();
   const [data, setData] = useState<DashboardData | null>(null);
@@ -122,22 +232,34 @@ export default function DashboardPage() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
 
-      const [walletRes, machinesRes, withdrawalsRes, announcementsRes, ledgerRes, earningsRes] = await Promise.all([
+      const [walletRes, machinesRes, withdrawalsRes, announcementsRes, ledgerRes, earningsRes, payoutsRes] = await Promise.all([
         supabase.from("wallets").select("balance_cents").eq("user_id", user.id).single(),
-        supabase.from("user_machines").select("id").eq("user_id", user.id).eq("status", "active"),
+        supabase.from("user_machines").select("id, price_paid_cents, next_payout_at").eq("user_id", user.id).eq("status", "active"),
         supabase.from("withdrawals").select("id").eq("user_id", user.id).eq("status", "requested"),
         supabase.from("announcements").select("id, title, body, publish_at").lte("publish_at", new Date().toISOString()).order("publish_at", { ascending: false }).limit(3),
         supabase.from("ledger_entries").select("id, amount_cents, entry_type, created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(8),
         supabase.from("ledger_entries").select("amount_cents").eq("user_id", user.id).in("entry_type", ["machine_payout", "video_reward", "task_reward", "casino_win", "promo_bonus"]),
+        // Machine returns only (see run_machine_payouts in 0002_rpc_functions.sql); capital comes back as machine_capital_return.
+        supabase.from("ledger_entries").select("amount_cents").eq("user_id", user.id).eq("entry_type", "machine_payout"),
       ]);
 
       const totalEarned = (earningsRes.data || []).reduce((sum, e) => sum + e.amount_cents, 0);
+      const active: { price_paid_cents: number; next_payout_at: string | null }[] = machinesRes.data || [];
+      const investedActive = active.reduce((sum: number, m: { price_paid_cents: number }) => sum + (m.price_paid_cents || 0), 0);
+      const payoutsReceived = (payoutsRes.data || []).reduce((sum: number, e: { amount_cents: number }) => sum + e.amount_cents, 0);
+      const nextPayoutAt = active
+        .map((m: { next_payout_at: string | null }) => m.next_payout_at)
+        .filter((d: string | null): d is string => Boolean(d))
+        .sort((a: string, b: string) => new Date(a).getTime() - new Date(b).getTime())[0] ?? null;
 
       setData({
         balance: walletRes.data?.balance_cents || 0,
         totalEarned,
-        activeMachines: machinesRes.data?.length || 0,
+        activeMachines: active.length,
         pendingWithdrawals: withdrawalsRes.data?.length || 0,
+        investedActive,
+        payoutsReceived,
+        nextPayoutAt,
         announcements: announcementsRes.data || [],
         recentLedger: ledgerRes.data || [],
       });
@@ -219,6 +341,9 @@ export default function DashboardPage() {
         ))}
       </div>
       )}
+
+      {/* Portfolio: capital at work, payouts so far, next payout */}
+      {!ready || !data ? <PortfolioSkeleton /> : <PortfolioCard data={data} />}
 
       {/* Quick actions */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">

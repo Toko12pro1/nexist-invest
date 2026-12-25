@@ -30,13 +30,13 @@ export const landing: Namespace = {
     },
 
     hero: {
-      eyebrow: "Multi-sector investing, in FCFA",
-      title: "Your money, invested in tangible businesses.",
-      lede: "Each Nexis machine is a stake in a company working in renewable energy (our flagship sector), Bitcoin mining, agriculture or real estate. The company’s earnings pay your machine cycle after cycle, and every franc is recorded on your ledger.",
-      seeHow: "See how it works",
+      eyebrow: "Invest in FCFA, in full view",
+      title: "Your money in real business. Every franc in view.",
+      lede: "Choose your machine: a stake in a company in renewable energy (our flagship sector), Bitcoin mining, agriculture or real estate. Its earnings fund your payouts cycle after cycle, fees are shown before you confirm, and every franc is dated on your ledger.",
+      seeHow: "Discover how it works",
       badgeDeposits: "Deposits by Mobile Money",
       badgePaid: "Paid in FCFA",
-      badgeLedger: "Every franc on your ledger",
+      badgeLedger: "Every franc dated and traced",
       imageAlt: "A large array of solar panels in full sun",
       figcaption: "Account screens shown for illustration only.",
       card: {
@@ -55,20 +55,20 @@ export const landing: Namespace = {
     trust: {
       aria: "Our commitments",
       deposits: {
-        title: "Mobile Money deposits",
-        text: "Pay with MTN MoMo or Orange Money. Each payment is matched to your account and recorded on your ledger.",
+        title: "Mobile Money deposits, matched",
+        text: "Pay with MTN MoMo or Orange Money: each payment is matched to your account, credited in FCFA and dated on your ledger.",
       },
       fees: {
-        title: "Fees shown before you confirm",
-        text: "Any withdrawal fee is calculated and displayed before you commit, never discovered afterwards.",
+        title: "Fees before you confirm. Always.",
+        text: "The exact withdrawal fee is shown before you commit. No unpleasant surprises afterwards.",
       },
       ledger: {
-        title: "A full ledger of every transaction",
-        text: "Deposits, purchases, payouts and withdrawals each leave a dated line with your balance after it.",
+        title: "Every franc on a dated ledger",
+        text: "Deposit, purchase, payout, withdrawal: each leaves a dated line with your new balance. You can check everything.",
       },
       review: {
-        title: "Withdrawals reviewed by a person",
-        text: "A member of our team reviews every withdrawal request before the money is sent to you.",
+        title: "Every withdrawal checked by a person",
+        text: "Before anything is sent, a member of our team checks your withdrawal request. A real person, not just a machine.",
       },
       zone: "Built for Africa’s growth",
       countries: {
@@ -90,42 +90,42 @@ export const landing: Namespace = {
     },
 
     flow: {
-      eyebrow: "How your money works",
-      title: "From your wallet to a working business, and back to you.",
-      intro: "Five steps, each one visible from your account. Nothing happens to your money that you can’t follow.",
+      eyebrow: "Where your money goes",
+      title: "Your money goes to work in real business, then comes back to you.",
+      intro: "Five steps, each visible from your account. You see where your money goes, when it is working and when it comes back.",
       stepLabel: "Step ",
       steps: {
         deposit: {
           title: "You deposit FCFA",
-          text: "By MTN MoMo or Orange Money. Your payment is matched to your account and the amount lands in your wallet.",
+          text: "By MTN MoMo or Orange Money. Your payment is matched to your account and the amount is credited to your wallet.",
         },
         choose: {
-          title: "You choose a machine",
-          text: "Each machine is a stake in a company (a société) devoted to a single activity, shown before you buy.",
+          title: "You choose your machine",
+          text: "A stake in a company with a single activity. Price, rate and term: everything is shown before you buy.",
         },
         fund: {
-          title: "It funds real projects",
-          text: "The company puts the capital to work in energy installations, Bitcoin mining machines, farms or property.",
+          title: "Your capital goes to work",
+          text: "The company invests in tangible assets: energy installations, Bitcoin mining machines, farms or property.",
         },
         payout: {
           title: "Projects earn, you’re paid",
-          text: "At the end of every cycle, a payout is calculated, authorised by our team and credited to you.",
+          text: "At the end of each cycle, your payout is calculated, checked by our team, then credited and written to your ledger.",
         },
         term: {
           title: "End of term: your capital comes back",
-          text: "With the final payout, the amount you invested returns to your wallet. Withdraw on clear terms.",
+          text: "With the final payout, the amount you invested returns to your wallet. Withdraw on terms shown in advance.",
         },
       },
       ledgerNote: {
-        strong: "Every movement of your money is on your ledger",
+        strong: "Every movement of your money is dated on your ledger",
         rest: " — the deposit, the purchase, each payout and each withdrawal, with your balance after it.",
       },
     },
 
     machines: {
       title: "Choose the company your money works in.",
-      intro: "A machine is your stake in a company that runs one kind of activity: renewable energy, agriculture, real estate or Bitcoin mining. Each shows its price, its rate per cycle and its term before you buy.",
-      openAccountToInvest: "Open an account to invest",
+      intro: "A machine is your stake in a company with a single activity: renewable energy, agriculture, real estate or Bitcoin mining. Price, rate per cycle and term are shown before you buy. Start small and choose with your eyes open.",
+      openAccountToInvest: "Open an account and invest",
       price: "Price",
       annual: "≈ {rate}% per year — an estimate, not a promise",
       termCapital: "· your capital is returned with the last payout",
@@ -205,8 +205,8 @@ export const landing: Namespace = {
     },
 
     energy: {
-      title: "Why energy comes first, and how we manage your money.",
-      intro: "Your money is not left idle. Our flagship is energy: companies building the power the region needs. Bitcoin mining, agriculture and real estate complete the range, under rules you can read and a ledger you can check.",
+      title: "Energy first, and clear rules for your money.",
+      intro: "Your money is not left idle. Our flagship is energy: companies building the power the region needs every day. Bitcoin mining, agriculture and real estate complete the range, with rules set out in black and white and a ledger you can check at any time.",
       imageAlt: "A technician cleaning solar panels on a solar farm",
       points: {
         demand: {
@@ -214,11 +214,11 @@ export const landing: Namespace = {
           text: "Homes, farms, clinics and workshops need power every day. Across much of the region, reliable electricity is still out of reach for many. Projects that close that gap meet a need that does not go away, which suits patient, long-term money.",
         },
         spread: {
-          title: "Capital is spread across several sectors",
+          title: "Several sectors, and you choose",
           text: "Machines are organised by category — solar, wind, hydro and biogas, as well as Bitcoin mining, agriculture and real estate — so capital is not tied to a single activity, and you decide where your share goes. Spreading it does not remove risk.",
         },
         authorised: {
-          title: "Payouts are calculated per cycle and authorised by people",
+          title: "Every payout calculated, then approved by our team",
           text: "At the end of each cycle, payouts are calculated from each machine’s rate. Our team previews the whole run, checks it and authorises it before anything is credited.",
         },
         ledger: {
@@ -239,7 +239,7 @@ export const landing: Namespace = {
 
     earn: {
       eyebrow: "Earn a little more",
-      title: "Small bonus rewards, alongside your machines.",
+      title: "Small extra bonuses while your machines work.",
       imageAlt: "A person checking their account on a smartphone",
       videos: {
         title: "Watch short videos",
@@ -256,23 +256,23 @@ export const landing: Namespace = {
     faq: {
       eyebrow: "Questions",
       title: "Straight answers before you invest.",
-      intro: "What people ask most before they open an account, including the risks.",
+      intro: "The questions we hear most before people open an account. Risks included, no hedging.",
       items: {
         where: {
           q: "Where does my money go?",
-          a: "When you buy a machine, your money becomes a stake in a company (a société) that runs one kind of activity: renewable energy (solar, wind, hydro or biogas), agriculture, real estate or Bitcoin mining. Each machine shows its category and a description before you buy. The income from that activity is what pays the machine’s payouts. For a mining machine, your money helps pay for the mining equipment and the electricity and upkeep it needs.",
+          a: "Into a real activity that you choose. When you buy a machine, your money becomes a stake in a company (a société) that runs a single kind of activity: renewable energy (solar, wind, hydro or biogas), agriculture, real estate or Bitcoin mining. Its category and description are shown before you buy. The income from that activity is what pays the machine’s payouts. For a mining machine, your money helps pay for the equipment and the electricity and upkeep it needs.",
         },
         payouts: {
           q: "How are payouts calculated?",
-          a: "Each cycle pays the machine’s rate on the amount you invested. After the final cycle of the term, your invested amount is returned together with that last payout. Rates and terms are set per machine and shown before you buy. Our team reviews and authorises every payout run before it is credited to your wallet and written to your ledger.",
+          a: "Simply: each cycle pays the machine’s rate on the amount you invested. That rate is shown before you buy and recorded at the moment you buy. After the final cycle of the term, your invested amount is returned together with that last payout. Our team checks and authorises every payout run before it is credited to your wallet and written to your ledger.",
         },
         deposit: {
           q: "How do I deposit?",
-          a: "Open an account, start a deposit on the Deposit page and send the amount by MTN MoMo or Orange Money. If you pay from the number registered on your account, the payment is credited automatically when it arrives; from another number, you confirm it with the transaction ID from your SMS. The amount is credited to your wallet in FCFA and recorded on your ledger.",
+          a: "Open an account, start a deposit on the Deposit page and send the amount by MTN MoMo or Orange Money. If you pay from the number registered on your account, the payment is recognised and credited automatically when it arrives; from another number, just enter the transaction ID from your SMS. The amount is credited to your wallet in FCFA and recorded on your ledger.",
         },
         withdraw: {
           q: "When can I withdraw, and what does it cost?",
-          a: "You can request a withdrawal from your wallet balance. The fee, the minimum and maximum amounts and any conditions, such as the days withdrawals are open, are set out in your account, and the exact fee is shown before you confirm. A member of our team reviews each request before the money is sent.",
+          a: "You request a withdrawal from your wallet balance, on terms shown in advance. The fee, the minimum and maximum amounts and the days withdrawals are open are set out in your account, and the exact fee is shown before you confirm. A member of our team checks each request before the money is sent.",
         },
         guarantee: {
           q: "Is my capital guaranteed?",
@@ -280,14 +280,14 @@ export const landing: Namespace = {
         },
         follow: {
           q: "How do I follow my investment?",
-          a: "Your account shows each machine you hold, where it is in its current cycle and when the next payout is due, along with your wallet balance. The ledger lists every movement — deposits, purchases, payouts, bonuses and withdrawals — with your balance after each one.",
+          a: "At any time, from your account: each machine you hold, where it is in its cycle and when the next payout is due, along with your wallet balance. The ledger lists every movement — deposits, purchases, payouts, bonuses and withdrawals — with your balance after each one.",
         },
       },
     },
 
     closing: {
       title: "Put your money to work in the energy Africa needs.",
-      text: "Open an account, read every machine’s terms, and invest only when you’re ready. Deposit by Mobile Money; follow every franc on your ledger.",
+      text: "Open your account, compare the machines and start with the one that suits you, when you’re ready. Deposit by Mobile Money; follow every franc on your ledger.",
     },
 
     footer: {
@@ -320,13 +320,13 @@ export const landing: Namespace = {
     },
 
     hero: {
-      eyebrow: "Investissement multisectoriel, en FCFA",
-      title: "Votre argent, investi dans des activités concrètes.",
-      lede: "Chaque machine Nexis est une participation dans une société active dans l’énergie renouvelable (notre secteur phare), le minage de Bitcoin, l’agriculture ou l’immobilier. Ses revenus rémunèrent votre machine cycle après cycle, et chaque franc est inscrit sur votre registre.",
-      seeHow: "Voir comment ça marche",
+      eyebrow: "Investir en FCFA, en toute transparence",
+      title: "Votre argent dans du concret. Chaque franc sous vos yeux.",
+      lede: "Choisissez votre machine : une participation dans une société de l’énergie renouvelable (notre secteur phare), du minage de Bitcoin, de l’agriculture ou de l’immobilier. Ses revenus financent vos versements cycle après cycle, les frais s’affichent avant que vous ne validiez, et chaque franc est daté sur votre registre.",
+      seeHow: "Découvrir comment ça marche",
       badgeDeposits: "Dépôts par Mobile Money",
-      badgePaid: "Payé en FCFA",
-      badgeLedger: "Chaque franc sur votre registre",
+      badgePaid: "Versé en FCFA",
+      badgeLedger: "Chaque franc daté et tracé",
       imageAlt: "Un grand champ de panneaux solaires en plein soleil",
       figcaption: "Écrans de compte présentés à titre d’illustration uniquement.",
       card: {
@@ -345,20 +345,20 @@ export const landing: Namespace = {
     trust: {
       aria: "Nos engagements",
       deposits: {
-        title: "Dépôts par Mobile Money",
-        text: "Payez par MTN MoMo ou Orange Money. Chaque paiement est rattaché à votre compte et inscrit sur votre registre.",
+        title: "Dépôts Mobile Money reconnus",
+        text: "Payez par MTN MoMo ou Orange Money : chaque paiement est rattaché à votre compte, crédité en FCFA et daté sur votre registre.",
       },
       fees: {
-        title: "Des frais affichés avant votre confirmation",
-        text: "Tout frais de retrait est calculé et affiché avant que vous ne validiez, jamais découvert après coup.",
+        title: "Les frais, avant de confirmer. Toujours.",
+        text: "Le montant exact des frais de retrait s’affiche avant que vous ne validiez. Aucune mauvaise surprise après coup.",
       },
       ledger: {
-        title: "Un registre complet de chaque opération",
-        text: "Dépôts, achats, versements et retraits laissent chacun une ligne datée, avec votre solde après l’opération.",
+        title: "Chaque franc inscrit sur un registre daté",
+        text: "Dépôt, achat, versement, retrait : chaque opération laisse une ligne datée avec votre nouveau solde. Vous pouvez tout vérifier.",
       },
       review: {
-        title: "Des retraits examinés par une personne",
-        text: "Un membre de notre équipe examine chaque demande de retrait avant que l’argent ne vous soit envoyé.",
+        title: "Chaque retrait vérifié par une personne",
+        text: "Avant tout envoi, un membre de notre équipe contrôle votre demande de retrait. Une vraie personne, pas un simple automate.",
       },
       zone: "Conçu pour la croissance de l’Afrique",
       countries: {
@@ -380,42 +380,42 @@ export const landing: Namespace = {
     },
 
     flow: {
-      eyebrow: "Comment votre argent travaille",
-      title: "De votre portefeuille à une activité concrète, et retour vers vous.",
-      intro: "Cinq étapes, toutes visibles depuis votre compte. Rien n’arrive à votre argent sans que vous puissiez le suivre.",
+      eyebrow: "Le parcours de votre argent",
+      title: "Votre argent part travailler dans du concret, puis revient vers vous.",
+      intro: "Cinq étapes, toutes visibles depuis votre compte. Vous voyez où va votre argent, quand il travaille et quand il vous revient.",
       stepLabel: "Étape ",
       steps: {
         deposit: {
-          title: "Vous déposez des FCFA",
-          text: "Par MTN MoMo ou Orange Money. Votre paiement est rattaché à votre compte et le montant arrive dans votre portefeuille.",
+          title: "Vous déposez en FCFA",
+          text: "Par MTN MoMo ou Orange Money. Votre paiement est rattaché à votre compte et le montant est crédité dans votre portefeuille.",
         },
         choose: {
-          title: "Vous choisissez une machine",
-          text: "Chaque machine est une participation dans une société dédiée à une seule activité, indiquée avant l’achat.",
+          title: "Vous choisissez votre machine",
+          text: "Une participation dans une société à activité unique. Prix, taux et terme : tout est affiché avant l’achat.",
         },
         fund: {
-          title: "Elle finance de vrais projets",
-          text: "La société met le capital au travail : installations d’énergie, machines de minage de Bitcoin, exploitations agricoles ou immobilier.",
+          title: "Votre capital se met au travail",
+          text: "La société investit dans du tangible : installations d’énergie, machines de minage de Bitcoin, exploitations agricoles ou immobilier.",
         },
         payout: {
           title: "Les projets produisent, vous êtes payé",
-          text: "À la fin de chaque cycle, un versement est calculé, autorisé par notre équipe, puis crédité sur votre compte.",
+          text: "À chaque fin de cycle, votre versement est calculé, contrôlé par notre équipe, puis crédité et inscrit sur votre registre.",
         },
         term: {
           title: "Fin du terme : votre capital revient",
-          text: "Avec le dernier versement, le montant investi retourne dans votre portefeuille. Retirez selon des conditions claires.",
+          text: "Avec le dernier versement, le montant investi retourne dans votre portefeuille. Vous retirez selon des conditions affichées à l’avance.",
         },
       },
       ledgerNote: {
-        strong: "Chaque mouvement de votre argent figure sur votre registre",
+        strong: "Chaque mouvement de votre argent est daté sur votre registre",
         rest: " — le dépôt, l’achat, chaque versement et chaque retrait, avec votre solde après l’opération.",
       },
     },
 
     machines: {
       title: "Choisissez la société dans laquelle votre argent travaille.",
-      intro: "Une machine est votre participation dans une société qui exerce un type d’activité : énergie renouvelable, agriculture, immobilier ou minage de Bitcoin. Chacune affiche son prix, son taux par cycle et son terme avant l’achat.",
-      openAccountToInvest: "Ouvrir un compte pour investir",
+      intro: "Une machine, c’est votre participation dans une société à activité unique : énergie renouvelable, agriculture, immobilier ou minage de Bitcoin. Prix, taux par cycle et terme sont affichés avant l’achat. Commencez petit, choisissez en connaissance de cause.",
+      openAccountToInvest: "Ouvrir un compte et investir",
       price: "Prix",
       annual: "≈ {rate} % par an — une estimation, pas une promesse",
       termCapital: "· votre capital vous est restitué avec le dernier versement",
@@ -494,8 +494,8 @@ export const landing: Namespace = {
     },
 
     energy: {
-      title: "Pourquoi l’énergie passe en premier, et comment nous gérons votre argent.",
-      intro: "Votre argent ne dort pas. Notre secteur phare est l’énergie : des sociétés qui produisent l’électricité dont la région a besoin. Le minage de Bitcoin, l’agriculture et l’immobilier complètent l’offre, selon des règles que vous pouvez lire et un registre que vous pouvez vérifier.",
+      title: "L’énergie en tête, et des règles claires pour votre argent.",
+      intro: "Votre argent ne dort pas. Notre secteur phare, c’est l’énergie : des sociétés qui produisent l’électricité dont la région a besoin chaque jour. Le minage de Bitcoin, l’agriculture et l’immobilier complètent l’offre, avec des règles écrites noir sur blanc et un registre que vous pouvez vérifier à tout moment.",
       imageAlt: "Un technicien nettoie des panneaux solaires sur une centrale solaire",
       points: {
         demand: {
@@ -503,12 +503,12 @@ export const landing: Namespace = {
           text: "Les foyers, les exploitations agricoles, les cliniques et les ateliers ont besoin d’électricité chaque jour. Dans une grande partie de la région, une électricité fiable reste hors de portée pour beaucoup. Les projets qui comblent cet écart répondent à un besoin durable, ce qui convient à un argent patient, placé sur le long terme.",
         },
         spread: {
-          title: "Le capital est réparti entre plusieurs secteurs",
+          title: "Plusieurs secteurs, et c’est vous qui choisissez",
           text: "Les machines sont organisées par catégorie — solaire, éolien, hydroélectrique et biogaz, mais aussi minage de Bitcoin, agriculture et immobilier — afin que le capital ne soit pas lié à une seule activité, et c’est vous qui décidez où va votre part. Cette répartition ne supprime pas le risque.",
         },
         authorised: {
-          title: "Les versements sont calculés par cycle et autorisés par des personnes",
-          text: "À la fin de chaque cycle, les versements sont calculés à partir du taux de chaque machine. Notre équipe examine l’ensemble du traitement, le contrôle et l’autorise avant tout crédit.",
+          title: "Chaque versement calculé, puis validé par notre équipe",
+          text: "À la fin de chaque cycle, les versements sont calculés à partir du taux de chaque machine. Notre équipe passe l’ensemble en revue, le contrôle et l’autorise avant le moindre crédit.",
         },
         ledger: {
           title: "Chaque mouvement apparaît sur votre registre",
@@ -527,41 +527,41 @@ export const landing: Namespace = {
     },
 
     earn: {
-      eyebrow: "Gagner un peu plus",
-      title: "De petites récompenses bonus, en complément de vos machines.",
+      eyebrow: "Gagnez un peu plus",
+      title: "De petits bonus en plus, pendant que vos machines travaillent.",
       imageAlt: "Une personne consultant son compte sur un smartphone",
       videos: {
-        title: "Regarder de courtes vidéos",
+        title: "Regardez de courtes vidéos",
         text: "Regardez une vidéo jusqu’au bout et une petite récompense est créditée sur votre portefeuille, dans la limite d’un plafond quotidien.",
       },
       tasks: {
-        title: "Accomplir des tâches simples",
+        title: "Accomplissez des tâches simples",
         text: "Terminez les tâches publiées par notre équipe pour un bonus ponctuel, inscrit sur votre registre comme tout le reste.",
       },
       note: "Ce ne sont que de petits compléments. Vos machines restent le cœur de votre investissement.",
-      cta: "Commencer",
+      cta: "Lancez-vous",
     },
 
     faq: {
       eyebrow: "Questions",
       title: "Des réponses claires avant d’investir.",
-      intro: "Ce que l’on nous demande le plus avant d’ouvrir un compte, y compris sur les risques.",
+      intro: "Les questions que l’on nous pose le plus avant d’ouvrir un compte. Risques compris, sans détour.",
       items: {
         where: {
           q: "Où va mon argent ?",
-          a: "Lorsque vous achetez une machine, votre argent devient une participation dans une société qui exerce un type d’activité : énergie renouvelable (solaire, éolien, hydroélectrique ou biogaz), agriculture, immobilier ou minage de Bitcoin. Chaque machine indique sa catégorie et sa description avant l’achat. Ce sont les revenus de cette activité qui financent les versements de la machine. Pour une machine de minage, votre argent contribue à payer l’équipement de minage ainsi que l’électricité et l’entretien dont il a besoin.",
+          a: "Dans une activité réelle que vous choisissez. En achetant une machine, votre argent devient une participation dans une société qui exerce un seul type d’activité : énergie renouvelable (solaire, éolien, hydroélectrique ou biogaz), agriculture, immobilier ou minage de Bitcoin. Sa catégorie et sa description sont affichées avant l’achat. Ce sont les revenus de cette activité qui financent les versements de la machine. Pour une machine de minage, votre argent contribue à payer l’équipement ainsi que l’électricité et l’entretien dont il a besoin.",
         },
         payouts: {
           q: "Comment les versements sont-ils calculés ?",
-          a: "Chaque cycle verse le taux de la machine sur le montant que vous avez investi. Après le dernier cycle du terme, le montant investi vous est restitué avec ce dernier versement. Les taux et les termes sont fixés par machine et affichés avant l’achat. Notre équipe examine et autorise chaque traitement de versements avant qu’il ne soit crédité sur votre portefeuille et inscrit sur votre registre.",
+          a: "Simplement : chaque cycle verse le taux de la machine sur le montant investi. Ce taux est affiché avant l’achat et enregistré au moment où vous achetez. Après le dernier cycle du terme, le montant investi vous est restitué avec ce dernier versement. Notre équipe contrôle et autorise chaque série de versements avant qu’elle ne soit créditée sur votre portefeuille et inscrite sur votre registre.",
         },
         deposit: {
           q: "Comment déposer de l’argent ?",
-          a: "Ouvrez un compte, lancez un dépôt depuis la page Dépôt et envoyez le montant par MTN MoMo ou Orange Money. Si vous payez depuis le numéro enregistré sur votre compte, le paiement est crédité automatiquement dès son arrivée ; depuis un autre numéro, vous le confirmez avec l’ID de transaction reçu par SMS. Le montant est crédité sur votre portefeuille en FCFA et inscrit sur votre registre.",
+          a: "Ouvrez un compte, lancez un dépôt depuis la page Dépôt et envoyez le montant par MTN MoMo ou Orange Money. Si vous payez depuis le numéro enregistré sur votre compte, le paiement est reconnu et crédité automatiquement dès son arrivée ; depuis un autre numéro, il suffit de saisir l’ID de transaction reçu par SMS. Le montant est crédité en FCFA sur votre portefeuille et inscrit sur votre registre.",
         },
         withdraw: {
           q: "Quand puis-je retirer, et à quel coût ?",
-          a: "Vous pouvez demander un retrait sur le solde de votre portefeuille. Les frais, les montants minimum et maximum ainsi que toutes les conditions, comme les jours d’ouverture des retraits, sont précisés dans votre compte, et le montant exact des frais est affiché avant votre confirmation. Un membre de notre équipe examine chaque demande avant l’envoi de l’argent.",
+          a: "Vous demandez un retrait sur le solde de votre portefeuille, selon des conditions affichées à l’avance. Les frais, les montants minimum et maximum et les jours d’ouverture des retraits sont précisés dans votre compte, et le montant exact des frais s’affiche avant votre confirmation. Un membre de notre équipe vérifie chaque demande avant l’envoi de l’argent.",
         },
         guarantee: {
           q: "Mon capital est-il garanti ?",
@@ -569,14 +569,14 @@ export const landing: Namespace = {
         },
         follow: {
           q: "Comment suivre mon investissement ?",
-          a: "Votre compte affiche chaque machine que vous détenez, où elle en est dans son cycle en cours et la date du prochain versement, ainsi que le solde de votre portefeuille. Le registre liste chaque mouvement — dépôts, achats, versements, bonus et retraits — avec votre solde après chacun.",
+          a: "À tout moment, depuis votre compte : chaque machine que vous détenez, où elle en est dans son cycle et la date du prochain versement, ainsi que le solde de votre portefeuille. Le registre liste chaque mouvement — dépôts, achats, versements, bonus et retraits — avec votre solde après chacun.",
         },
       },
     },
 
     closing: {
-      title: "Mettez votre argent au service de l’énergie dont l’Afrique a besoin.",
-      text: "Ouvrez un compte, lisez les conditions de chaque machine, et n’investissez que lorsque vous êtes prêt. Déposez par Mobile Money ; suivez chaque franc sur votre registre.",
+      title: "Faites travailler votre argent dans l’énergie dont l’Afrique a besoin.",
+      text: "Ouvrez votre compte, comparez les machines et commencez avec celle qui vous convient, quand vous êtes prêt. Déposez par Mobile Money ; suivez chaque franc sur votre registre.",
     },
 
     footer: {
@@ -609,13 +609,13 @@ export const landing: Namespace = {
     },
 
     hero: {
-      eyebrow: "Inversión multisectorial, en FCFA",
-      title: "Su dinero, invertido en actividades concretas.",
-      lede: "Cada máquina Nexis es una participación en una empresa que opera en energía renovable (nuestro sector insignia), minería de Bitcoin, agricultura o sector inmobiliario. Los ingresos de esa empresa remuneran su máquina ciclo tras ciclo, y cada franco queda anotado en su registro.",
-      seeHow: "Ver cómo funciona",
+      eyebrow: "Invierta en FCFA, con total transparencia",
+      title: "Su dinero en lo concreto. Cada franco a la vista.",
+      lede: "Elija su máquina: una participación en una empresa de energía renovable (nuestro sector insignia), minería de Bitcoin, agricultura o sector inmobiliario. Sus ingresos financian sus pagos ciclo tras ciclo, las comisiones se muestran antes de confirmar y cada franco queda fechado en su registro.",
+      seeHow: "Descubra cómo funciona",
       badgeDeposits: "Depósitos por Mobile Money",
       badgePaid: "Pagado en FCFA",
-      badgeLedger: "Cada franco en su registro",
+      badgeLedger: "Cada franco fechado y trazado",
       imageAlt: "Un gran conjunto de paneles solares a pleno sol",
       figcaption: "Pantallas de cuenta mostradas solo a modo ilustrativo.",
       card: {
@@ -634,20 +634,20 @@ export const landing: Namespace = {
     trust: {
       aria: "Nuestros compromisos",
       deposits: {
-        title: "Depósitos por Mobile Money",
-        text: "Pague con MTN MoMo u Orange Money. Cada pago se asocia a su cuenta y queda anotado en su registro.",
+        title: "Depósitos Mobile Money reconocidos",
+        text: "Pague con MTN MoMo u Orange Money: cada pago se asocia a su cuenta, se abona en FCFA y queda fechado en su registro.",
       },
       fees: {
-        title: "Comisiones mostradas antes de confirmar",
-        text: "Cualquier comisión de retiro se calcula y se muestra antes de que usted confirme, nunca se descubre después.",
+        title: "Comisiones antes de confirmar. Siempre.",
+        text: "La comisión exacta de retiro se muestra antes de que usted confirme. Sin sorpresas desagradables después.",
       },
       ledger: {
-        title: "Un registro completo de cada operación",
-        text: "Depósitos, compras, pagos y retiros dejan cada uno una línea fechada, con su saldo posterior.",
+        title: "Cada franco en un registro fechado",
+        text: "Depósito, compra, pago, retiro: cada operación deja una línea fechada con su nuevo saldo. Puede comprobarlo todo.",
       },
       review: {
-        title: "Retiros revisados por una persona",
-        text: "Un miembro de nuestro equipo revisa cada solicitud de retiro antes de que se le envíe el dinero.",
+        title: "Cada retiro revisado por una persona",
+        text: "Antes de cualquier envío, un miembro de nuestro equipo revisa su solicitud de retiro. Una persona real, no solo un sistema.",
       },
       zone: "Pensado para el crecimiento de África",
       countries: {
@@ -669,42 +669,42 @@ export const landing: Namespace = {
     },
 
     flow: {
-      eyebrow: "Cómo trabaja su dinero",
-      title: "De su cartera a una actividad concreta, y de vuelta a usted.",
-      intro: "Cinco pasos, todos visibles desde su cuenta. Nada le ocurre a su dinero sin que usted pueda seguirlo.",
+      eyebrow: "El recorrido de su dinero",
+      title: "Su dinero sale a trabajar en lo concreto y vuelve a usted.",
+      intro: "Cinco pasos, todos visibles desde su cuenta. Usted ve adónde va su dinero, cuándo trabaja y cuándo vuelve.",
       stepLabel: "Paso ",
       steps: {
         deposit: {
           title: "Usted deposita FCFA",
-          text: "Por MTN MoMo u Orange Money. Su pago se asocia a su cuenta y el importe llega a su cartera.",
+          text: "Por MTN MoMo u Orange Money. Su pago se asocia a su cuenta y el importe se abona en su cartera.",
         },
         choose: {
-          title: "Usted elige una máquina",
-          text: "Cada máquina es una participación en una empresa dedicada a una sola actividad, indicada antes de comprar.",
+          title: "Usted elige su máquina",
+          text: "Una participación en una empresa de actividad única. Precio, tasa y plazo: todo se muestra antes de comprar.",
         },
         fund: {
-          title: "Financia proyectos reales",
-          text: "La empresa pone el capital a trabajar: instalaciones de energía, máquinas de minería de Bitcoin, explotaciones agrícolas o inmuebles.",
+          title: "Su capital se pone a trabajar",
+          text: "La empresa invierte en activos tangibles: instalaciones de energía, máquinas de minería de Bitcoin, explotaciones agrícolas o inmuebles.",
         },
         payout: {
           title: "Los proyectos generan, usted cobra",
-          text: "Al final de cada ciclo se calcula un pago, nuestro equipo lo autoriza y se le abona.",
+          text: "Al final de cada ciclo, su pago se calcula, nuestro equipo lo revisa y se abona y anota en su registro.",
         },
         term: {
           title: "Fin del plazo: su capital vuelve",
-          text: "Con el último pago, el importe invertido regresa a su cartera. Retire con condiciones claras.",
+          text: "Con el último pago, el importe invertido regresa a su cartera. Retire con condiciones mostradas de antemano.",
         },
       },
       ledgerNote: {
-        strong: "Cada movimiento de su dinero queda en su registro",
+        strong: "Cada movimiento de su dinero queda fechado en su registro",
         rest: " — el depósito, la compra, cada pago y cada retiro, con su saldo posterior.",
       },
     },
 
     machines: {
       title: "Elija la empresa en la que trabaja su dinero.",
-      intro: "Una máquina es su participación en una empresa que desarrolla un tipo de actividad: energía renovable, agricultura, sector inmobiliario o minería de Bitcoin. Cada una muestra su precio, su tasa por ciclo y su plazo antes de comprar.",
-      openAccountToInvest: "Abrir una cuenta para invertir",
+      intro: "Una máquina es su participación en una empresa de actividad única: energía renovable, agricultura, sector inmobiliario o minería de Bitcoin. Precio, tasa por ciclo y plazo se muestran antes de comprar. Empiece con poco y elija con conocimiento de causa.",
+      openAccountToInvest: "Abrir una cuenta e invertir",
       price: "Precio",
       annual: "≈ {rate}% anual — una estimación, no una promesa",
       termCapital: "· su capital se devuelve con el último pago",
@@ -783,8 +783,8 @@ export const landing: Namespace = {
     },
 
     energy: {
-      title: "Por qué la energía va primero y cómo gestionamos su dinero.",
-      intro: "Su dinero no queda parado. Nuestro sector insignia es la energía: empresas que producen la electricidad que la región necesita. La minería de Bitcoin, la agricultura y el sector inmobiliario completan la oferta, con reglas que usted puede leer y un registro que puede comprobar.",
+      title: "La energía primero, y reglas claras para su dinero.",
+      intro: "Su dinero no queda parado. Nuestro sector insignia es la energía: empresas que producen la electricidad que la región necesita cada día. La minería de Bitcoin, la agricultura y el sector inmobiliario completan la oferta, con reglas escritas negro sobre blanco y un registro que puede comprobar en cualquier momento.",
       imageAlt: "Un técnico limpia paneles solares en una planta solar",
       points: {
         demand: {
@@ -792,11 +792,11 @@ export const landing: Namespace = {
           text: "Hogares, explotaciones agrícolas, clínicas y talleres necesitan electricidad cada día. En buena parte de la región, una electricidad fiable sigue fuera del alcance de muchos. Los proyectos que cierran esa brecha atienden una necesidad que no desaparece, algo que encaja con un dinero paciente y a largo plazo.",
         },
         spread: {
-          title: "El capital se reparte entre varios sectores",
+          title: "Varios sectores, y usted elige",
           text: "Las máquinas se organizan por categoría —solar, eólica, hidroeléctrica y biogás, además de minería de Bitcoin, agricultura e inmobiliario— de modo que el capital no queda atado a una sola actividad, y usted decide dónde va su parte. Repartirlo no elimina el riesgo.",
         },
         authorised: {
-          title: "Los pagos se calculan por ciclo y los autorizan personas",
+          title: "Cada pago calculado y validado por nuestro equipo",
           text: "Al final de cada ciclo, los pagos se calculan a partir de la tasa de cada máquina. Nuestro equipo revisa todo el proceso, lo comprueba y lo autoriza antes de abonar nada.",
         },
         ledger: {
@@ -817,40 +817,40 @@ export const landing: Namespace = {
 
     earn: {
       eyebrow: "Gane un poco más",
-      title: "Pequeñas recompensas, junto a sus máquinas.",
+      title: "Pequeños bonos extra mientras sus máquinas trabajan.",
       imageAlt: "Una persona consultando su cuenta en un teléfono móvil",
       videos: {
-        title: "Ver vídeos cortos",
+        title: "Vea vídeos cortos",
         text: "Vea un vídeo hasta el final y se abonará una pequeña recompensa en su cartera, dentro de un límite diario.",
       },
       tasks: {
-        title: "Completar tareas sencillas",
+        title: "Complete tareas sencillas",
         text: "Termine las tareas publicadas por nuestro equipo y reciba una bonificación puntual, anotada en su registro como todo lo demás.",
       },
       note: "Son pequeños extras. Sus máquinas siguen siendo el centro de su inversión.",
-      cta: "Empezar",
+      cta: "Comience",
     },
 
     faq: {
       eyebrow: "Preguntas",
       title: "Respuestas claras antes de invertir.",
-      intro: "Lo que más se pregunta antes de abrir una cuenta, incluidos los riesgos.",
+      intro: "Las preguntas más frecuentes antes de abrir una cuenta. Riesgos incluidos, sin rodeos.",
       items: {
         where: {
           q: "¿Adónde va mi dinero?",
-          a: "Cuando compra una máquina, su dinero se convierte en una participación en una empresa que desarrolla un tipo de actividad: energía renovable (solar, eólica, hidroeléctrica o biogás), agricultura, sector inmobiliario o minería de Bitcoin. Cada máquina indica su categoría y su descripción antes de la compra. Los ingresos de esa actividad son los que pagan los abonos de la máquina. En una máquina de minería, su dinero ayuda a pagar el equipo de minería y la electricidad y el mantenimiento que necesita.",
+          a: "A una actividad real que usted elige. Al comprar una máquina, su dinero se convierte en una participación en una empresa que desarrolla un solo tipo de actividad: energía renovable (solar, eólica, hidroeléctrica o biogás), agricultura, sector inmobiliario o minería de Bitcoin. Su categoría y su descripción se muestran antes de la compra. Los ingresos de esa actividad son los que pagan los abonos de la máquina. En una máquina de minería, su dinero ayuda a pagar el equipo y la electricidad y el mantenimiento que necesita.",
         },
         payouts: {
           q: "¿Cómo se calculan los pagos?",
-          a: "Cada ciclo paga la tasa de la máquina sobre el importe que usted invirtió. Tras el último ciclo del plazo, el importe invertido se devuelve junto con ese último pago. Las tasas y los plazos se fijan por máquina y se muestran antes de comprar. Nuestro equipo revisa y autoriza cada ronda de pagos antes de que se abone en su cartera y se anote en su registro.",
+          a: "De forma sencilla: cada ciclo paga la tasa de la máquina sobre el importe que usted invirtió. Esa tasa se muestra antes de comprar y queda registrada en el momento de la compra. Tras el último ciclo del plazo, el importe invertido se devuelve junto con ese último pago. Nuestro equipo revisa y autoriza cada ronda de pagos antes de que se abone en su cartera y se anote en su registro.",
         },
         deposit: {
           q: "¿Cómo hago un depósito?",
-          a: "Abra una cuenta, inicie un depósito en la página Depósito y envíe el importe por MTN MoMo u Orange Money. Si paga desde el número registrado en su cuenta, el pago se abona automáticamente en cuanto llega; desde otro número, lo confirma con el ID de transacción de su SMS. El importe se abona en su cartera en FCFA y queda anotado en su registro.",
+          a: "Abra una cuenta, inicie un depósito en la página Depósito y envíe el importe por MTN MoMo u Orange Money. Si paga desde el número registrado en su cuenta, el pago se reconoce y se abona automáticamente en cuanto llega; desde otro número, basta con introducir el ID de transacción de su SMS. El importe se abona en su cartera en FCFA y queda anotado en su registro.",
         },
         withdraw: {
           q: "¿Cuándo puedo retirar y cuánto cuesta?",
-          a: "Puede solicitar un retiro del saldo de su cartera. La comisión, los importes mínimo y máximo y cualquier condición, como los días en que los retiros están abiertos, se detallan en su cuenta, y la comisión exacta se muestra antes de que usted confirme. Un miembro de nuestro equipo revisa cada solicitud antes de enviar el dinero.",
+          a: "Usted solicita un retiro del saldo de su cartera, según condiciones mostradas de antemano. La comisión, los importes mínimo y máximo y los días en que los retiros están abiertos se detallan en su cuenta, y la comisión exacta se muestra antes de que usted confirme. Un miembro de nuestro equipo revisa cada solicitud antes de enviar el dinero.",
         },
         guarantee: {
           q: "¿Está garantizado mi capital?",
@@ -858,14 +858,14 @@ export const landing: Namespace = {
         },
         follow: {
           q: "¿Cómo sigo mi inversión?",
-          a: "Su cuenta muestra cada máquina que posee, en qué punto está de su ciclo actual y cuándo vence el próximo pago, junto con el saldo de su cartera. El registro enumera cada movimiento —depósitos, compras, pagos, bonificaciones y retiros— con su saldo después de cada uno.",
+          a: "En cualquier momento, desde su cuenta: cada máquina que posee, en qué punto está de su ciclo y cuándo vence el próximo pago, junto con el saldo de su cartera. El registro enumera cada movimiento —depósitos, compras, pagos, bonificaciones y retiros— con su saldo después de cada uno.",
         },
       },
     },
 
     closing: {
       title: "Ponga su dinero a trabajar en la energía que África necesita.",
-      text: "Abra una cuenta, lea las condiciones de cada máquina e invierta solo cuando esté preparado. Deposite por Mobile Money; siga cada franco en su registro.",
+      text: "Abra su cuenta, compare las máquinas y empiece con la que más le convenga, cuando esté preparado. Deposite por Mobile Money; siga cada franco en su registro.",
     },
 
     footer: {
@@ -898,13 +898,13 @@ export const landing: Namespace = {
     },
 
     hero: {
-      eyebrow: "Branchenübergreifend investieren, in FCFA",
-      title: "Ihr Geld, investiert in reale Unternehmen.",
-      lede: "Jede Nexis-Maschine ist eine Beteiligung an einem Unternehmen aus einem der Bereiche erneuerbare Energie (unser Schwerpunkt), Bitcoin-Mining, Landwirtschaft oder Immobilien. Die Erträge dieses Unternehmens vergüten Ihre Maschine Zyklus für Zyklus, und jeder Franc wird in Ihrem Kontobuch festgehalten.",
-      seeHow: "Sehen Sie, wie es funktioniert",
+      eyebrow: "In FCFA investieren, voll transparent",
+      title: "Ihr Geld in Realwerten. Jeder Franc im Blick.",
+      lede: "Wählen Sie Ihre Maschine: eine Beteiligung an einem Unternehmen aus erneuerbarer Energie (unser Schwerpunkt), Bitcoin-Mining, Landwirtschaft oder Immobilien. Seine Erträge finanzieren Ihre Auszahlungen Zyklus für Zyklus, Gebühren sehen Sie vor der Bestätigung, und jeder Franc steht datiert in Ihrem Kontobuch.",
+      seeHow: "Erfahren Sie, wie es funktioniert",
       badgeDeposits: "Einzahlungen per Mobile Money",
       badgePaid: "Auszahlung in FCFA",
-      badgeLedger: "Jeder Franc in Ihrem Kontobuch",
+      badgeLedger: "Jeder Franc datiert und belegt",
       imageAlt: "Eine große Solaranlage in voller Sonne",
       figcaption: "Kontoansichten dienen nur zur Veranschaulichung.",
       card: {
@@ -923,20 +923,20 @@ export const landing: Namespace = {
     trust: {
       aria: "Unsere Zusagen",
       deposits: {
-        title: "Einzahlungen per Mobile Money",
-        text: "Zahlen Sie mit MTN MoMo oder Orange Money. Jede Zahlung wird Ihrem Konto zugeordnet und in Ihrem Kontobuch erfasst.",
+        title: "Mobile Money, Ihrem Konto zugeordnet",
+        text: "Zahlen Sie mit MTN MoMo oder Orange Money: Jede Zahlung wird Ihrem Konto zugeordnet, in FCFA gutgeschrieben und datiert erfasst.",
       },
       fees: {
-        title: "Gebühren werden vor der Bestätigung angezeigt",
-        text: "Jede Auszahlungsgebühr wird berechnet und angezeigt, bevor Sie zustimmen – nie erst hinterher.",
+        title: "Gebühren vor der Bestätigung. Immer.",
+        text: "Die genaue Auszahlungsgebühr sehen Sie, bevor Sie zustimmen. Keine unangenehmen Überraschungen hinterher.",
       },
       ledger: {
-        title: "Ein vollständiges Kontobuch über jede Transaktion",
-        text: "Einzahlungen, Käufe, Auszahlungen und Abhebungen hinterlassen jeweils eine datierte Zeile mit Ihrem Saldo danach.",
+        title: "Jeder Franc in einem datierten Kontobuch",
+        text: "Einzahlung, Kauf, Auszahlung, Abhebung: Jede hinterlässt eine datierte Zeile mit Ihrem neuen Saldo. Sie können alles prüfen.",
       },
       review: {
-        title: "Auszahlungen werden von einem Menschen geprüft",
-        text: "Ein Mitglied unseres Teams prüft jeden Auszahlungsantrag, bevor das Geld an Sie gesendet wird.",
+        title: "Jede Auszahlung von einem Menschen geprüft",
+        text: "Bevor etwas gesendet wird, prüft ein Mitglied unseres Teams Ihren Auszahlungsantrag. Ein echter Mensch, nicht nur ein System.",
       },
       zone: "Gemacht für Afrikas Wachstum",
       countries: {
@@ -958,41 +958,41 @@ export const landing: Namespace = {
     },
 
     flow: {
-      eyebrow: "So arbeitet Ihr Geld",
-      title: "Von Ihrem Guthaben in ein reales Unternehmen – und zurück zu Ihnen.",
-      intro: "Fünf Schritte, jeder davon in Ihrem Konto sichtbar. Mit Ihrem Geld geschieht nichts, was Sie nicht nachvollziehen können.",
+      eyebrow: "Der Weg Ihres Geldes",
+      title: "Ihr Geld arbeitet in Realwerten – und kommt zu Ihnen zurück.",
+      intro: "Fünf Schritte, jeder davon in Ihrem Konto sichtbar. Sie sehen, wohin Ihr Geld geht, wann es arbeitet und wann es zurückkommt.",
       stepLabel: "Schritt ",
       steps: {
         deposit: {
           title: "Sie zahlen FCFA ein",
-          text: "Per MTN MoMo oder Orange Money. Ihre Zahlung wird Ihrem Konto zugeordnet und der Betrag erscheint in Ihrem Guthaben.",
+          text: "Per MTN MoMo oder Orange Money. Ihre Zahlung wird Ihrem Konto zugeordnet und der Betrag Ihrem Guthaben gutgeschrieben.",
         },
         choose: {
-          title: "Sie wählen eine Maschine",
-          text: "Jede Maschine ist eine Beteiligung an einem Unternehmen mit einer einzigen Tätigkeit, die vor dem Kauf angezeigt wird.",
+          title: "Sie wählen Ihre Maschine",
+          text: "Eine Beteiligung an einem Unternehmen mit einer einzigen Tätigkeit. Preis, Satz und Laufzeit sehen Sie vor dem Kauf.",
         },
         fund: {
-          title: "Sie finanziert echte Projekte",
-          text: "Das Unternehmen setzt das Kapital ein: Energieanlagen, Bitcoin-Mining-Maschinen, landwirtschaftliche Betriebe oder Immobilien.",
+          title: "Ihr Kapital geht an die Arbeit",
+          text: "Das Unternehmen investiert in greifbare Werte: Energieanlagen, Bitcoin-Mining-Maschinen, landwirtschaftliche Betriebe oder Immobilien.",
         },
         payout: {
           title: "Die Projekte erwirtschaften, Sie werden ausgezahlt",
-          text: "Am Ende jedes Zyklus wird eine Auszahlung berechnet, von unserem Team freigegeben und Ihnen gutgeschrieben.",
+          text: "Am Ende jedes Zyklus wird Ihre Auszahlung berechnet, von unserem Team geprüft, gutgeschrieben und im Kontobuch erfasst.",
         },
         term: {
           title: "Ende der Laufzeit: Ihr Kapital kommt zurück",
-          text: "Mit der letzten Auszahlung kehrt der investierte Betrag in Ihr Guthaben zurück. Auszahlung zu klaren Bedingungen.",
+          text: "Mit der letzten Auszahlung kehrt der investierte Betrag in Ihr Guthaben zurück. Auszahlung zu vorab genannten Bedingungen.",
         },
       },
       ledgerNote: {
-        strong: "Jede Bewegung Ihres Geldes steht in Ihrem Kontobuch",
+        strong: "Jede Bewegung Ihres Geldes steht datiert in Ihrem Kontobuch",
         rest: " – die Einzahlung, der Kauf, jede Auszahlung und jede Abhebung, mit Ihrem Saldo danach.",
       },
     },
 
     machines: {
       title: "Wählen Sie das Unternehmen, in dem Ihr Geld arbeitet.",
-      intro: "Eine Maschine ist Ihre Beteiligung an einem Unternehmen, das eine bestimmte Tätigkeit ausübt: erneuerbare Energie, Landwirtschaft, Immobilien oder Bitcoin-Mining. Jede zeigt Preis, Satz je Zyklus und Laufzeit, bevor Sie kaufen.",
+      intro: "Eine Maschine ist Ihre Beteiligung an einem Unternehmen mit einer einzigen Tätigkeit: erneuerbare Energie, Landwirtschaft, Immobilien oder Bitcoin-Mining. Preis, Satz je Zyklus und Laufzeit sehen Sie vor dem Kauf. Starten Sie klein und wählen Sie mit offenen Augen.",
       openAccountToInvest: "Konto eröffnen und investieren",
       price: "Preis",
       annual: "≈ {rate} % pro Jahr – eine Schätzung, kein Versprechen",
@@ -1072,8 +1072,8 @@ export const landing: Namespace = {
     },
 
     energy: {
-      title: "Warum Energie an erster Stelle steht – und wie wir Ihr Geld verwalten.",
-      intro: "Ihr Geld liegt nicht brach. Unser Schwerpunkt ist Energie: Unternehmen, die den Strom erzeugen, den die Region braucht. Bitcoin-Mining, Landwirtschaft und Immobilien ergänzen das Angebot – nach Regeln, die Sie nachlesen, und mit einem Kontobuch, das Sie prüfen können.",
+      title: "Energie an erster Stelle – und klare Regeln für Ihr Geld.",
+      intro: "Ihr Geld liegt nicht brach. Unser Schwerpunkt ist Energie: Unternehmen, die den Strom erzeugen, den die Region jeden Tag braucht. Bitcoin-Mining, Landwirtschaft und Immobilien ergänzen das Angebot – mit Regeln, die schwarz auf weiß stehen, und einem Kontobuch, das Sie jederzeit prüfen können.",
       imageAlt: "Ein Techniker reinigt Solarmodule in einem Solarpark",
       points: {
         demand: {
@@ -1081,11 +1081,11 @@ export const landing: Namespace = {
           text: "Haushalte, Betriebe, Kliniken und Werkstätten brauchen jeden Tag Strom. In weiten Teilen der Region ist eine verlässliche Stromversorgung für viele noch unerreichbar. Projekte, die diese Lücke schließen, decken einen Bedarf, der nicht verschwindet – das passt zu geduldigem, langfristigem Kapital.",
         },
         spread: {
-          title: "Das Kapital verteilt sich auf mehrere Branchen",
+          title: "Mehrere Branchen – und Sie entscheiden",
           text: "Die Maschinen sind nach Kategorie gegliedert – Solar, Wind, Wasserkraft und Biogas sowie Bitcoin-Mining, Landwirtschaft und Immobilien –, sodass das Kapital nicht an eine einzige Tätigkeit gebunden ist und Sie entscheiden, wohin Ihr Anteil fließt. Diese Streuung beseitigt das Risiko nicht.",
         },
         authorised: {
-          title: "Auszahlungen werden je Zyklus berechnet und von Menschen freigegeben",
+          title: "Jede Auszahlung berechnet und von unserem Team freigegeben",
           text: "Am Ende jedes Zyklus werden die Auszahlungen aus dem Satz jeder Maschine berechnet. Unser Team sieht den gesamten Lauf vorab ein, prüft ihn und gibt ihn frei, bevor etwas gutgeschrieben wird.",
         },
         ledger: {
@@ -1105,15 +1105,15 @@ export const landing: Namespace = {
     },
 
     earn: {
-      eyebrow: "Etwas mehr verdienen",
-      title: "Kleine Bonusprämien, ergänzend zu Ihren Maschinen.",
+      eyebrow: "Verdienen Sie etwas mehr",
+      title: "Kleine Extraprämien, während Ihre Maschinen arbeiten.",
       imageAlt: "Eine Person prüft ihr Konto auf dem Smartphone",
       videos: {
-        title: "Kurze Videos ansehen",
+        title: "Sehen Sie kurze Videos",
         text: "Sehen Sie ein Video bis zum Ende und eine kleine Prämie wird Ihrem Guthaben gutgeschrieben – im Rahmen eines Tageslimits.",
       },
       tasks: {
-        title: "Einfache Aufgaben erledigen",
+        title: "Erledigen Sie einfache Aufgaben",
         text: "Erledigen Sie von unserem Team veröffentlichte Aufgaben für einen einmaligen Bonus, der wie alles andere in Ihrem Kontobuch steht.",
       },
       note: "Das sind kleine Extras. Ihre Maschinen bleiben der Kern Ihrer Investition.",
@@ -1123,23 +1123,23 @@ export const landing: Namespace = {
     faq: {
       eyebrow: "Fragen",
       title: "Klare Antworten, bevor Sie investieren.",
-      intro: "Was vor der Kontoeröffnung am häufigsten gefragt wird – einschließlich der Risiken.",
+      intro: "Die häufigsten Fragen vor der Kontoeröffnung. Risiken inklusive, ohne Umschweife.",
       items: {
         where: {
           q: "Wohin geht mein Geld?",
-          a: "Wenn Sie eine Maschine kaufen, wird Ihr Geld zu einer Beteiligung an einem Unternehmen, das eine bestimmte Tätigkeit ausübt: erneuerbare Energie (Solar, Wind, Wasserkraft oder Biogas), Landwirtschaft, Immobilien oder Bitcoin-Mining. Jede Maschine zeigt vor dem Kauf ihre Kategorie und eine Beschreibung. Die Erträge dieser Tätigkeit finanzieren die Auszahlungen der Maschine. Bei einer Mining-Maschine hilft Ihr Geld, die Mining-Ausrüstung sowie deren Strom und Unterhalt zu bezahlen.",
+          a: "In eine reale Tätigkeit, die Sie wählen. Wenn Sie eine Maschine kaufen, wird Ihr Geld zu einer Beteiligung an einem Unternehmen mit einer einzigen Tätigkeit: erneuerbare Energie (Solar, Wind, Wasserkraft oder Biogas), Landwirtschaft, Immobilien oder Bitcoin-Mining. Kategorie und Beschreibung sehen Sie vor dem Kauf. Die Erträge dieser Tätigkeit finanzieren die Auszahlungen der Maschine. Bei einer Mining-Maschine hilft Ihr Geld, die Ausrüstung sowie deren Strom und Unterhalt zu bezahlen.",
         },
         payouts: {
           q: "Wie werden die Auszahlungen berechnet?",
-          a: "Jeder Zyklus zahlt den Satz der Maschine auf den von Ihnen investierten Betrag. Nach dem letzten Zyklus der Laufzeit wird Ihr investierter Betrag zusammen mit dieser letzten Auszahlung zurückgezahlt. Sätze und Laufzeiten werden je Maschine festgelegt und vor dem Kauf angezeigt. Unser Team prüft und genehmigt jeden Auszahlungslauf, bevor er Ihrem Guthaben gutgeschrieben und in Ihr Kontobuch geschrieben wird.",
+          a: "Ganz einfach: Jeder Zyklus zahlt den Satz der Maschine auf den von Ihnen investierten Betrag. Dieser Satz wird vor dem Kauf angezeigt und beim Kauf festgehalten. Nach dem letzten Zyklus der Laufzeit wird Ihr investierter Betrag zusammen mit dieser letzten Auszahlung zurückgezahlt. Unser Team prüft und genehmigt jeden Auszahlungslauf, bevor er Ihrem Guthaben gutgeschrieben und in Ihr Kontobuch geschrieben wird.",
         },
         deposit: {
           q: "Wie zahle ich ein?",
-          a: "Eröffnen Sie ein Konto, starten Sie auf der Einzahlungsseite eine Einzahlung und senden Sie den Betrag per MTN MoMo oder Orange Money. Zahlen Sie von der in Ihrem Konto hinterlegten Nummer, wird die Zahlung bei Eingang automatisch gutgeschrieben; von einer anderen Nummer bestätigen Sie sie mit der Transaktions-ID aus Ihrer SMS. Der Betrag wird in FCFA Ihrem Guthaben gutgeschrieben und in Ihrem Kontobuch erfasst.",
+          a: "Eröffnen Sie ein Konto, starten Sie auf der Einzahlungsseite eine Einzahlung und senden Sie den Betrag per MTN MoMo oder Orange Money. Zahlen Sie von der in Ihrem Konto hinterlegten Nummer, wird die Zahlung bei Eingang erkannt und automatisch gutgeschrieben; von einer anderen Nummer geben Sie einfach die Transaktions-ID aus Ihrer SMS ein. Der Betrag wird in FCFA Ihrem Guthaben gutgeschrieben und in Ihrem Kontobuch erfasst.",
         },
         withdraw: {
           q: "Wann kann ich auszahlen lassen, und was kostet es?",
-          a: "Sie können eine Auszahlung aus Ihrem Guthaben beantragen. Die Gebühr, der Mindest- und Höchstbetrag sowie alle Bedingungen, etwa die Tage, an denen Auszahlungen möglich sind, sind in Ihrem Konto festgehalten, und die genaue Gebühr wird vor Ihrer Bestätigung angezeigt. Ein Mitglied unseres Teams prüft jeden Antrag, bevor das Geld gesendet wird.",
+          a: "Sie beantragen eine Auszahlung aus Ihrem Guthaben, zu vorab genannten Bedingungen. Die Gebühr, der Mindest- und Höchstbetrag sowie die Tage, an denen Auszahlungen möglich sind, stehen in Ihrem Konto, und die genaue Gebühr wird vor Ihrer Bestätigung angezeigt. Ein Mitglied unseres Teams prüft jeden Antrag, bevor das Geld gesendet wird.",
         },
         guarantee: {
           q: "Ist mein Kapital garantiert?",
@@ -1147,14 +1147,14 @@ export const landing: Namespace = {
         },
         follow: {
           q: "Wie verfolge ich meine Investition?",
-          a: "Ihr Konto zeigt jede Maschine, die Sie halten, wo sie im aktuellen Zyklus steht und wann die nächste Auszahlung fällig ist, zusammen mit Ihrem Guthaben. Das Kontobuch listet jede Bewegung auf – Einzahlungen, Käufe, Auszahlungen, Boni und Abhebungen – mit Ihrem Saldo nach jeder einzelnen.",
+          a: "Jederzeit in Ihrem Konto: jede Maschine, die Sie halten, wo sie in ihrem Zyklus steht und wann die nächste Auszahlung fällig ist, zusammen mit Ihrem Guthaben. Das Kontobuch listet jede Bewegung auf – Einzahlungen, Käufe, Auszahlungen, Boni und Abhebungen – mit Ihrem Saldo nach jeder einzelnen.",
         },
       },
     },
 
     closing: {
       title: "Lassen Sie Ihr Geld in der Energie arbeiten, die Afrika braucht.",
-      text: "Eröffnen Sie ein Konto, lesen Sie die Bedingungen jeder Maschine und investieren Sie erst, wenn Sie bereit sind. Zahlen Sie per Mobile Money ein; verfolgen Sie jeden Franc in Ihrem Kontobuch.",
+      text: "Eröffnen Sie Ihr Konto, vergleichen Sie die Maschinen und starten Sie mit der passenden, sobald Sie bereit sind. Zahlen Sie per Mobile Money ein; verfolgen Sie jeden Franc in Ihrem Kontobuch.",
     },
 
     footer: {
@@ -1187,13 +1187,13 @@ export const landing: Namespace = {
     },
 
     hero: {
-      eyebrow: "Investimento multisettoriale, in FCFA",
-      title: "Il suo denaro, investito in attività concrete.",
-      lede: "Ogni macchina Nexis è una partecipazione in una società attiva nelle energie rinnovabili (il nostro settore di punta), nel mining di Bitcoin, nell’agricoltura o nell’immobiliare. I ricavi della società remunerano la sua macchina ciclo dopo ciclo, e ogni franco viene annotato nel suo registro.",
+      eyebrow: "Investire in FCFA, in piena trasparenza",
+      title: "Il suo denaro nel concreto. Ogni franco sotto controllo.",
+      lede: "Scelga la sua macchina: una partecipazione in una società delle energie rinnovabili (il nostro settore di punta), del mining di Bitcoin, dell’agricoltura o dell’immobiliare. I suoi ricavi finanziano i suoi pagamenti ciclo dopo ciclo, le commissioni compaiono prima della conferma e ogni franco è datato nel suo registro.",
       seeHow: "Scopra come funziona",
       badgeDeposits: "Depositi con Mobile Money",
       badgePaid: "Pagato in FCFA",
-      badgeLedger: "Ogni franco nel suo registro",
+      badgeLedger: "Ogni franco datato e tracciato",
       imageAlt: "Un grande impianto di pannelli solari in pieno sole",
       figcaption: "Schermate del conto mostrate solo a scopo illustrativo.",
       card: {
@@ -1212,20 +1212,20 @@ export const landing: Namespace = {
     trust: {
       aria: "I nostri impegni",
       deposits: {
-        title: "Depositi con Mobile Money",
-        text: "Paghi con MTN MoMo o Orange Money. Ogni pagamento viene associato al suo conto e registrato nel suo registro.",
+        title: "Depositi Mobile Money riconosciuti",
+        text: "Paghi con MTN MoMo o Orange Money: ogni pagamento viene associato al suo conto, accreditato in FCFA e datato nel suo registro.",
       },
       fees: {
-        title: "Commissioni mostrate prima della conferma",
-        text: "Ogni commissione di prelievo viene calcolata e mostrata prima che lei confermi, mai scoperta dopo.",
+        title: "Commissioni prima della conferma. Sempre.",
+        text: "La commissione esatta di prelievo compare prima che lei confermi. Nessuna sorpresa sgradita dopo.",
       },
       ledger: {
-        title: "Un registro completo di ogni operazione",
-        text: "Depositi, acquisti, pagamenti e prelievi lasciano ciascuno una riga datata, con il saldo successivo.",
+        title: "Ogni franco in un registro datato",
+        text: "Deposito, acquisto, pagamento, prelievo: ogni operazione lascia una riga datata con il nuovo saldo. Può verificare tutto.",
       },
       review: {
-        title: "Prelievi verificati da una persona",
-        text: "Un membro del nostro team esamina ogni richiesta di prelievo prima che il denaro le venga inviato.",
+        title: "Ogni prelievo verificato da una persona",
+        text: "Prima di ogni invio, un membro del nostro team controlla la sua richiesta di prelievo. Una persona vera, non solo un sistema.",
       },
       zone: "Pensato per la crescita dell’Africa",
       countries: {
@@ -1247,42 +1247,42 @@ export const landing: Namespace = {
     },
 
     flow: {
-      eyebrow: "Come lavora il suo denaro",
-      title: "Dal suo portafoglio a un’attività concreta, e ritorno.",
-      intro: "Cinque passaggi, tutti visibili dal suo conto. Al suo denaro non accade nulla che lei non possa seguire.",
+      eyebrow: "Il percorso del suo denaro",
+      title: "Il suo denaro lavora nel concreto, poi torna da lei.",
+      intro: "Cinque passaggi, tutti visibili dal suo conto. Lei vede dove va il suo denaro, quando lavora e quando le ritorna.",
       stepLabel: "Passaggio ",
       steps: {
         deposit: {
           title: "Lei deposita FCFA",
-          text: "Con MTN MoMo o Orange Money. Il suo pagamento viene associato al suo conto e l’importo arriva nel suo portafoglio.",
+          text: "Con MTN MoMo o Orange Money. Il suo pagamento viene associato al suo conto e l’importo viene accreditato nel suo portafoglio.",
         },
         choose: {
-          title: "Lei sceglie una macchina",
-          text: "Ogni macchina è una partecipazione in una società dedicata a una sola attività, indicata prima dell’acquisto.",
+          title: "Lei sceglie la sua macchina",
+          text: "Una partecipazione in una società con una sola attività. Prezzo, tasso e durata: tutto è mostrato prima dell’acquisto.",
         },
         fund: {
-          title: "Finanzia progetti reali",
-          text: "La società impiega il capitale: impianti energetici, macchine per il mining di Bitcoin, aziende agricole o immobili.",
+          title: "Il suo capitale si mette al lavoro",
+          text: "La società investe in beni tangibili: impianti energetici, macchine per il mining di Bitcoin, aziende agricole o immobili.",
         },
         payout: {
           title: "I progetti rendono, lei viene pagato",
-          text: "Alla fine di ogni ciclo viene calcolato un pagamento, autorizzato dal nostro team e accreditato a lei.",
+          text: "Alla fine di ogni ciclo, il suo pagamento viene calcolato, controllato dal nostro team, poi accreditato e annotato nel registro.",
         },
         term: {
           title: "Fine della durata: il suo capitale torna",
-          text: "Con l’ultimo pagamento, l’importo investito torna nel suo portafoglio. Prelevi a condizioni chiare.",
+          text: "Con l’ultimo pagamento, l’importo investito torna nel suo portafoglio. Prelevi a condizioni indicate in anticipo.",
         },
       },
       ledgerNote: {
-        strong: "Ogni movimento del suo denaro è nel suo registro",
+        strong: "Ogni movimento del suo denaro è datato nel suo registro",
         rest: " — il deposito, l’acquisto, ogni pagamento e ogni prelievo, con il saldo successivo.",
       },
     },
 
     machines: {
       title: "Scelga la società in cui lavora il suo denaro.",
-      intro: "Una macchina è la sua partecipazione in una società che svolge un tipo di attività: energia rinnovabile, agricoltura, immobiliare o mining di Bitcoin. Ciascuna mostra prezzo, tasso per ciclo e durata prima dell’acquisto.",
-      openAccountToInvest: "Apra un conto per investire",
+      intro: "Una macchina è la sua partecipazione in una società con una sola attività: energia rinnovabile, agricoltura, immobiliare o mining di Bitcoin. Prezzo, tasso per ciclo e durata sono mostrati prima dell’acquisto. Inizi in piccolo e scelga con piena consapevolezza.",
+      openAccountToInvest: "Apra un conto e investa",
       price: "Prezzo",
       annual: "≈ {rate}% all’anno — una stima, non una promessa",
       termCapital: "· il suo capitale viene restituito con l’ultimo pagamento",
@@ -1361,8 +1361,8 @@ export const landing: Namespace = {
     },
 
     energy: {
-      title: "Perché l’energia viene prima e come gestiamo il suo denaro.",
-      intro: "Il suo denaro non resta fermo. Il nostro settore di punta è l’energia: società che producono l’elettricità di cui la regione ha bisogno. Mining di Bitcoin, agricoltura e immobiliare completano l’offerta, secondo regole che può leggere e un registro che può controllare.",
+      title: "L’energia al primo posto, e regole chiare per il suo denaro.",
+      intro: "Il suo denaro non resta fermo. Il nostro settore di punta è l’energia: società che producono l’elettricità di cui la regione ha bisogno ogni giorno. Mining di Bitcoin, agricoltura e immobiliare completano l’offerta, con regole scritte nero su bianco e un registro che può controllare in qualsiasi momento.",
       imageAlt: "Un tecnico pulisce i pannelli solari in un impianto solare",
       points: {
         demand: {
@@ -1370,11 +1370,11 @@ export const landing: Namespace = {
           text: "Case, aziende agricole, cliniche e officine hanno bisogno di elettricità ogni giorno. In gran parte della regione un’elettricità affidabile resta fuori portata per molti. I progetti che colmano questo divario rispondono a un bisogno destinato a durare, e questo si addice a un capitale paziente, di lungo periodo.",
         },
         spread: {
-          title: "Il capitale è distribuito tra più settori",
+          title: "Più settori, e la scelta è sua",
           text: "Le macchine sono organizzate per categoria — solare, eolico, idroelettrico e biogas, oltre a mining di Bitcoin, agricoltura e immobiliare — così il capitale non resta legato a una sola attività, ed è lei a decidere dove va la sua quota. Questa ripartizione non elimina il rischio.",
         },
         authorised: {
-          title: "I pagamenti sono calcolati per ciclo e autorizzati da persone",
+          title: "Ogni pagamento calcolato, poi approvato dal nostro team",
           text: "Alla fine di ogni ciclo i pagamenti sono calcolati sul tasso di ciascuna macchina. Il nostro team esamina l’intera elaborazione, la verifica e la autorizza prima di qualsiasi accredito.",
         },
         ledger: {
@@ -1394,15 +1394,15 @@ export const landing: Namespace = {
     },
 
     earn: {
-      eyebrow: "Guadagnare qualcosa in più",
-      title: "Piccoli premi bonus, accanto alle sue macchine.",
+      eyebrow: "Guadagni qualcosa in più",
+      title: "Piccoli bonus extra, mentre le sue macchine lavorano.",
       imageAlt: "Una persona controlla il proprio conto sullo smartphone",
       videos: {
-        title: "Guardare brevi video",
+        title: "Guardi brevi video",
         text: "Guardi un video fino alla fine e un piccolo premio viene accreditato sul suo portafoglio, entro un limite giornaliero.",
       },
       tasks: {
-        title: "Completare attività semplici",
+        title: "Completi attività semplici",
         text: "Completi le attività pubblicate dal nostro team per un bonus una tantum, annotato nel suo registro come tutto il resto.",
       },
       note: "Sono piccoli extra. Le sue macchine restano il cuore del suo investimento.",
@@ -1412,23 +1412,23 @@ export const landing: Namespace = {
     faq: {
       eyebrow: "Domande",
       title: "Risposte chiare prima di investire.",
-      intro: "Ciò che si chiede più spesso prima di aprire un conto, rischi compresi.",
+      intro: "Le domande più frequenti prima di aprire un conto. Rischi compresi, senza giri di parole.",
       items: {
         where: {
           q: "Dove va il mio denaro?",
-          a: "Quando acquista una macchina, il suo denaro diventa una partecipazione in una società che svolge un tipo di attività: energia rinnovabile (solare, eolico, idroelettrico o biogas), agricoltura, immobiliare o mining di Bitcoin. Ogni macchina indica categoria e descrizione prima dell’acquisto. Sono i ricavi di questa attività a finanziare i pagamenti della macchina. Per una macchina di mining, il suo denaro contribuisce a pagare l’attrezzatura di mining e l’elettricità e la manutenzione di cui ha bisogno.",
+          a: "In un’attività reale che sceglie lei. Quando acquista una macchina, il suo denaro diventa una partecipazione in una società che svolge una sola attività: energia rinnovabile (solare, eolico, idroelettrico o biogas), agricoltura, immobiliare o mining di Bitcoin. Categoria e descrizione sono mostrate prima dell’acquisto. Sono i ricavi di questa attività a finanziare i pagamenti della macchina. Per una macchina di mining, il suo denaro contribuisce a pagare l’attrezzatura e l’elettricità e la manutenzione di cui ha bisogno.",
         },
         payouts: {
           q: "Come vengono calcolati i pagamenti?",
-          a: "Ogni ciclo paga il tasso della macchina sull’importo che lei ha investito. Dopo l’ultimo ciclo della durata, l’importo investito viene restituito insieme a quell’ultimo pagamento. Tassi e durate sono stabiliti per ogni macchina e mostrati prima dell’acquisto. Il nostro team esamina e autorizza ogni elaborazione dei pagamenti prima che venga accreditata sul suo portafoglio e scritta nel suo registro.",
+          a: "In modo semplice: ogni ciclo paga il tasso della macchina sull’importo che lei ha investito. Questo tasso è mostrato prima dell’acquisto e registrato nel momento in cui acquista. Dopo l’ultimo ciclo della durata, l’importo investito viene restituito insieme a quell’ultimo pagamento. Il nostro team controlla e autorizza ogni elaborazione dei pagamenti prima che venga accreditata sul suo portafoglio e scritta nel suo registro.",
         },
         deposit: {
           q: "Come effettuo un deposito?",
-          a: "Apra un conto, avvii un deposito dalla pagina Deposito e invii l’importo con MTN MoMo o Orange Money. Se paga dal numero registrato sul suo conto, il pagamento viene accreditato automaticamente all’arrivo; da un altro numero, lo conferma con l’ID transazione ricevuto via SMS. L’importo viene accreditato sul suo portafoglio in FCFA e registrato nel suo registro.",
+          a: "Apra un conto, avvii un deposito dalla pagina Deposito e invii l’importo con MTN MoMo o Orange Money. Se paga dal numero registrato sul suo conto, il pagamento viene riconosciuto e accreditato automaticamente all’arrivo; da un altro numero, le basta inserire l’ID transazione ricevuto via SMS. L’importo viene accreditato sul suo portafoglio in FCFA e annotato nel suo registro.",
         },
         withdraw: {
           q: "Quando posso prelevare e quanto costa?",
-          a: "Può richiedere un prelievo dal saldo del suo portafoglio. La commissione, gli importi minimo e massimo e ogni condizione, come i giorni in cui i prelievi sono aperti, sono indicati nel suo conto, e la commissione esatta è mostrata prima della conferma. Un membro del nostro team esamina ogni richiesta prima che il denaro venga inviato.",
+          a: "Lei richiede un prelievo dal saldo del suo portafoglio, a condizioni indicate in anticipo. La commissione, gli importi minimo e massimo e i giorni in cui i prelievi sono aperti sono indicati nel suo conto, e la commissione esatta è mostrata prima della conferma. Un membro del nostro team controlla ogni richiesta prima che il denaro venga inviato.",
         },
         guarantee: {
           q: "Il mio capitale è garantito?",
@@ -1436,14 +1436,14 @@ export const landing: Namespace = {
         },
         follow: {
           q: "Come seguo il mio investimento?",
-          a: "Il suo conto mostra ogni macchina che possiede, a che punto è del ciclo in corso e quando è previsto il prossimo pagamento, insieme al saldo del portafoglio. Il registro elenca ogni movimento — depositi, acquisti, pagamenti, bonus e prelievi — con il saldo dopo ciascuno.",
+          a: "In qualsiasi momento, dal suo conto: ogni macchina che possiede, a che punto è del suo ciclo e quando è previsto il prossimo pagamento, insieme al saldo del portafoglio. Il registro elenca ogni movimento — depositi, acquisti, pagamenti, bonus e prelievi — con il saldo dopo ciascuno.",
         },
       },
     },
 
     closing: {
       title: "Metta il suo denaro al servizio dell’energia di cui l’Africa ha bisogno.",
-      text: "Apra un conto, legga le condizioni di ogni macchina e investa solo quando si sente pronto. Depositi con Mobile Money; segua ogni franco nel suo registro.",
+      text: "Apra il suo conto, confronti le macchine e inizi con quella più adatta a lei, quando si sente pronto. Depositi con Mobile Money; segua ogni franco nel suo registro.",
     },
 
     footer: {

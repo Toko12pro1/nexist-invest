@@ -8,6 +8,8 @@ import { createClient } from "@/lib/supabase/client";
 import { DEFAULT_COUNTRY, phoneAuthEmail, toE164, type Country } from "@/lib/phone";
 import AuthShell from "../_components/AuthShell";
 import { FieldError, FormAlert, PasswordField, PhoneField, Spinner } from "../_components/fields";
+import { PasswordStrength, ProgressLamps } from "../_components/Lamps";
+import motion from "../_components/authMotion.module.css";
 
 type FieldKey = "fullName" | "phone" | "password" | "risk";
 type FieldErrors = Partial<Record<FieldKey, string>>;
@@ -101,10 +103,22 @@ export default function RegisterPage() {
     setLoading(false);
   }
 
+  // Progress lamps use the same rules as the submit check above.
+  const lamps = [
+    { key: "name", label: t("auth.lamps.name"), done: fullName.trim().replace(/\s+/g, " ").length >= 2 },
+    { key: "phone", label: t("auth.lamps.phone"), done: toE164(country.dial, phone) !== null },
+    { key: "password", label: t("auth.lamps.password"), done: password.length >= MIN_PASSWORD },
+    { key: "risk", label: t("auth.lamps.risk"), done: acceptedRisk },
+  ];
+  const allLit = lamps.every((lamp: { done: boolean }) => lamp.done);
+
   return (
-    <AuthShell visualHeadline={t("auth.register.visualHeadline")}>
+    <AuthShell variant="register" visualHeadline={t("auth.register.visualHeadline")}>
       <h1 className="text-[1.85rem] font-semibold leading-tight tracking-tight text-metal-900">{t("auth.register.title")}</h1>
       <p className="mt-2 text-metal-500">{t("auth.register.subtitle")}</p>
+      <div className="mt-6">
+        <ProgressLamps items={lamps} />
+      </div>
 
       <div className="mt-8">
         {notice && <FormAlert tone={notice.tone}>{notice.text}</FormAlert>}
@@ -153,6 +167,7 @@ export default function RegisterPage() {
               clearError("password");
             }}
             autoComplete="new-password"
+            meter={<PasswordStrength password={password} min={MIN_PASSWORD} />}
             placeholder={t("auth.register.passwordPlaceholder", { min: MIN_PASSWORD })}
             hint={t("auth.register.passwordHint", { min: MIN_PASSWORD })}
             error={fieldErrors.password}
@@ -216,9 +231,30 @@ export default function RegisterPage() {
               </span>
             </label>
             <FieldError id="acceptRisk-error">{fieldErrors.risk}</FieldError>
+            {/* Outside the label, so following a link never ticks the box. */}
+            <p className="mt-2 text-xs leading-relaxed text-metal-500">
+              {t("auth.register.legalLead")}{" "}
+              <Link
+                href="/legal/risks"
+                className="rounded-sm font-medium text-emerald-700 underline decoration-emerald-600/30 underline-offset-2 hover:text-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+              >
+                {t("legal.common.risksLink")}
+              </Link>
+              {" · "}
+              <Link
+                href="/legal/privacy"
+                className="rounded-sm font-medium text-emerald-700 underline decoration-emerald-600/30 underline-offset-2 hover:text-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+              >
+                {t("legal.common.privacyLink")}
+              </Link>
+            </p>
           </div>
 
-          <button type="submit" disabled={loading} className="l-btn-primary min-h-12 w-full">
+          <button
+            type="submit"
+            disabled={loading}
+            className={`l-btn-primary min-h-12 w-full ${allLit && !loading ? motion.sheen : ""}`}
+          >
             {loading ? (
               <>
                 <Spinner />

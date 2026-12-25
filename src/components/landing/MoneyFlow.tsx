@@ -76,7 +76,7 @@ export default function MoneyFlow() {
                     <span
                       className={`relative flex h-14 w-14 items-center justify-center rounded-full ring-1 ${
                         payout || last
-                          ? "bg-emerald-600 text-white ring-emerald-700 shadow-[0_10px_24px_-10px_rgba(4,120,87,0.6)]"
+                          ? "nx-glow bg-emerald-600 text-white ring-emerald-700 shadow-[0_10px_24px_-10px_rgba(4,120,87,0.6)]"
                           : "bg-white text-emerald-700 ring-metal-200 shadow-[0_6px_18px_-10px_rgba(27,33,40,0.35)]"
                       }`}
                     >

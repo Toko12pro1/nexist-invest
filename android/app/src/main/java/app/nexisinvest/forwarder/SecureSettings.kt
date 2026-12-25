@@ -7,7 +7,7 @@ import androidx.security.crypto.MasterKey
 import java.util.UUID
 
 /**
- * The owner's server address, shared secret, device id and sender allowlist.
+ * The owner's server address, shared secret, device id, sender allowlist and SIM country.
  *
  * Stored in [EncryptedSharedPreferences] (AES-256, key held in the Android keystore). None of
  * these values are ever hardcoded, logged or committed — the owner types them into the settings
@@ -43,6 +43,13 @@ class SecureSettings private constructor(
     val senderAllowlist: List<String>
         get() = SenderAllowlist.parse(senderAllowlistRaw)
 
+    /** ISO code of the country of this SIM (one of [Countries.CFA]); "CM" until changed. */
+    var country: String
+        get() = Countries.normalize(prefs.getString(KEY_COUNTRY, null))
+        set(value) {
+            prefs.edit().putString(KEY_COUNTRY, Countries.normalize(value)).apply()
+        }
+
     /** A random UUID created once, on first read, and kept for the life of the install. */
     val deviceId: String
         get() {
@@ -65,6 +72,7 @@ class SecureSettings private constructor(
         private const val KEY_SERVER_URL = "server_url"
         private const val KEY_SHARED_SECRET = "shared_secret"
         private const val KEY_ALLOWLIST = "sender_allowlist"
+        private const val KEY_COUNTRY = "sim_country"
         private const val KEY_DEVICE_ID = "device_id"
 
         @Volatile

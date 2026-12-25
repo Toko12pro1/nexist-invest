@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { countryFromPayload, getCountrySmsConfig } from "@/lib/sms/parsers";
 import { verifyForwarderSignature } from "@/lib/sms/signature";
 
 export const runtime = "nodejs";
@@ -10,6 +11,12 @@ export const dynamic = "force-dynamic";
  * with the same HMAC signature as /api/sms. Admin > Payments turns the last
  * ping into "Forwarder last seen X minutes ago", which is the only way the
  * owner would notice a phone that is off, out of credit or out of battery.
+ *
+ * Body: {"deviceId","appVersion","battery","queuedCount","country"?,"note"?}
+ * `country` (ISO2 of the SIM, APK 1.2.0+; "CM" when missing) is stored in
+ * sms_device_heartbeats.note as "country=XX", followed by "; <note>" when the
+ * app sends one. The reply echoes the country and whether the server has SMS
+ * parsers for it, which the app shows under "Last heartbeat".
  */
 
 type Heartbeat = {
@@ -17,6 +24,7 @@ type Heartbeat = {
   appVersion?: unknown;
   battery?: unknown;
   queuedCount?: unknown;
+  country?: unknown;
   note?: unknown;
 };
 
@@ -55,6 +63,9 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ ok: true, handled: false, reason: "invalid_json" });
   }
+  if (payload === null || typeof payload !== "object") {
+    return NextResponse.json({ ok: true, handled: false, reason: "invalid_json" });
+  }
 
   const deviceId = asText(payload.deviceId, 128);
   if (!deviceId) {
@@ -68,13 +79,16 @@ export async function POST(request: Request) {
 
   const battery = asInt(payload.battery);
   const queued = asInt(payload.queuedCount);
+  const country = countryFromPayload(payload.country);
+  const appNote = asText(payload.note, 180);
+  const note = `country=${country ?? "invalid"}` + (appNote ? `; ${appNote}` : "");
 
   const { error } = await admin.rpc("sms_record_heartbeat", {
     p_device_id: deviceId,
     p_app_version: asText(payload.appVersion, 40),
     p_battery: battery !== null && battery >= 0 && battery <= 100 ? battery : null,
     p_queued_count: queued !== null && queued >= 0 ? queued : null,
-    p_note: asText(payload.note, 200),
+    p_note: note.slice(0, 200),
   });
 
   if (error) {
@@ -90,5 +104,10 @@ export async function POST(request: Request) {
     console.error("[api/sms/heartbeat] sms_flag_stale_payments failed:", flagError.message);
   }
 
-  return NextResponse.json({ ok: true, handled: true });
+  return NextResponse.json({
+    ok: true,
+    handled: true,
+    country,
+    countrySupported: country !== null && getCountrySmsConfig(country) !== null,
+  });
 }

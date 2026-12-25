@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.widget.ArrayAdapter
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -53,6 +54,7 @@ class MainActivity : AppCompatActivity() {
         binding.serverUrlInput.setText(settings.serverUrl)
         binding.sharedSecretInput.setText(settings.sharedSecret)
         binding.allowlistInput.setText(SenderAllowlist.format(settings.senderAllowlist))
+        setUpCountrySpinner(settings.country)
         binding.testSenderInput.setText(Samples.MTN_SENDER)
         binding.testBodyInput.setText(Samples.MTN_MOMO)
 
@@ -98,10 +100,12 @@ class MainActivity : AppCompatActivity() {
         settings.serverUrl = url
         settings.sharedSecret = binding.sharedSecretInput.text?.toString().orEmpty()
         settings.senderAllowlistRaw = binding.allowlistInput.text?.toString().orEmpty()
+        settings.country = Countries.isoAt(binding.countrySpinner.selectedItemPosition)
 
         // Echo back what was actually stored, so the owner can see it was cleaned up.
         binding.serverUrlInput.setText(settings.serverUrl)
         binding.allowlistInput.setText(SenderAllowlist.format(settings.senderAllowlist))
+        binding.countrySpinner.setSelection(Countries.indexOf(settings.country))
 
         toast(getString(R.string.saved))
 
@@ -111,6 +115,17 @@ class MainActivity : AppCompatActivity() {
             ForwardWorker.enqueue(this)
         }
         refreshStatus()
+    }
+
+    private fun setUpCountrySpinner(selectedIso: String) {
+        val adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_item,
+            Countries.CFA.map { it.label }
+        )
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        binding.countrySpinner.adapter = adapter
+        binding.countrySpinner.setSelection(Countries.indexOf(selectedIso))
     }
 
     private fun copyDeviceId() {
@@ -225,7 +240,7 @@ class MainActivity : AppCompatActivity() {
                 Http.postSigned(
                     Endpoints.sms(settings.serverUrl),
                     settings.sharedSecret,
-                    message.jsonBody(settings.deviceId)
+                    message.jsonBody(settings.deviceId, settings.country)
                 )
             }
             binding.statusTestResult.text =

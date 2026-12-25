@@ -47,6 +47,7 @@ export default function NexisLogo({ tone = "graphite", animate = false, showInve
     <svg
       viewBox={showInvest ? "-6 22 336 194" : "-6 22 336 146"}
       className={`${styles.logo} ${className}`}
+      data-tone={tone}
       role="img"
       aria-label="Nexis Invest"
       xmlns="http://www.w3.org/2000/svg"
@@ -54,13 +55,14 @@ export default function NexisLogo({ tone = "graphite", animate = false, showInve
       <title>Nexis Invest</title>
       <defs>
         <linearGradient id={metal} x1="0" y1="88" x2="0" y2="212" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor={top} />
-          <stop offset="0.45" stopColor={mid} />
-          <stop offset="1" stopColor={bottom} />
+          {/* Classes let dark mode re-tint a graphite logo to silver (NexisLogo.module.css). */}
+          <stop className={styles.stopTop} offset="0" stopColor={top} />
+          <stop className={styles.stopMid} offset="0.45" stopColor={mid} />
+          <stop className={styles.stopBottom} offset="1" stopColor={bottom} />
         </linearGradient>
         <linearGradient id={sheen} x1="0" y1="0" x2="1" y2="0">
           <stop offset="0" stopColor="#fff" stopOpacity="0" />
-          <stop offset="0.5" stopColor="#fff" stopOpacity="0.85" />
+          <stop className={styles.sheenStop} offset="0.5" stopColor="#fff" stopOpacity="0.85" />
           <stop offset="1" stopColor="#fff" stopOpacity="0" />
         </linearGradient>
         <clipPath id={clip}>

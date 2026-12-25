@@ -4,14 +4,18 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import NexisLogo from "@/components/brand/NexisLogo";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
+import ThemeToggle from "@/components/ThemeToggle";
 import { useT } from "@/i18n/LanguageProvider";
 import { Icon } from "./icons";
 
+/* Section links start with "/" so they also work from other public pages such as /markets;
+   on the home page they stay same-document jumps (no reload). */
 const NAV_LINKS = [
-  { href: "#how-it-works", key: "common.nav.howItWorks" },
-  { href: "#machines", key: "common.nav.machines" },
-  { href: "#renewable-energy", key: "common.nav.renewableEnergy" },
-  { href: "#faq", key: "common.nav.faq" },
+  { href: "/#how-it-works", key: "common.nav.howItWorks" },
+  { href: "/#machines", key: "common.nav.machines" },
+  { href: "/#renewable-energy", key: "common.nav.renewableEnergy" },
+  { href: "/markets", key: "common.nav.markets" },
+  { href: "/#faq", key: "common.nav.faq" },
 ];
 
 type NavLink = (typeof NAV_LINKS)[number];
@@ -80,6 +84,9 @@ export default function Header() {
 
         <div className="flex items-center gap-2 sm:gap-3">
           <LanguageSwitcher className="hidden sm:block" />
+          <div className="hidden sm:flex">
+            <ThemeToggle />
+          </div>
           <Link href="/login" className="l-btn-ghost hidden px-4 py-2 text-sm sm:inline-flex">
             {t("common.action.signIn")}
           </Link>
@@ -119,7 +126,10 @@ export default function Header() {
             <Link href="/login" className="l-btn-ghost w-full" onClick={() => setOpen(false)}>
               {t("common.action.signIn")}
             </Link>
-            <LanguageSwitcher />
+            <div className="flex items-center gap-3">
+              <LanguageSwitcher />
+              <ThemeToggle />
+            </div>
           </div>
         </nav>
       </div>

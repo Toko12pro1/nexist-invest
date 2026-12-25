@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney, formatDateTime, statusColor, bpsToPercent } from "@/lib/utils";
 import { COUNTRIES, DEFAULT_COUNTRY, formatPhone, toE164 } from "@/lib/phone";
@@ -50,6 +50,34 @@ function splitPhone(e164: string | null | undefined): { dial: string; national: 
   return { dial: country.dial, national: formatPhone(e164).slice(country.dial.length + 2) };
 }
 
+/** Rows fade in one after another; the stagger stops after 12 rows. */
+const rowStyle = (i: number): CSSProperties => ({ "--nx-i": Math.min(i, 12) }) as CSSProperties;
+
+function Bone({ className }: { className: string }) {
+  return <span aria-hidden="true" className={`nx-skeleton block ${className}`} />;
+}
+
+/** Same shape as the history table, so nothing jumps when the rows arrive. */
+function HistorySkeleton() {
+  return (
+    <div className="card !p-0" aria-hidden="true">
+      <div className="flex gap-6 px-4 py-3 border-b border-metal-100">
+        {[0, 1, 2, 3].map((i: number) => (
+          <Bone key={i} className="h-2.5 w-14 rounded-full" />
+        ))}
+      </div>
+      {[0, 1, 2].map((i: number) => (
+        <div key={i} className="flex items-center justify-between gap-4 px-4 py-4 border-b border-metal-100 last:border-0">
+          <Bone className="h-3.5 w-28 rounded-full" />
+          <Bone className="h-3.5 w-20 rounded-full" />
+          <span aria-hidden="true" className="nx-skeleton hidden sm:block h-3.5 w-24 rounded-full" />
+          <Bone className="h-5 w-16 rounded-full" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function WithdrawPage() {
   const t = useT();
   const [amount, setAmount] = useState("");
@@ -59,7 +87,8 @@ export default function WithdrawPage() {
   const [accepted, setAccepted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState(false);
+  const [success, setSuccess] = useState<{ amountCents: number; method: string; account: string } | null>(null);
+  const [dataLoaded, setDataLoaded] = useState(false);
   const [withdrawals, setWithdrawals] = useState<any[]>([]);
   const [methods, setMethods] = useState<PayoutMethod[]>([]);
   const [methodsLoaded, setMethodsLoaded] = useState(false);
@@ -83,6 +112,8 @@ export default function WithdrawPage() {
       supabase.from("profiles").select("phone").eq("id", user.id).single(),
     ]);
 
+    const failed = rulesRes.error || withdrawalsRes.error;
+    if (failed) setError(friendlyError(t, failed));
     setRules(rulesRes.data);
     setBalance(walletRes.data?.balance_cents || 0);
     setWithdrawals(withdrawalsRes.data || []);
@@ -91,6 +122,7 @@ export default function WithdrawPage() {
     setMethods(list);
     setPayoutMethod((prev: string) => (list.some((m) => m.code === prev) ? prev : list[0]?.code ?? prev));
     setMethodsLoaded(true);
+    setDataLoaded(true);
 
     // Prefill the payout number with the user's own phone, once, so a later
     // reload (after a successful request) never overwrites what they typed.
@@ -111,7 +143,7 @@ export default function WithdrawPage() {
     e.preventDefault();
     if (!rules) return;
     setError("");
-    setSuccess(false);
+    setSuccess(null);
 
     if (cents < rules.min_cents) { setError(t("app.withdraw.errorMin", { amount: formatMoney(rules.min_cents) })); return; }
     if (cents > rules.max_cents) { setError(t("app.withdraw.errorMax", { amount: formatMoney(rules.max_cents) })); return; }
@@ -137,7 +169,8 @@ export default function WithdrawPage() {
 
     if (rpcError) { setError(friendlyError(t, rpcError)); setLoading(false); return; }
 
-    setSuccess(true);
+    // The fee is settled server-side (a promo code may waive it), so only the request itself is echoed back.
+    setSuccess({ amountCents: cents, method: payoutMethod, account: payoutAccount });
     setAmount("");
     setPromoCode("");
     setAccepted(false);
@@ -157,15 +190,55 @@ export default function WithdrawPage() {
           <div className="card">
             <div className="mb-6 rounded-xl bg-metal-50 border border-metal-100 px-4 py-3.5 flex items-center justify-between gap-4">
               <span className="text-sm text-metal-500">{t("app.withdraw.availableBalance")}</span>
-              <span className="text-lg font-semibold text-metal-900 tabular-nums">{formatMoney(balance)}</span>
+              {dataLoaded ? (
+                <span className="text-lg font-semibold text-metal-900 tabular-nums animate-nx-fade">{formatMoney(balance)}</span>
+              ) : (
+                <span role="status" className="flex items-center">
+                  <span className="sr-only">{t("common.status.loading")}</span>
+                  <Bone className="h-5 w-28 rounded-lg bg-metal-200/70" />
+                </span>
+              )}
             </div>
 
             {success && (
-              <div role="status" className="mb-6 flex gap-3 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-800">
-                <svg className="w-5 h-5 shrink-0 text-emerald-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-                <span>{t("app.withdraw.success")}</span>
+              <div role="status" className="relative mb-6 overflow-hidden rounded-xl border border-emerald-200 bg-emerald-50 p-4 animate-nx-rise">
+                <div className="flex gap-3">
+                  <span className="relative mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center">
+                    {/* One soft ring, then still: a calm confirmation, not a celebration. */}
+                    <span aria-hidden="true" className="absolute inset-0 rounded-full bg-emerald-500/30 opacity-0 animate-nx-pulse-ring" style={{ animationIterationCount: 1, animationDelay: "150ms" }} />
+                    <span className="relative flex h-8 w-8 items-center justify-center rounded-full bg-emerald-700 text-white animate-nx-fade">
+                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4} aria-hidden="true">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                      </svg>
+                    </span>
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-emerald-900">{t("app.withdraw.successTitle")}</p>
+                    <p className="mt-0.5 text-sm leading-relaxed text-emerald-800">{t("app.withdraw.success")}</p>
+                    <dl className="mt-3 space-y-1.5 border-t border-emerald-200/70 pt-3 text-sm">
+                      <div className="flex justify-between gap-4">
+                        <dt className="text-emerald-800/80">{t("app.withdraw.feeAmount")}</dt>
+                        <dd className="font-semibold tabular-nums text-emerald-900">{formatMoney(success.amountCents)}</dd>
+                      </div>
+                      <div className="flex justify-between gap-4">
+                        <dt className="text-emerald-800/80">{t("app.withdraw.colPaidTo")}</dt>
+                        <dd className="text-right text-emerald-900">
+                          {methodLabel(success.method, methods, t)} · <span className="tabular-nums">{formatPhone(success.account)}</span>
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSuccess(null)}
+                    aria-label={t("common.action.close")}
+                    className="-m-1 h-8 w-8 shrink-0 rounded-lg text-emerald-800/70 transition-colors hover:bg-emerald-100 hover:text-emerald-900 flex items-center justify-center"
+                  >
+                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                  </button>
+                </div>
               </div>
             )}
             {error && (
@@ -202,8 +275,8 @@ export default function WithdrawPage() {
                 <legend className="label">{t("app.withdraw.receiveOn")}</legend>
                 {!methodsLoaded ? (
                   <div className="grid grid-cols-2 gap-3" aria-hidden="true">
-                    <div className="h-[84px] rounded-xl bg-metal-50 border border-metal-100 animate-pulse" />
-                    <div className="h-[84px] rounded-xl bg-metal-50 border border-metal-100 animate-pulse" />
+                    <Bone className="h-[84px] rounded-xl" />
+                    <Bone className="h-[84px] rounded-xl" />
                   </div>
                 ) : methods.length === 0 ? (
                   <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-800">
@@ -326,15 +399,17 @@ export default function WithdrawPage() {
 
         <div className="lg:col-span-3">
           <h2 className="text-sm font-semibold text-metal-900 mb-4">{t("app.withdraw.historyTitle")}</h2>
-          {withdrawals.length === 0 ? (
-            <div className="card text-center py-10">
-              <div className="mx-auto mb-3 w-11 h-11 rounded-full bg-metal-50 text-metal-500 flex items-center justify-center">
+          {!dataLoaded ? (
+            <HistorySkeleton />
+          ) : withdrawals.length === 0 ? (
+            <div className="card text-center py-12 animate-nx-rise">
+              <div className="mx-auto mb-4 w-12 h-12 rounded-full bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/10 flex items-center justify-center">
                 <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
                 </svg>
               </div>
-              <p className="text-sm font-medium text-metal-900">{t("app.withdraw.historyEmptyTitle")}</p>
-              <p className="text-sm text-metal-500 mt-1">{t("app.withdraw.historyEmptyBody")}</p>
+              <p className="text-sm font-semibold text-metal-900">{t("app.withdraw.historyEmptyTitle")}</p>
+              <p className="text-sm text-metal-500 mt-1 max-w-sm mx-auto">{t("app.withdraw.historyEmptyBody")}</p>
             </div>
           ) : (
             <div className="card !p-0 table-container">
@@ -350,8 +425,8 @@ export default function WithdrawPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {withdrawals.map((w) => (
-                    <tr key={w.id}>
+                  {withdrawals.map((w, i: number) => (
+                    <tr key={w.id} className="nx-stagger-fade" style={rowStyle(i)}>
                       <td className="whitespace-nowrap">{formatDateTime(w.created_at)}</td>
                       <td className="font-semibold text-metal-900 whitespace-nowrap tabular-nums">{formatMoney(w.amount_cents)}</td>
                       <td className="text-red-700 whitespace-nowrap tabular-nums">{formatMoney(w.fee_cents)}</td>

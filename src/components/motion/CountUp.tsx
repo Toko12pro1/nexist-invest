@@ -6,6 +6,8 @@ import { prefersReducedMotion, useCreatedOnClient, useIsoLayoutEffect } from "./
 type CountUpProps = {
   /** The real value to show (money: cents). Only ever animates towards this. */
   value: number;
+  /** Where the count starts (default 0). Remount with `key={value}` and the old value here to tween a change. */
+  from?: number;
   format: (value: number) => string;
   durationMs?: number;
   delayMs?: number;
@@ -17,18 +19,19 @@ type CountUpProps = {
 const played = new Set<string>();
 
 /**
- * Counts a number up from zero to its real value once, then stays still.
+ * Counts a number up from zero (or `from`) to its real value once, then stays still.
  * The final value is always in the DOM (invisible while counting) so it reserves the
  * width, is what screen readers announce, and is what renders without JavaScript
  * or with reduced motion.
  */
-export default function CountUp({ value, format, durationMs = 1000, delayMs = 0, onceKey, className = "" }: CountUpProps) {
+export default function CountUp({ value, from = 0, format, durationMs = 1000, delayMs = 0, onceKey, className = "" }: CountUpProps) {
   const createdOnClient = useCreatedOnClient();
   const [shown, setShown] = useState<number | null>(null);
 
   useIsoLayoutEffect(() => {
     const target = value;
-    if (!createdOnClient || target === 0 || prefersReducedMotion() || typeof requestAnimationFrame !== "function") return;
+    const origin = from;
+    if (!createdOnClient || target === origin || prefersReducedMotion() || typeof requestAnimationFrame !== "function") return;
     if (onceKey) {
       if (played.has(onceKey)) return;
       played.add(onceKey);
@@ -37,7 +40,7 @@ export default function CountUp({ value, format, durationMs = 1000, delayMs = 0,
     let frame = 0;
     let start = -1;
     let done = false;
-    setShown(0);
+    setShown(origin);
 
     const tick = (now: number) => {
       if (start < 0) start = now + delayMs;
@@ -48,7 +51,7 @@ export default function CountUp({ value, format, durationMs = 1000, delayMs = 0,
         return;
       }
       const eased = 1 - Math.pow(1 - progress, 3); // ease-out cubic: settles gently
-      setShown(Math.round(target * eased));
+      setShown(Math.round(origin + (target - origin) * eased));
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);

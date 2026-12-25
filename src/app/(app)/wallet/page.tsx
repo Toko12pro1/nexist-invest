@@ -5,6 +5,8 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney, formatDateTime } from "@/lib/utils";
 import { useT } from "@/i18n/LanguageProvider";
+import { friendlyError } from "@/lib/friendly-error";
+import CountUp from "@/components/motion/CountUp";
 
 interface LedgerEntry {
   id: number;
@@ -74,10 +76,12 @@ export default function WalletPage() {
   const [entries, setEntries] = useState<LedgerEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("all");
+  const [loadError, setLoadError] = useState("");
 
   useEffect(() => { load(); }, []);
 
   async function load() {
+    setLoadError("");
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
@@ -87,6 +91,10 @@ export default function WalletPage() {
       supabase.from("ledger_entries").select("*").eq("user_id", user.id).order("created_at", { ascending: false }).limit(100),
     ]);
 
+    // Never show a misleading zero balance or empty ledger when the read failed.
+    // PGRST116 = no wallet row yet, which simply means a zero balance.
+    const failed = (walletRes.error && walletRes.error.code !== "PGRST116" ? walletRes.error : null) || ledgerRes.error;
+    if (failed) setLoadError(friendlyError(t, failed));
     setBalance(walletRes.data?.balance_cents || 0);
     setEntries(ledgerRes.data || []);
     setLoading(false);
@@ -111,11 +119,35 @@ export default function WalletPage() {
     );
   }
 
+  if (loadError) {
+    return (
+      <div>
+        {header}
+        <div role="alert" className="card max-w-lg text-center py-10 animate-nx-rise">
+          <div className="mx-auto mb-3 w-11 h-11 rounded-full bg-amber-50 text-amber-700 ring-1 ring-amber-600/15 flex items-center justify-center">
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
+            </svg>
+          </div>
+          <p className="text-sm font-medium text-metal-900">{t("app.wallet.loadErrorTitle")}</p>
+          <p className="text-sm text-metal-500 mt-1 mb-5">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => { setLoading(true); load(); }}
+            className="btn-secondary text-sm !py-2.5 !px-5"
+          >
+            {t("common.action.retry")}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div>
       {header}
 
-      <div className="card mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5 animate-nx-fade">
+      <div className="card mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5 animate-nx-rise">
         <div className="flex items-center gap-4">
           <span className="w-11 h-11 shrink-0 rounded-xl bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/10 flex items-center justify-center">
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} aria-hidden="true">
@@ -124,7 +156,9 @@ export default function WalletPage() {
           </span>
           <div>
             <div className="text-xs font-medium text-metal-500 uppercase tracking-wider mb-1">{t("app.wallet.currentBalance")}</div>
-            <div className="text-3xl font-semibold tracking-tight tabular-nums text-metal-900">{formatMoney(balance)}</div>
+            <div className="text-3xl font-semibold tracking-tight tabular-nums text-metal-900">
+              <CountUp value={balance} format={formatMoney} onceKey="wallet-balance" delayMs={120} durationMs={900} />
+            </div>
           </div>
         </div>
         <div className="flex gap-3">
@@ -151,15 +185,21 @@ export default function WalletPage() {
       </div>
 
       {filtered.length === 0 ? (
-        <div className="card text-center py-10">
-          <div className="mx-auto mb-3 w-11 h-11 rounded-full bg-metal-50 text-metal-500 flex items-center justify-center">
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 12h16.5m-16.5 3.75h16.5M3.75 19.5h16.5M5.625 4.5h12.75a1.875 1.875 0 010 3.75H5.625a1.875 1.875 0 010-3.75z" />
-            </svg>
+        <div className="card text-center py-12 animate-nx-rise" style={{ animationDelay: "120ms" }}>
+          <div className="relative mx-auto mb-4 w-12 h-12">
+            <span aria-hidden="true" className="absolute inset-0 rounded-full bg-emerald-50 ring-1 ring-emerald-600/10" />
+            <span className="relative flex w-12 h-12 items-center justify-center text-emerald-700">
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 12h16.5m-16.5 3.75h16.5M3.75 19.5h16.5M5.625 4.5h12.75a1.875 1.875 0 010 3.75H5.625a1.875 1.875 0 010-3.75z" />
+              </svg>
+            </span>
           </div>
-          <p className="text-sm font-medium text-metal-900">{t("app.wallet.emptyTitle")}</p>
-          <p className="text-sm text-metal-500 mt-1 mb-5">{t("app.wallet.emptyBody")}</p>
-          <Link href="/deposit" className="btn-primary inline-block text-sm !py-2.5 !px-5">{t("app.wallet.emptyCta")}</Link>
+          <p className="text-sm font-semibold text-metal-900">{t("app.wallet.emptyTitle")}</p>
+          <p className="text-sm text-metal-500 mt-1 mb-6 max-w-sm mx-auto">{t("app.wallet.emptyBody")}</p>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+            <Link href="/deposit" className="btn-primary inline-block text-sm !py-2.5 !px-5">{t("app.wallet.emptyCta")}</Link>
+            <Link href="/machines" className="btn-secondary inline-block text-sm !py-2.5 !px-5">{t("app.machines.mineEmptyCta")}</Link>
+          </div>
         </div>
       ) : (
         <div className="card !p-0 table-container">

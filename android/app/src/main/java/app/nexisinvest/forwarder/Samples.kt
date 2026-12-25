@@ -3,8 +3,9 @@ package app.nexisinvest.forwarder
 /**
  * Payment messages in the real MTN / Orange formats, with fake numbers, names and transaction
  * ids, used by the "Paste sample" buttons so the owner can test end to end without waiting for a
- * customer to pay. The Orange sample pays 699000002, so add +237699000002 to MERCHANT_MSISDNS
- * (or edit the pasted text to your merchant number) for it to be accepted.
+ * customer to pay. Both are Cameroon formats (set "Country of this SIM" to Cameroon). The Orange
+ * sample pays 699000002, so it is only accepted when that is the Orange Money number in Admin >
+ * Settings (or edit the pasted text to your merchant number).
  *
  * They live in Kotlin rather than strings.xml because they contain `%` and apostrophes, which
  * the resource compiler treats as format directives and escapes.

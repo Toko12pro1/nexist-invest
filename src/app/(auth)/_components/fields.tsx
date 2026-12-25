@@ -2,7 +2,8 @@
 
 import { useState, type ReactNode } from "react";
 import { useT } from "@/i18n/LanguageProvider";
-import { COUNTRIES, DEFAULT_COUNTRY, flagEmoji, type Country } from "@/lib/phone";
+import type { Country } from "@/lib/phone";
+import CountryPicker from "./CountryPicker";
 
 /**
  * Translated country name for the dial-code picker. `t()` returns the key when a
@@ -68,36 +69,20 @@ export function PhoneField({ id, label, country, onCountryChange, value, onChang
     <div>
       <label htmlFor={id} className="l-label">{label}</label>
       <div
-        className={`flex min-h-12 overflow-hidden rounded-xl border bg-white shadow-sm shadow-metal-900/5 transition duration-150 focus-within:ring-4 ${
+        className={`flex min-h-12 rounded-xl border bg-white shadow-sm shadow-metal-900/5 transition duration-150 focus-within:ring-4 ${
           error
             ? "border-red-400 focus-within:border-red-500 focus-within:ring-red-500/15"
             : "border-metal-200 focus-within:border-emerald-600 focus-within:ring-emerald-600/15"
         }`}
       >
-        <div className="relative flex shrink-0 border-r border-metal-200">
-          <select
+        {/* No overflow-hidden on this frame: the picker's popover opens below it. */}
+        <div className="flex shrink-0 border-r border-metal-200">
+          <CountryPicker
             id={`${id}-country`}
-            aria-label={t("auth.field.countryCode")}
-            value={country.iso}
-            onChange={(e) => onCountryChange(COUNTRIES.find((c) => c.iso === e.target.value) ?? DEFAULT_COUNTRY)}
-            className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0"
-          >
-            {COUNTRIES.map((c: Country) => (
-              <option key={c.iso} value={c.iso}>
-                {flagEmoji(c.iso)} {countryName(t, c)} (+{c.dial})
-              </option>
-            ))}
-          </select>
-          <span
-            className="pointer-events-none flex items-center gap-1.5 pl-3.5 pr-2.5 text-metal-900 peer-focus-visible:bg-metal-50"
-            aria-hidden="true"
-          >
-            <span className="text-lg leading-none">{flagEmoji(country.iso)}</span>
-            <span className="text-[0.95rem] font-medium tabular-nums">+{country.dial}</span>
-            <svg className="h-4 w-4 text-metal-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
-            </svg>
-          </span>
+            country={country}
+            onChange={onCountryChange}
+            getName={(c: Country) => countryName(t, c)}
+          />
         </div>
         <input
           id={id}
@@ -129,9 +114,11 @@ type PasswordFieldProps = {
   hint?: string;
   placeholder?: string;
   labelAside?: ReactNode;
+  /** Optional live indicator shown right under the input (e.g. a strength bar). */
+  meter?: ReactNode;
 };
 
-export function PasswordField({ id, label, value, onChange, autoComplete, error, hint, placeholder, labelAside }: PasswordFieldProps) {
+export function PasswordField({ id, label, value, onChange, autoComplete, error, hint, placeholder, labelAside, meter }: PasswordFieldProps) {
   const t = useT();
   const [visible, setVisible] = useState(false);
   const errorId = `${id}-error`;
@@ -175,6 +162,7 @@ export function PasswordField({ id, label, value, onChange, autoComplete, error,
           )}
         </button>
       </div>
+      {meter}
       {hint && !error && <p id={hintId} className="mt-1.5 text-sm text-metal-500">{hint}</p>}
       <FieldError id={errorId}>{error}</FieldError>
     </div>

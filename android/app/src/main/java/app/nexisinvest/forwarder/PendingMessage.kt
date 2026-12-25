@@ -18,13 +18,17 @@ data class PendingMessage(
     val lastError: String? = null
 ) {
 
-    /** The exact JSON the server receives. `simSlot` is omitted when unknown. */
-    fun jsonBody(deviceId: String): String = Json.obj(
+    /**
+     * The exact JSON the server receives. `simSlot` is omitted when unknown. `country` is the
+     * ISO code from the "Country of this SIM" setting at the moment the message is sent.
+     */
+    fun jsonBody(deviceId: String, country: String): String = Json.obj(
         "deviceId" to Json.str(deviceId),
         "sender" to Json.str(sender),
         "body" to Json.str(body),
         "receivedAt" to receivedAtMs.toString(),
-        "simSlot" to simSlot?.toString()
+        "simSlot" to simSlot?.toString(),
+        "country" to Json.str(country)
     )
 
     fun encode(): String = listOf(

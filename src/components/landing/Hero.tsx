@@ -34,7 +34,7 @@ export default function Hero() {
       {/* A soft silver light from above, echoing the logo's metal. */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[720px] bg-[radial-gradient(ellipse_70%_60%_at_50%_0%,#FFFFFF_0%,rgba(255,255,255,0.6)_45%,rgba(247,248,250,0)_100%)]"
+        className="nx-hero-light pointer-events-none absolute inset-x-0 top-0 -z-10 h-[720px] bg-[radial-gradient(ellipse_70%_60%_at_50%_0%,#FFFFFF_0%,rgba(255,255,255,0.6)_45%,rgba(247,248,250,0)_100%)]"
       />
 
       <div className="mx-auto max-w-7xl px-4 pb-20 pt-8 sm:px-6 sm:pb-28 sm:pt-14 lg:px-8">
@@ -93,7 +93,7 @@ export default function Hero() {
                 sizes="(min-width: 1280px) 1152px, (min-width: 640px) calc(100vw - 48px), calc(100vw - 32px)"
                 className="object-cover"
               />
-              <div aria-hidden="true" className="absolute inset-0 bg-linear-to-t from-metal-900/35 via-transparent to-transparent" />
+              <div aria-hidden="true" className="nx-ink absolute inset-0 bg-linear-to-t from-metal-900/35 via-transparent to-transparent" />
             </div>
 
             {/* Illustrative product cards (aria-hidden: decorative, not real account data). */}

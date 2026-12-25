@@ -9,6 +9,7 @@ Investment platform for the franc-CFA countries (Cameroon first). Users invest i
 - **Money:** bigint only. Columns named `*_cents` hold francs × 100. Display with `formatMoney` → `25 000 FCFA`; inputs are whole francs, saved with `* 100`. Every wallet change happens inside an RPC that locks the wallet row and writes `ledger_entries`.
 - **RPC security:** every user RPC checks `p_user_id = auth.uid()`; admin RPCs check `is_admin()`; prices, rates and fees are read from the DB, never trusted from the client. Never update `wallets` from the frontend.
 - Marketing copy: never "guaranteed", no invented statistics, projects, partners or testimonials.
+- Risk wording placement (owner, 2026-12-25): the full disclosure lives on `/legal/risks` (and privacy on `/legal/privacy`). Login/register show a positive line plus a link there instead of the risk sentence, but the register "I understand the risks" checkbox is mandatory and stays, and the landing footer keeps its risk box.
 
 ## Database
 - `supabase/migrations/0001_init.sql` schema + RLS, `0002_rpc_functions.sql` money RPCs, `0003_casino_extra_games.sql` casino RPCs.

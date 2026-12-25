@@ -73,6 +73,15 @@
   100% { opacity: 0; transform: scale(1.8); }
 }
 
+/* Dark mode: the emerald connector and the payout halo give off a soft light. */
+:global(html[data-theme="dark"] .theme-public) .flowLineX,
+:global(html[data-theme="dark"] .theme-public) .flowLineY {
+  box-shadow: 0 0 10px 1px rgb(52 211 153 / 0.45), 0 0 2px rgb(110 231 183 / 0.6);
+}
+:global(html[data-theme="dark"] .theme-public) .flowHalo {
+  background-color: rgb(52 211 153 / 0.45);
+}
+
 /* ---------- Hero product cards ---------- */
 .progressFill {
   transform-origin: left center;
@@ -81,6 +90,9 @@
 @keyframes progressGrow {
   from { transform: scaleX(0); }
   to { transform: none; }
+}
+:global(html[data-theme="dark"] .theme-public) .progressFill {
+  box-shadow: 0 0 8px rgb(52 211 153 / 0.55);
 }
 
 /* ---------- Closing call to action: the rings settle outwards once ---------- */

@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import type { CSSProperties } from "react";
 import Reveal from "@/components/motion/Reveal";
 import { useT } from "@/i18n/LanguageProvider";
 import { bpsToPercent, formatMoney } from "@/lib/utils";
@@ -28,14 +29,19 @@ function CategoryPhoto({ category }: { category: Category | null }) {
     <div className="relative aspect-[16/10] overflow-hidden bg-linear-to-br from-metal-200 to-metal-100">
       {category ? (
         <>
-          <Image
-            src={`/images/machine-${category}.jpg`}
-            alt={t(`landing.categories.${category}.alt`)}
-            fill
-            sizes={CARD_SIZES}
-            className="object-cover transition-transform duration-700 ease-out-expo group-hover:scale-[1.04]"
-          />
-          <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1 text-xs font-semibold text-metal-800 shadow-sm backdrop-blur">
+          {/* Two layers so the entrance (transform, on the wrapper) and the hover zoom
+              (scale, on the photo; Tailwind's hover only fires on hover-capable screens)
+              never fight over one transition. */}
+          <div className="reveal-media absolute inset-0">
+            <Image
+              src={`/images/machine-${category}.jpg`}
+              alt={t(`landing.categories.${category}.alt`)}
+              fill
+              sizes={CARD_SIZES}
+              className="object-cover transition-[scale] duration-700 ease-out-expo group-hover:scale-[1.05]"
+            />
+          </div>
+          <span className="reveal-slide absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1 text-xs font-semibold text-metal-800 shadow-sm">
             <Icon name={category} className="h-4 w-4 text-emerald-700" />
             {t(`landing.categories.${category}.label`)}
           </span>
@@ -97,7 +103,7 @@ function MachineCard({ machine }: { machine: PublicMachine }) {
   const t = useT();
   const term = machine.term_cycles;
   return (
-    <article className="group flex h-full flex-col overflow-hidden l-card transition-shadow duration-300 hover:shadow-[0_1px_2px_rgba(27,33,40,0.04),0_24px_48px_-20px_rgba(27,33,40,0.28)]">
+    <article className="nx-lift group flex h-full flex-col overflow-hidden l-card transition-shadow duration-300 hover:shadow-[0_1px_2px_rgba(27,33,40,0.04),0_24px_48px_-20px_rgba(27,33,40,0.28)]">
       <CategoryPhoto category={machine.category} />
 
       <div className="flex flex-1 flex-col p-6">
@@ -109,7 +115,7 @@ function MachineCard({ machine }: { machine: PublicMachine }) {
           <dd className="text-lg font-semibold tabular-nums text-metal-900">{formatMoney(machine.price_cents)}</dd>
         </dl>
 
-        <div className="mt-4 rounded-xl bg-metal-50 p-4 ring-1 ring-metal-100">
+        <div className="reveal-item mt-4 rounded-xl bg-metal-50 p-4 ring-1 ring-metal-100" style={{ "--nx-i": 2 } as CSSProperties}>
           <p className="flex flex-wrap items-baseline gap-x-2">
             <span className="text-2xl font-semibold tabular-nums tracking-tight text-emerald-700">
               {bpsToPercent(machine.rate_bps)}
@@ -135,11 +141,11 @@ function MachineCard({ machine }: { machine: PublicMachine }) {
         <div className="mt-auto pt-6">
           <Link
             href="/register"
-            className="l-btn-ink w-full"
+            className="group/cta l-btn-ink w-full"
             aria-label={t("landing.machines.chooseAria", { name: machine.name })}
           >
             {t("landing.machines.choose", { name: machine.name })}
-            <Icon name="arrowRight" className="h-4 w-4" />
+            <Icon name="arrowRight" className="h-4 w-4 transition-transform duration-200 group-hover/cta:translate-x-0.5" />
           </Link>
           <p className="mt-2.5 text-center text-xs text-metal-500">
             {t("landing.machines.maxPerPerson", { count: machine.max_per_user })}

@@ -2,6 +2,7 @@ package app.nexisinvest.forwarder
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -27,8 +28,9 @@ class PayloadTest {
                 "\"sender\":\"MobileMoney\"," +
                 "\"body\":\"Vous avez recu 500 XAF\"," +
                 "\"receivedAt\":1766268266000," +
-                "\"simSlot\":0}",
-            message.jsonBody("dev-1")
+                "\"simSlot\":0," +
+                "\"country\":\"CM\"}",
+            message.jsonBody("dev-1", "CM")
         )
     }
 
@@ -39,13 +41,26 @@ class PayloadTest {
             sender = "OrangeMoney",
             body = "ok",
             receivedAtMs = 1L
-        ).jsonBody("dev-1")
+        ).jsonBody("dev-1", "CM")
 
         assertEquals(
-            "{\"deviceId\":\"dev-1\",\"sender\":\"OrangeMoney\",\"body\":\"ok\",\"receivedAt\":1}",
+            "{\"deviceId\":\"dev-1\",\"sender\":\"OrangeMoney\",\"body\":\"ok\",\"receivedAt\":1," +
+                "\"country\":\"CM\"}",
             json
         )
         assertFalse(json.contains("simSlot"))
+    }
+
+    @Test
+    fun `the sms payload carries the configured country`() {
+        val json = PendingMessage(
+            id = "x",
+            sender = "OrangeMoney",
+            body = "ok",
+            receivedAtMs = 1L
+        ).jsonBody("dev-1", "CI")
+
+        assertTrue(json.endsWith(",\"country\":\"CI\"}"))
     }
 
     @Test
@@ -57,7 +72,7 @@ class PayloadTest {
             receivedAtMs = 1L,
             attempts = 3,
             lastError = "HTTP 502"
-        ).jsonBody("dev-1")
+        ).jsonBody("dev-1", "CM")
 
         assertFalse(json.contains("queue-id-not-for-the-server"))
         assertFalse(json.contains("attempts"))
@@ -82,32 +97,41 @@ class PayloadTest {
             sender = "MobileMoney",
             body = "Message de l'expediteur: \"merci\"\nSolde: 0",
             receivedAtMs = 2L
-        ).jsonBody("dev\"1")
+        ).jsonBody("dev\"1", "CM")
 
         assertEquals(
             "{\"deviceId\":\"dev\\\"1\"," +
                 "\"sender\":\"MobileMoney\"," +
                 "\"body\":\"Message de l'expediteur: \\\"merci\\\"\\nSolde: 0\"," +
-                "\"receivedAt\":2}",
+                "\"receivedAt\":2," +
+                "\"country\":\"CM\"}",
             json
         )
     }
 
     @Test
     fun `the heartbeat payload has the agreed fields`() {
-        val json = Json.obj(
-            "deviceId" to Json.str("dev-1"),
-            "appVersion" to Json.str("1.0.0"),
-            "battery" to "84",
-            "queuedCount" to "3"
+        val json = Payloads.heartbeat(
+            deviceId = "dev-1",
+            appVersion = "1.2.0",
+            battery = 84,
+            queuedCount = 3,
+            country = "SN"
         )
         assertEquals(
             "{\"deviceId\":\"dev-1\"," +
-                "\"appVersion\":\"1.0.0\"," +
+                "\"appVersion\":\"1.2.0\"," +
                 "\"battery\":84," +
-                "\"queuedCount\":3}",
+                "\"queuedCount\":3," +
+                "\"country\":\"SN\"}",
             json
         )
+    }
+
+    @Test
+    fun `an unknown battery level is sent as -1`() {
+        val json = Payloads.heartbeat("dev-1", "1.2.0", -1, 0, "CM")
+        assertTrue(json.contains("\"battery\":-1,"))
     }
 
     @Test

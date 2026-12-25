@@ -57,7 +57,7 @@ class HmacTest {
             body = Samples.MTN_MOMO,
             receivedAtMs = 1_766_268_266_000L,
             simSlot = 0
-        ).jsonBody("device-123")
+        ).jsonBody("device-123", "CM")
 
         val first = Hmac.sha256Hex("shared-secret", body.toByteArray(Charsets.UTF_8))
         val second = Hmac.sha256Hex("shared-secret", body.toByteArray(Charsets.UTF_8))

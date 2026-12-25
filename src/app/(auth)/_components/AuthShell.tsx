@@ -5,21 +5,25 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import NexisLogo from "@/components/brand/NexisLogo";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
+import ThemeToggle from "@/components/ThemeToggle";
 import { useT } from "@/i18n/LanguageProvider";
 import { formatMoney } from "@/lib/utils";
+import styles from "./authMotion.module.css";
 
 type AuthShellProps = {
   children: ReactNode;
   /** Short line shown over the photo on large screens. */
   visualHeadline: string;
+  /** "login": calm dusk panel for returning users; "register": photo with app preview cards. */
+  variant?: "login" | "register";
 };
 
 /** Split-screen frame for the sign-in and sign-up pages: form on the left, photo + app preview on the right. */
-export default function AuthShell({ children, visualHeadline }: AuthShellProps) {
+export default function AuthShell({ children, visualHeadline, variant = "register" }: AuthShellProps) {
   const t = useT();
 
   return (
-    <div className="theme-light flex min-h-screen">
+    <div className="theme-light theme-public flex min-h-screen">
       {/* Form side */}
       <div className="flex min-w-0 flex-1 flex-col px-5 py-6 sm:px-10 sm:py-8">
         <header className="flex items-center justify-between gap-3">
@@ -30,7 +34,10 @@ export default function AuthShell({ children, visualHeadline }: AuthShellProps) 
           >
             <NexisLogo tone="graphite" className="w-32 sm:w-36" />
           </Link>
-          <LanguageSwitcher />
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <LanguageSwitcher />
+          </div>
         </header>
 
         <main className="mx-auto flex w-full max-w-[26rem] flex-1 flex-col justify-center py-10">
@@ -38,13 +45,22 @@ export default function AuthShell({ children, visualHeadline }: AuthShellProps) 
         </main>
 
         <footer className="mx-auto w-full max-w-[26rem] text-xs leading-relaxed text-metal-500">
-          {t("auth.shell.footerRisk")}
+          {t("auth.shell.footerLine")}{" "}
+          <Link
+            href="/legal/risks"
+            className="rounded-sm font-medium text-metal-700 underline decoration-metal-300 underline-offset-2 hover:text-metal-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40"
+          >
+            {t("auth.shell.footerLink")}
+          </Link>
         </footer>
       </div>
 
       {/* Visual side (large screens only) */}
+      {variant === "login" ? (
+        <LoginVisual headline={visualHeadline} />
+      ) : (
       <aside className="hidden p-4 lg:flex lg:w-[46%] xl:w-1/2" aria-hidden="true">
-        <div className="relative flex-1 overflow-hidden rounded-[28px] bg-gradient-to-br from-metal-300 via-metal-500 to-metal-800">
+        <div className="nx-ink relative flex-1 overflow-hidden rounded-[28px] bg-gradient-to-br from-metal-300 via-metal-500 to-metal-800">
           <Image
             src="/images/people-phone.jpg"
             alt=""
@@ -62,23 +78,7 @@ export default function AuthShell({ children, visualHeadline }: AuthShellProps) 
 
           {/* Payout notification (illustration) */}
           <div className="absolute left-8 top-[12%] w-[19.5rem] animate-nx-float xl:left-12">
-            <div className="l-card flex items-center gap-3 p-4">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/15">
-                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 4.5l-15 15m0 0h11.25M4.5 19.5V8.25" />
-                </svg>
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-sm font-semibold text-metal-900">{t("auth.shell.card.payoutTitle")}</span>
-                  <span className="text-[11px] text-metal-400">09:00</span>
-                </div>
-                <div className="mt-0.5 flex items-baseline justify-between gap-2">
-                  <span className="min-w-0 truncate text-xs text-metal-500">{t("auth.shell.card.payoutDetail", { cycle: 3 })}</span>
-                  <span className="shrink-0 whitespace-nowrap text-sm font-semibold tabular-nums text-emerald-700">+{formatMoney(375000)}</span>
-                </div>
-              </div>
-            </div>
+            <PayoutCard />
           </div>
 
           {/* Machine card (illustration) */}
@@ -130,6 +130,83 @@ export default function AuthShell({ children, visualHeadline }: AuthShellProps) 
           </div>
         </div>
       </aside>
+      )}
     </div>
+  );
+}
+
+/** Payout notification used as an illustration on both visual panels. */
+function PayoutCard() {
+  const t = useT();
+  return (
+    <div className="l-card flex items-center gap-3 p-4">
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/15">
+        <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 4.5l-15 15m0 0h11.25M4.5 19.5V8.25" />
+        </svg>
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-sm font-semibold text-metal-900">{t("auth.shell.card.payoutTitle")}</span>
+          <span className="text-[11px] text-metal-400">09:00</span>
+        </div>
+        <div className="mt-0.5 flex items-baseline justify-between gap-2">
+          <span className="min-w-0 truncate text-xs text-metal-500">{t("auth.shell.card.payoutDetail", { cycle: 3 })}</span>
+          <span className="shrink-0 whitespace-nowrap text-sm font-semibold tabular-nums text-emerald-700">+{formatMoney(375000)}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Sign-in visual: a calmer dusk panel with one slowly breathing light, for returning users. */
+function LoginVisual({ headline }: { headline: string }) {
+  const t = useT();
+  const ring = "absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border";
+
+  return (
+    <aside className="hidden p-4 lg:flex lg:w-[46%] xl:w-1/2" aria-hidden="true">
+      <div className="nx-ink relative flex-1 overflow-hidden rounded-[28px] bg-metal-900">
+        <Image
+          src="/images/hero-solar.jpg"
+          alt=""
+          fill
+          sizes="(min-width: 1280px) 50vw, 46vw"
+          className="object-cover opacity-45"
+        />
+        {/* Dusk wash: graphite settling into deep emerald */}
+        <div className="absolute inset-0 bg-gradient-to-br from-metal-900/85 via-metal-800/60 to-emerald-900/75" />
+        <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-metal-900/90" />
+
+        <span className="absolute right-6 top-6 rounded-full border border-white/25 bg-white/10 px-3 py-1 text-[11px] font-medium uppercase tracking-[0.14em] text-white backdrop-blur-md">
+          {t("auth.shell.appPreview")}
+        </span>
+
+        {/* Welcome light: thin rings around a slow, breathing glow */}
+        <div className="absolute left-1/2 top-[33%]">
+          <span className={`${ring} h-[26rem] w-[26rem] border-white/[0.06]`} />
+          <span className={`${ring} h-[18rem] w-[18rem] border-white/10`} />
+          <span className={`${ring} h-[11rem] w-[11rem] border-white/15`} />
+          <span className={`${ring} h-[15rem] w-[15rem] border-transparent`}>
+            <span className={`${styles.welcomeGlow} text-emerald-400`} />
+          </span>
+          <span className={`${ring} nx-lamp-on h-6 w-6 border-emerald-200/60 bg-emerald-300`} />
+        </div>
+
+        {/* Payout notification (illustration) */}
+        <div className="absolute inset-x-0 top-[57%] flex justify-center px-8">
+          <div className="w-[19.5rem] animate-nx-float-slow">
+            <PayoutCard />
+          </div>
+        </div>
+
+        <div className="absolute inset-x-0 bottom-0 p-8 xl:p-12">
+          <p className="max-w-md text-2xl font-semibold leading-snug tracking-tight text-white xl:text-[1.7rem]">
+            {headline}
+          </p>
+          <p className="mt-4 text-sm text-white/75">{t("auth.shell.trustLine")}</p>
+        </div>
+      </div>
+    </aside>
   );
 }
