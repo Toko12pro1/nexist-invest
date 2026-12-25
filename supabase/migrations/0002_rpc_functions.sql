@@ -53,9 +53,9 @@ begin
   v_new_balance := v_balance - v_machine.price_cents;
   update wallets set balance_cents = v_new_balance, updated_at = now() where user_id = p_user_id;
 
-  insert into user_machines (user_id, machine_id, price_paid_cents, rate_bps, period_days, next_payout_at)
+  insert into user_machines (user_id, machine_id, price_paid_cents, rate_bps, period_days, term_cycles, next_payout_at)
   values (p_user_id, p_machine_id, v_machine.price_cents, v_machine.rate_bps, v_machine.period_days,
-          now() + make_interval(days => v_machine.period_days));
+          v_machine.term_cycles, now() + make_interval(days => v_machine.period_days));
 
   insert into ledger_entries (user_id, amount_cents, balance_after_cents, entry_type, ref_type, ref_id)
   values (p_user_id, -v_machine.price_cents, v_new_balance, 'machine_purchase', 'machines', p_machine_id::text);
@@ -112,7 +112,9 @@ create or replace function public.request_withdrawal(
   p_user_id uuid,
   p_amount_cents bigint,
   p_fee_cents bigint default null,  -- ignored; fee computed server-side
-  p_promo_code text default null
+  p_promo_code text default null,
+  p_payout_method text default null,
+  p_payout_account text default null  -- E.164 number; defaults to the account's phone
 )
 returns void
 language plpgsql
@@ -128,6 +130,7 @@ declare
   v_new_balance bigint;
   v_withdrawal_id uuid;
   v_promo_id uuid := null;
+  v_payout_account text;
 begin
   if p_user_id is distinct from auth.uid() then raise exception 'Not authorized.'; end if;
 
@@ -138,6 +141,14 @@ begin
   select * into v_rules from withdrawal_rules where id = 1;
   select * into v_profile from profiles where id = p_user_id;
   if v_profile.frozen then raise exception 'Your account is frozen.'; end if;
+
+  if not exists (select 1 from payment_methods where code = p_payout_method and withdrawals_enabled) then
+    raise exception 'Choose how you want to receive the money.';
+  end if;
+  v_payout_account := coalesce(nullif(trim(p_payout_account), ''), v_profile.phone);
+  if v_payout_account is null or v_payout_account !~ '^\+[0-9]{8,15}$' then
+    raise exception 'Enter a valid phone number to receive the money.';
+  end if;
 
   if p_amount_cents is null or p_amount_cents <= 0 then raise exception 'Invalid amount.'; end if;
   if p_amount_cents < v_rules.min_cents then raise exception 'Below minimum withdrawal.'; end if;
@@ -187,8 +198,8 @@ begin
   v_new_balance := v_balance - p_amount_cents;
   update wallets set balance_cents = v_new_balance, updated_at = now() where user_id = p_user_id;
 
-  insert into withdrawals (user_id, amount_cents, fee_cents, net_cents, promo_id)
-  values (p_user_id, p_amount_cents, v_fee, p_amount_cents - v_fee, v_promo_id)
+  insert into withdrawals (user_id, amount_cents, fee_cents, net_cents, payout_method, payout_account, promo_id)
+  values (p_user_id, p_amount_cents, v_fee, p_amount_cents - v_fee, p_payout_method, v_payout_account, v_promo_id)
   returning id into v_withdrawal_id;
 
   insert into ledger_entries (user_id, amount_cents, balance_after_cents, entry_type, ref_type, ref_id)
@@ -482,6 +493,7 @@ $$;
 
 -- ============================================================
 -- PREVIEW PAYOUTS (admin only, read-only)
+-- amount_cents = this cycle's return + principal_cents (capital, final cycle only).
 -- ============================================================
 create or replace function public.preview_payouts(p_date date)
 returns table (
@@ -490,7 +502,10 @@ returns table (
   machine_name text,
   machine_id uuid,
   user_machine_id uuid,
-  amount_cents bigint
+  amount_cents bigint,
+  principal_cents bigint,
+  cycle_no integer,
+  term_cycles integer
 )
 language plpgsql
 security definer
@@ -507,6 +522,10 @@ begin
       um.machine_id,
       um.id,
       floor(um.price_paid_cents::numeric * um.rate_bps / 10000)::bigint
+        + case when um.cycles_paid + 1 >= um.term_cycles then um.price_paid_cents else 0 end,
+      case when um.cycles_paid + 1 >= um.term_cycles then um.price_paid_cents else 0 end,
+      um.cycles_paid + 1,
+      um.term_cycles
     from user_machines um
     join profiles p on p.id = um.user_id
     join machines m on m.id = um.machine_id
@@ -538,7 +557,9 @@ declare
   v_row record;
   v_balance bigint;
   v_new_balance bigint;
-  v_payout_amount bigint;
+  v_interest bigint;
+  v_principal bigint;
+  v_final boolean;
 begin
   if not public.is_admin() then raise exception 'Not authorized.'; end if;
 
@@ -560,24 +581,38 @@ begin
        )
      for update
   loop
-    v_payout_amount := floor(v_row.price_paid_cents::numeric * v_row.rate_bps / 10000);
-    continue when v_payout_amount <= 0;
+    v_final := v_row.cycles_paid + 1 >= v_row.term_cycles;
+    v_interest := floor(v_row.price_paid_cents::numeric * v_row.rate_bps / 10000);
+    v_principal := case when v_final then v_row.price_paid_cents else 0 end;
+    continue when v_interest + v_principal <= 0;
 
     select balance_cents into v_balance from wallets where user_id = v_row.user_id for update;
-    v_new_balance := v_balance + v_payout_amount;
+    v_new_balance := v_balance;
+
+    if v_interest > 0 then
+      v_new_balance := v_new_balance + v_interest;
+      insert into ledger_entries (user_id, amount_cents, balance_after_cents, entry_type, ref_type, ref_id)
+      values (v_row.user_id, v_interest, v_new_balance, 'machine_payout', 'user_machines', v_row.id::text);
+    end if;
+
+    if v_principal > 0 then
+      v_new_balance := v_new_balance + v_principal;
+      insert into ledger_entries (user_id, amount_cents, balance_after_cents, entry_type, ref_type, ref_id)
+      values (v_row.user_id, v_principal, v_new_balance, 'machine_capital_return', 'user_machines', v_row.id::text);
+    end if;
+
     update wallets set balance_cents = v_new_balance, updated_at = now() where user_id = v_row.user_id;
 
-    insert into payouts (batch_id, user_machine_id, user_id, payout_date, amount_cents)
-    values (v_batch_id, v_row.id, v_row.user_id, p_date, v_payout_amount);
-
-    insert into ledger_entries (user_id, amount_cents, balance_after_cents, entry_type, ref_type, ref_id)
-    values (v_row.user_id, v_payout_amount, v_new_balance, 'machine_payout', 'user_machines', v_row.id::text);
+    insert into payouts (batch_id, user_machine_id, user_id, payout_date, amount_cents, principal_cents)
+    values (v_batch_id, v_row.id, v_row.user_id, p_date, v_interest + v_principal, v_principal);
 
     update user_machines
-       set next_payout_at = next_payout_at + make_interval(days => v_row.period_days)
+       set cycles_paid = cycles_paid + 1,
+           next_payout_at = next_payout_at + make_interval(days => v_row.period_days),
+           status = case when v_final then 'completed' else status end
      where id = v_row.id;
 
-    v_total := v_total + v_payout_amount;
+    v_total := v_total + v_interest + v_principal;
   end loop;
 
   update payout_batches set total_cents = v_total where id = v_batch_id;
@@ -594,7 +629,7 @@ $$;
 -- ============================================================
 revoke execute on function public.buy_machine(uuid, uuid, bigint, integer, integer, timestamptz) from public, anon;
 revoke execute on function public.approve_deposit(uuid, uuid) from public, anon;
-revoke execute on function public.request_withdrawal(uuid, bigint, bigint, text) from public, anon;
+revoke execute on function public.request_withdrawal(uuid, bigint, bigint, text, text, text) from public, anon;
 revoke execute on function public.review_withdrawal(uuid, text) from public, anon;
 revoke execute on function public.play_dice(uuid, uuid, bigint, text, integer, boolean) from public, anon;
 revoke execute on function public.claim_video_reward(uuid, uuid) from public, anon;
@@ -605,7 +640,7 @@ revoke execute on function public.confirm_payouts(date, uuid) from public, anon;
 
 grant execute on function public.buy_machine(uuid, uuid, bigint, integer, integer, timestamptz) to authenticated;
 grant execute on function public.approve_deposit(uuid, uuid) to authenticated;
-grant execute on function public.request_withdrawal(uuid, bigint, bigint, text) to authenticated;
+grant execute on function public.request_withdrawal(uuid, bigint, bigint, text, text, text) to authenticated;
 grant execute on function public.review_withdrawal(uuid, text) to authenticated;
 grant execute on function public.play_dice(uuid, uuid, bigint, text, integer, boolean) to authenticated;
 grant execute on function public.claim_video_reward(uuid, uuid) to authenticated;

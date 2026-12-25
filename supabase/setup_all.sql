@@ -1,6 +1,8 @@
 -- Nexis Invest — complete database setup
 -- Run this entire file once in the Supabase SQL Editor (on an empty project), then click RUN.
--- Combines migrations 0001 (schema), 0002 (core RPCs), 0003 (casino RPCs).
+-- Combines migrations 0001 (schema), 0002 (core RPCs), 0003 (casino RPCs),
+-- 0004 (Mobile Money SMS payments), 0005 (responsible gambling limits).
+-- Generated from supabase/migrations — edit those files, then regenerate this one.
 
 -- ============================================================
 -- 0001_init.sql
@@ -36,7 +38,7 @@ create table public.ledger_entries (
   amount_cents bigint not null,
   balance_after_cents bigint not null check (balance_after_cents >= 0),
   entry_type text not null check (entry_type in (
-    'deposit', 'withdrawal', 'withdrawal_fee', 'withdrawal_refund', 'machine_purchase', 'machine_payout',
+    'deposit', 'withdrawal', 'withdrawal_fee', 'withdrawal_refund', 'machine_purchase', 'machine_payout', 'machine_capital_return',
     'video_reward', 'task_reward', 'casino_stake', 'casino_win', 'promo_bonus', 'admin_adjustment'
   )),
   ref_type text,
@@ -56,11 +58,33 @@ insert into public.feature_flags (key, enabled) values
   ('withdrawals_enabled', false),
   ('maintenance_mode', false);
 
+-- How money moves in and out. Admin fills in the merchant numbers in Admin > Settings;
+-- the deposit page only shows a method's payment details once account_number is set.
+create table public.payment_methods (
+  code text primary key check (code in ('mtn_momo', 'orange_money', 'bank_transfer')),
+  label text not null,
+  account_number text not null default '',
+  account_name text not null default '',
+  instructions text not null default '',
+  deposits_enabled boolean not null default true,
+  withdrawals_enabled boolean not null default true,
+  sort_order integer not null default 0,
+  updated_at timestamptz not null default now()
+);
+
+insert into public.payment_methods (code, label, instructions, withdrawals_enabled, sort_order) values
+  ('mtn_momo', 'MTN MoMo',
+   'Send the exact amount to the MoMo number below and put your reference code in the transfer note.', true, 1),
+  ('orange_money', 'Orange Money',
+   'Send the exact amount to the Orange Money number below and put your reference code in the transfer note.', true, 2),
+  ('bank_transfer', 'Bank transfer',
+   'Make a bank transfer to the account below and use your reference code as the payment reference.', false, 3);
+
 create table public.deposits (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.profiles(id) on delete cascade,
   amount_cents bigint not null check (amount_cents > 0),
-  method text not null,
+  method text not null references public.payment_methods(code),
   reference text not null unique,
   status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
   reviewed_by uuid references public.profiles(id),
@@ -76,6 +100,8 @@ create table public.machines (
   price_cents bigint not null check (price_cents > 0),
   rate_bps integer not null check (rate_bps >= 0),
   period_days integer not null check (period_days > 0),
+  -- Fixed term: payouts stop after term_cycles, and the last one returns the capital.
+  term_cycles integer not null default 12 check (term_cycles > 0),
   max_per_user integer not null default 1 check (max_per_user > 0),
   active boolean not null default true,
   created_at timestamptz not null default now()
@@ -88,6 +114,8 @@ create table public.user_machines (
   price_paid_cents bigint not null check (price_paid_cents > 0),
   rate_bps integer not null check (rate_bps >= 0),
   period_days integer not null check (period_days > 0),
+  term_cycles integer not null check (term_cycles > 0),
+  cycles_paid integer not null default 0 check (cycles_paid >= 0),
   status text not null default 'active' check (status in ('active', 'completed', 'cancelled')),
   started_at timestamptz not null default now(),
   next_payout_at timestamptz not null,
@@ -110,6 +138,7 @@ create table public.payouts (
   user_id uuid not null references public.profiles(id),
   payout_date date not null,
   amount_cents bigint not null check (amount_cents > 0),
+  principal_cents bigint not null default 0 check (principal_cents >= 0),
   created_at timestamptz not null default now(),
   unique (user_machine_id, payout_date)
 );
@@ -135,6 +164,8 @@ create table public.withdrawals (
   amount_cents bigint not null check (amount_cents > 0),
   fee_cents bigint not null default 0 check (fee_cents >= 0),
   net_cents bigint not null check (net_cents >= 0),
+  payout_method text not null references public.payment_methods(code),
+  payout_account text not null,
   promo_id uuid,
   status text not null default 'requested' check (status in ('requested', 'approved', 'paid', 'rejected')),
   reviewed_by uuid references public.profiles(id),
@@ -303,6 +334,7 @@ alter table public.profiles enable row level security;
 alter table public.wallets enable row level security;
 alter table public.ledger_entries enable row level security;
 alter table public.feature_flags enable row level security;
+alter table public.payment_methods enable row level security;
 alter table public.deposits enable row level security;
 alter table public.machines enable row level security;
 alter table public.user_machines enable row level security;
@@ -335,6 +367,11 @@ create policy ledger_select on public.ledger_entries for select to authenticated
 create policy feature_flags_select on public.feature_flags for select to authenticated
   using (true);
 create policy feature_flags_admin_write on public.feature_flags for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
+create policy payment_methods_select on public.payment_methods for select to authenticated
+  using (true);
+create policy payment_methods_admin_update on public.payment_methods for update to authenticated
   using (public.is_admin()) with check (public.is_admin());
 
 create policy deposits_select on public.deposits for select to authenticated
@@ -473,9 +510,9 @@ begin
   v_new_balance := v_balance - v_machine.price_cents;
   update wallets set balance_cents = v_new_balance, updated_at = now() where user_id = p_user_id;
 
-  insert into user_machines (user_id, machine_id, price_paid_cents, rate_bps, period_days, next_payout_at)
+  insert into user_machines (user_id, machine_id, price_paid_cents, rate_bps, period_days, term_cycles, next_payout_at)
   values (p_user_id, p_machine_id, v_machine.price_cents, v_machine.rate_bps, v_machine.period_days,
-          now() + make_interval(days => v_machine.period_days));
+          v_machine.term_cycles, now() + make_interval(days => v_machine.period_days));
 
   insert into ledger_entries (user_id, amount_cents, balance_after_cents, entry_type, ref_type, ref_id)
   values (p_user_id, -v_machine.price_cents, v_new_balance, 'machine_purchase', 'machines', p_machine_id::text);
@@ -532,7 +569,9 @@ create or replace function public.request_withdrawal(
   p_user_id uuid,
   p_amount_cents bigint,
   p_fee_cents bigint default null,  -- ignored; fee computed server-side
-  p_promo_code text default null
+  p_promo_code text default null,
+  p_payout_method text default null,
+  p_payout_account text default null  -- E.164 number; defaults to the account's phone
 )
 returns void
 language plpgsql
@@ -548,6 +587,7 @@ declare
   v_new_balance bigint;
   v_withdrawal_id uuid;
   v_promo_id uuid := null;
+  v_payout_account text;
 begin
   if p_user_id is distinct from auth.uid() then raise exception 'Not authorized.'; end if;
 
@@ -558,6 +598,14 @@ begin
   select * into v_rules from withdrawal_rules where id = 1;
   select * into v_profile from profiles where id = p_user_id;
   if v_profile.frozen then raise exception 'Your account is frozen.'; end if;
+
+  if not exists (select 1 from payment_methods where code = p_payout_method and withdrawals_enabled) then
+    raise exception 'Choose how you want to receive the money.';
+  end if;
+  v_payout_account := coalesce(nullif(trim(p_payout_account), ''), v_profile.phone);
+  if v_payout_account is null or v_payout_account !~ '^\+[0-9]{8,15}$' then
+    raise exception 'Enter a valid phone number to receive the money.';
+  end if;
 
   if p_amount_cents is null or p_amount_cents <= 0 then raise exception 'Invalid amount.'; end if;
   if p_amount_cents < v_rules.min_cents then raise exception 'Below minimum withdrawal.'; end if;
@@ -607,8 +655,8 @@ begin
   v_new_balance := v_balance - p_amount_cents;
   update wallets set balance_cents = v_new_balance, updated_at = now() where user_id = p_user_id;
 
-  insert into withdrawals (user_id, amount_cents, fee_cents, net_cents, promo_id)
-  values (p_user_id, p_amount_cents, v_fee, p_amount_cents - v_fee, v_promo_id)
+  insert into withdrawals (user_id, amount_cents, fee_cents, net_cents, payout_method, payout_account, promo_id)
+  values (p_user_id, p_amount_cents, v_fee, p_amount_cents - v_fee, p_payout_method, v_payout_account, v_promo_id)
   returning id into v_withdrawal_id;
 
   insert into ledger_entries (user_id, amount_cents, balance_after_cents, entry_type, ref_type, ref_id)
@@ -902,6 +950,7 @@ $$;
 
 -- ============================================================
 -- PREVIEW PAYOUTS (admin only, read-only)
+-- amount_cents = this cycle's return + principal_cents (capital, final cycle only).
 -- ============================================================
 create or replace function public.preview_payouts(p_date date)
 returns table (
@@ -910,7 +959,10 @@ returns table (
   machine_name text,
   machine_id uuid,
   user_machine_id uuid,
-  amount_cents bigint
+  amount_cents bigint,
+  principal_cents bigint,
+  cycle_no integer,
+  term_cycles integer
 )
 language plpgsql
 security definer
@@ -927,6 +979,10 @@ begin
       um.machine_id,
       um.id,
       floor(um.price_paid_cents::numeric * um.rate_bps / 10000)::bigint
+        + case when um.cycles_paid + 1 >= um.term_cycles then um.price_paid_cents else 0 end,
+      case when um.cycles_paid + 1 >= um.term_cycles then um.price_paid_cents else 0 end,
+      um.cycles_paid + 1,
+      um.term_cycles
     from user_machines um
     join profiles p on p.id = um.user_id
     join machines m on m.id = um.machine_id
@@ -958,7 +1014,9 @@ declare
   v_row record;
   v_balance bigint;
   v_new_balance bigint;
-  v_payout_amount bigint;
+  v_interest bigint;
+  v_principal bigint;
+  v_final boolean;
 begin
   if not public.is_admin() then raise exception 'Not authorized.'; end if;
 
@@ -980,24 +1038,38 @@ begin
        )
      for update
   loop
-    v_payout_amount := floor(v_row.price_paid_cents::numeric * v_row.rate_bps / 10000);
-    continue when v_payout_amount <= 0;
+    v_final := v_row.cycles_paid + 1 >= v_row.term_cycles;
+    v_interest := floor(v_row.price_paid_cents::numeric * v_row.rate_bps / 10000);
+    v_principal := case when v_final then v_row.price_paid_cents else 0 end;
+    continue when v_interest + v_principal <= 0;
 
     select balance_cents into v_balance from wallets where user_id = v_row.user_id for update;
-    v_new_balance := v_balance + v_payout_amount;
+    v_new_balance := v_balance;
+
+    if v_interest > 0 then
+      v_new_balance := v_new_balance + v_interest;
+      insert into ledger_entries (user_id, amount_cents, balance_after_cents, entry_type, ref_type, ref_id)
+      values (v_row.user_id, v_interest, v_new_balance, 'machine_payout', 'user_machines', v_row.id::text);
+    end if;
+
+    if v_principal > 0 then
+      v_new_balance := v_new_balance + v_principal;
+      insert into ledger_entries (user_id, amount_cents, balance_after_cents, entry_type, ref_type, ref_id)
+      values (v_row.user_id, v_principal, v_new_balance, 'machine_capital_return', 'user_machines', v_row.id::text);
+    end if;
+
     update wallets set balance_cents = v_new_balance, updated_at = now() where user_id = v_row.user_id;
 
-    insert into payouts (batch_id, user_machine_id, user_id, payout_date, amount_cents)
-    values (v_batch_id, v_row.id, v_row.user_id, p_date, v_payout_amount);
-
-    insert into ledger_entries (user_id, amount_cents, balance_after_cents, entry_type, ref_type, ref_id)
-    values (v_row.user_id, v_payout_amount, v_new_balance, 'machine_payout', 'user_machines', v_row.id::text);
+    insert into payouts (batch_id, user_machine_id, user_id, payout_date, amount_cents, principal_cents)
+    values (v_batch_id, v_row.id, v_row.user_id, p_date, v_interest + v_principal, v_principal);
 
     update user_machines
-       set next_payout_at = next_payout_at + make_interval(days => v_row.period_days)
+       set cycles_paid = cycles_paid + 1,
+           next_payout_at = next_payout_at + make_interval(days => v_row.period_days),
+           status = case when v_final then 'completed' else status end
      where id = v_row.id;
 
-    v_total := v_total + v_payout_amount;
+    v_total := v_total + v_interest + v_principal;
   end loop;
 
   update payout_batches set total_cents = v_total where id = v_batch_id;
@@ -1014,7 +1086,7 @@ $$;
 -- ============================================================
 revoke execute on function public.buy_machine(uuid, uuid, bigint, integer, integer, timestamptz) from public, anon;
 revoke execute on function public.approve_deposit(uuid, uuid) from public, anon;
-revoke execute on function public.request_withdrawal(uuid, bigint, bigint, text) from public, anon;
+revoke execute on function public.request_withdrawal(uuid, bigint, bigint, text, text, text) from public, anon;
 revoke execute on function public.review_withdrawal(uuid, text) from public, anon;
 revoke execute on function public.play_dice(uuid, uuid, bigint, text, integer, boolean) from public, anon;
 revoke execute on function public.claim_video_reward(uuid, uuid) from public, anon;
@@ -1025,7 +1097,7 @@ revoke execute on function public.confirm_payouts(date, uuid) from public, anon;
 
 grant execute on function public.buy_machine(uuid, uuid, bigint, integer, integer, timestamptz) to authenticated;
 grant execute on function public.approve_deposit(uuid, uuid) to authenticated;
-grant execute on function public.request_withdrawal(uuid, bigint, bigint, text) to authenticated;
+grant execute on function public.request_withdrawal(uuid, bigint, bigint, text, text, text) to authenticated;
 grant execute on function public.review_withdrawal(uuid, text) to authenticated;
 grant execute on function public.play_dice(uuid, uuid, bigint, text, integer, boolean) to authenticated;
 grant execute on function public.claim_video_reward(uuid, uuid) to authenticated;
@@ -1509,3 +1581,991 @@ grant execute on function public.reveal_mine_tile(uuid, uuid, integer) to authen
 grant execute on function public.cashout_mines(uuid, uuid) to authenticated;
 grant execute on function public.get_active_mines_round(uuid) to authenticated;
 grant execute on function public.play_roulette(uuid, uuid, bigint, text, text, integer) to authenticated;
+
+-- ============================================================
+-- 0004_sms_payments.sql
+-- ============================================================
+-- Mobile Money SMS -> wallet credit.
+--
+-- The owner's phone receives payment SMS from MTN MoMo and Orange Money. A
+-- companion Android app forwards each one (HMAC-signed) to /api/sms, which
+-- parses it and calls sms_record_payment() with the service-role key.
+--
+-- A payment reaches the right user in one of two ways:
+--   1. automatic - the payer's number equals a profiles.phone;
+--   2. manual    - the user types the transaction ID on the deposit page,
+--                  which calls sms_claim_payment() as themselves.
+-- Both orders work (SMS first or claim first).
+--
+-- ONE TRANSACTION ID MAY BE CREDITED EXACTLY ONCE. That is guaranteed by three
+-- things working together:
+--   a. unique (provider, transaction_id) on sms_payments - the hard database
+--      guarantee that one SMS becomes at most one payment row, however many
+--      times the phone retries;
+--   b. every credit path takes "select ... for update" on that payment row
+--      BEFORE reading its status, and re-checks status while still holding the
+--      lock, so a second concurrent caller blocks, then sees 'credited' and is
+--      refused;
+--   c. the wallet update, the deposits row, the ledger entry and
+--      status = 'credited' all happen in that same transaction, so a crash
+--      cannot leave a half-credited payment behind.
+--
+-- Money is bigint "cents" = francs x 100, exactly as in 0001/0002.
+-- The amount always comes from the SMS, never from the user.
+
+
+-- ============================================================
+-- TABLES
+-- ============================================================
+
+-- One row per forwarded payment SMS that looked like real incoming money.
+create table public.sms_payments (
+  id uuid primary key default gen_random_uuid(),
+  provider text not null check (provider in ('mtn_momo', 'orange_money')),
+  -- Normalised by sms_normalize_txn(): trimmed, upper-cased, spaces stripped.
+  transaction_id text not null check (length(transaction_id) between 4 and 64),
+  amount_cents bigint not null check (amount_cents > 0),
+  payer_msisdn text,            -- E.164, e.g. +237699000003
+  payer_name text,
+  recipient_msisdn text,        -- the merchant number the money landed on
+  occurred_at timestamptz,      -- time printed in the SMS, when it has one
+  received_at timestamptz not null default now(),
+  raw_body text,
+  sms_sender text,              -- 'MobileMoney' / 'OrangeMoney'
+  status text not null default 'unmatched'
+    check (status in ('unmatched', 'credited', 'rejected', 'review')),
+  matched_user_id uuid references public.profiles(id),
+  deposit_id uuid references public.deposits(id),
+  credited_at timestamptz,
+  note text,
+  -- Replay / duplicate guard. The phone retries until it gets a 2xx, so this
+  -- constraint is what makes the whole pipeline idempotent.
+  unique (provider, transaction_id)
+);
+
+-- A user who paid from a number we don't know types the transaction ID; if the
+-- SMS hasn't arrived yet the claim waits here until it does.
+create table public.sms_claims (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  transaction_id text not null,
+  created_at timestamptz not null default now(),
+  status text not null default 'pending' check (status in ('pending', 'matched', 'expired')),
+  matched_payment_id uuid references public.sms_payments(id),
+  -- One user cannot stack duplicate pending claims for the same id.
+  unique (user_id, transaction_id)
+);
+
+-- Every claim attempt, so sms_claim_payment() can rate-limit ID guessing.
+create table public.sms_claim_attempts (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  transaction_id text,
+  succeeded boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+-- "Is the owner's phone still forwarding?" - shown at the top of Admin > Payments.
+create table public.sms_device_heartbeats (
+  device_id text primary key,
+  last_seen_at timestamptz not null default now(),
+  app_version text,
+  battery int check (battery is null or battery between 0 and 100),
+  queued_count int check (queued_count is null or queued_count >= 0),
+  note text
+);
+
+create index sms_payments_status_received_idx on public.sms_payments (status, received_at desc);
+create index sms_payments_received_idx on public.sms_payments (received_at desc);
+create index sms_payments_txn_idx on public.sms_payments (transaction_id);
+create index sms_payments_payer_idx on public.sms_payments (payer_msisdn);
+create index sms_payments_user_idx on public.sms_payments (matched_user_id);
+create index sms_claims_txn_idx on public.sms_claims (transaction_id);
+create index sms_claims_user_idx on public.sms_claims (user_id, created_at desc);
+create index sms_claim_attempts_user_idx on public.sms_claim_attempts (user_id, created_at desc);
+
+
+-- ============================================================
+-- ROW LEVEL SECURITY
+-- sms_payments holds other people's phone numbers and names, so users get no
+-- access at all - what a user needs to know comes back from the RPC instead.
+-- There are no user-writable policies anywhere here: every write goes through
+-- the security-definer functions below, called with the service-role key.
+-- ============================================================
+
+alter table public.sms_payments enable row level security;
+alter table public.sms_claims enable row level security;
+alter table public.sms_claim_attempts enable row level security;
+alter table public.sms_device_heartbeats enable row level security;
+
+create policy sms_payments_admin_select on public.sms_payments for select to authenticated
+  using (public.is_admin());
+
+create policy sms_claims_select on public.sms_claims for select to authenticated
+  using (user_id = auth.uid() or public.is_admin());
+
+create policy sms_claim_attempts_admin_select on public.sms_claim_attempts for select to authenticated
+  using (public.is_admin());
+
+create policy sms_device_heartbeats_admin_select on public.sms_device_heartbeats for select to authenticated
+  using (public.is_admin());
+
+
+-- ============================================================
+-- NORMALISE A TYPED OR PARSED TRANSACTION ID
+-- MTN ids are digits (12345678901); Orange ids look like PP260101.1200.T00001.
+-- Both are stored and compared upper-cased with all whitespace removed, so a
+-- user who types "pp260101.1200.t00001" or pastes it with spaces still matches.
+-- ============================================================
+create or replace function public.sms_normalize_txn(p_txn text)
+returns text
+language sql
+immutable
+set search_path = public
+as $$
+  select nullif(upper(regexp_replace(coalesce(p_txn, ''), '\s', '', 'g')), '');
+$$;
+
+
+-- ============================================================
+-- CREDIT A PAYMENT TO A USER  (shared internal helper)
+--
+-- Locks the payment row first and only then reads its status, so two callers
+-- racing on the same transaction id serialise here: the loser blocks on the
+-- lock, wakes up seeing 'credited', and gets 'already_credited' back (which its
+-- caller turns into "This transaction has already been used.").
+--
+-- Credits only a row whose status is 'unmatched'. Callers that want to credit a
+-- payment parked in 'review' put it back to 'unmatched' under the same lock
+-- first; 'credited' and 'rejected' are terminal and are never re-credited.
+-- ============================================================
+create or replace function public.sms_credit_payment(
+  p_payment_id uuid,
+  p_user_id uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_payment record;
+  v_balance bigint;
+  v_new_balance bigint;
+  v_deposit_id uuid;
+  v_reference text;
+begin
+  -- (1) LOCK, then (2) read status. Never the other way round.
+  select * into v_payment from sms_payments where id = p_payment_id for update;
+  if not found then
+    raise exception 'Payment not found.';
+  end if;
+
+  if v_payment.status = 'credited' then
+    return jsonb_build_object(
+      'status', 'already_credited',
+      'payment_id', v_payment.id,
+      'user_id', v_payment.matched_user_id,
+      'amount_cents', v_payment.amount_cents
+    );
+  end if;
+
+  if v_payment.status = 'rejected' then
+    return jsonb_build_object('status', 'rejected', 'payment_id', v_payment.id);
+  end if;
+
+  if v_payment.status <> 'unmatched' then
+    return jsonb_build_object('status', v_payment.status, 'payment_id', v_payment.id);
+  end if;
+
+  if p_user_id is null or not exists (select 1 from profiles where id = p_user_id) then
+    raise exception 'User not found.';
+  end if;
+
+  -- A deposit row so the money shows up in the user's normal deposit history.
+  -- The reference is derived from (provider, transaction_id), which is unique.
+  v_reference := 'SMS-' || upper(left(v_payment.provider, 3)) || '-' || v_payment.transaction_id;
+
+  insert into deposits (user_id, amount_cents, method, reference, status, reviewed_at)
+  values (p_user_id, v_payment.amount_cents, v_payment.provider, v_reference, 'approved', now())
+  on conflict (reference) do nothing
+  returning id into v_deposit_id;
+
+  if v_deposit_id is null then
+    -- Astronomically unlikely, but never fail a real payment over a reference clash.
+    v_reference := v_reference || '-' || replace(p_payment_id::text, '-', '');
+    insert into deposits (user_id, amount_cents, method, reference, status, reviewed_at)
+    values (p_user_id, v_payment.amount_cents, v_payment.provider, v_reference, 'approved', now())
+    returning id into v_deposit_id;
+  end if;
+
+  select balance_cents into v_balance from wallets where user_id = p_user_id for update;
+  if not found then
+    insert into wallets (user_id) values (p_user_id) on conflict (user_id) do nothing;
+    select balance_cents into v_balance from wallets where user_id = p_user_id for update;
+  end if;
+
+  v_new_balance := v_balance + v_payment.amount_cents;
+  update wallets set balance_cents = v_new_balance, updated_at = now() where user_id = p_user_id;
+
+  insert into ledger_entries (user_id, amount_cents, balance_after_cents, entry_type, ref_type, ref_id)
+  values (p_user_id, v_payment.amount_cents, v_new_balance, 'deposit', 'deposits', v_deposit_id::text);
+
+  update sms_payments
+     set status = 'credited',
+         matched_user_id = p_user_id,
+         deposit_id = v_deposit_id,
+         credited_at = now(),
+         note = null
+   where id = p_payment_id;
+
+  update sms_claims
+     set status = 'matched', matched_payment_id = p_payment_id
+   where transaction_id = v_payment.transaction_id
+     and user_id = p_user_id
+     and status = 'pending';
+
+  -- Anybody else still waiting on this id is waiting for money that now has an
+  -- owner; retire their claim so it can never latch onto a later payment.
+  update sms_claims
+     set status = 'expired'
+   where transaction_id = v_payment.transaction_id
+     and user_id <> p_user_id
+     and status = 'pending';
+
+  -- No admin did this; the SMS did.
+  insert into audit_logs (admin_id, action, target_table, target_id, reason, after_data)
+  values (null, 'sms_deposit_credited', 'sms_payments', p_payment_id::text,
+          'Credited ' || v_payment.amount_cents || ' cents from ' || v_payment.provider
+            || ' transaction ' || v_payment.transaction_id,
+          jsonb_build_object(
+            'user_id', p_user_id,
+            'deposit_id', v_deposit_id,
+            'amount_cents', v_payment.amount_cents,
+            'balance_after_cents', v_new_balance,
+            'payer_msisdn', v_payment.payer_msisdn
+          ));
+
+  return jsonb_build_object(
+    'status', 'credited',
+    'payment_id', p_payment_id,
+    'user_id', p_user_id,
+    'deposit_id', v_deposit_id,
+    'amount_cents', v_payment.amount_cents,
+    'balance_after_cents', v_new_balance
+  );
+end;
+$$;
+
+
+-- ============================================================
+-- RECORD A FORWARDED PAYMENT SMS  (service_role, from /api/sms)
+-- Idempotent: a replayed SMS hits the unique constraint and returns
+-- {"status":"duplicate"} without touching any wallet.
+-- ============================================================
+create or replace function public.sms_record_payment(
+  p_provider text,
+  p_transaction_id text,
+  p_amount_cents bigint,
+  p_payer_msisdn text,
+  p_payer_name text,
+  p_recipient_msisdn text,
+  p_occurred_at timestamptz,
+  p_raw_body text,
+  p_sms_sender text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_txn text;
+  v_payer text;
+  v_payment_id uuid;
+  v_existing record;
+  v_locked record;
+  v_match_count integer := 0;
+  v_user_id uuid;
+  v_claim record;
+begin
+  -- Only the service role (no end-user identity) or an admin may record payments.
+  if auth.uid() is not null and not public.is_admin() then
+    raise exception 'Not authorized.';
+  end if;
+
+  if p_provider is null or p_provider not in ('mtn_momo', 'orange_money') then
+    raise exception 'Unknown provider.';
+  end if;
+
+  v_txn := public.sms_normalize_txn(p_transaction_id);
+  if v_txn is null or length(v_txn) < 4 then
+    raise exception 'Missing transaction id.';
+  end if;
+
+  if p_amount_cents is null or p_amount_cents <= 0 then
+    raise exception 'Invalid amount.';
+  end if;
+
+  v_payer := nullif(trim(coalesce(p_payer_msisdn, '')), '');
+
+  -- Serialise with sms_claim_payment() on this transaction id. Without it, an
+  -- SMS and a claim committing at the same moment each miss the other's
+  -- uncommitted row and both stay pending forever. Whoever waits here sees the
+  -- other's committed rows in its next statement (read committed).
+  perform pg_advisory_xact_lock(4004, hashtext(v_txn));
+
+  insert into sms_payments (
+    provider, transaction_id, amount_cents, payer_msisdn, payer_name,
+    recipient_msisdn, occurred_at, raw_body, sms_sender
+  )
+  values (
+    p_provider, v_txn, p_amount_cents, v_payer,
+    nullif(trim(coalesce(p_payer_name, '')), ''),
+    nullif(trim(coalesce(p_recipient_msisdn, '')), ''),
+    p_occurred_at, p_raw_body, nullif(trim(coalesce(p_sms_sender, '')), '')
+  )
+  on conflict (provider, transaction_id) do nothing
+  returning id into v_payment_id;
+
+  -- Already seen this exact (provider, transaction_id): nothing more to do.
+  if v_payment_id is null then
+    select id, status, matched_user_id into v_existing
+      from sms_payments
+     where provider = p_provider and transaction_id = v_txn;
+
+    return jsonb_build_object(
+      'status', 'duplicate',
+      'payment_id', v_existing.id,
+      'payment_status', v_existing.status
+    );
+  end if;
+
+  -- ---- settle: who does this money belong to? ----
+
+  -- (1) the payer's own number is registered on an account
+  if v_payer is not null then
+    select count(*) into v_match_count from profiles where phone = v_payer;
+
+    if v_match_count > 1 then
+      update sms_payments
+         set status = 'review',
+             note = 'Several accounts use this phone number - match by hand.'
+       where id = v_payment_id;
+      return jsonb_build_object('status', 'review', 'payment_id', v_payment_id);
+    end if;
+
+    if v_match_count = 1 then
+      select id into v_user_id from profiles where phone = v_payer;
+    end if;
+  end if;
+
+  -- (2) claim-first order: the user typed this id before the SMS arrived
+  if v_user_id is null then
+    select * into v_claim
+      from sms_claims
+     where transaction_id = v_txn and status = 'pending'
+     order by created_at asc
+     limit 1;
+
+    if found then
+      v_user_id := v_claim.user_id;
+    end if;
+  end if;
+
+  if v_user_id is null then
+    return jsonb_build_object('status', 'unmatched', 'payment_id', v_payment_id);
+  end if;
+
+  -- Never auto-credit a frozen account; park it for an admin instead.
+  if exists (select 1 from profiles where id = v_user_id and frozen) then
+    update sms_payments
+       set status = 'review',
+           note = 'Matched account is frozen - review before crediting.'
+     where id = v_payment_id;
+    return jsonb_build_object('status', 'review', 'payment_id', v_payment_id);
+  end if;
+
+  -- Lock the row and re-check its status before crediting (same rule as the
+  -- claim path). sms_credit_payment() does both; this is just belt and braces
+  -- for the auto-match path.
+  select * into v_locked from sms_payments where id = v_payment_id for update;
+  if v_locked.status <> 'unmatched' then
+    return jsonb_build_object('status', v_locked.status, 'payment_id', v_payment_id);
+  end if;
+
+  return public.sms_credit_payment(v_payment_id, v_user_id);
+end;
+$$;
+
+
+-- ============================================================
+-- CLAIM A PAYMENT BY TRANSACTION ID  (authenticated user, from /api/claim)
+-- The user never supplies an amount - only an id. The amount is whatever the
+-- SMS said.
+-- ============================================================
+create or replace function public.sms_claim_payment(
+  p_user_id uuid,
+  p_transaction_id text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_txn text;
+  v_attempts integer;
+  v_attempt_id bigint;
+  v_candidate_id uuid;
+  v_payment record;
+  v_other_user uuid;
+  v_result jsonb;
+begin
+  if p_user_id is distinct from auth.uid() then
+    raise exception 'Not authorized.';
+  end if;
+
+  -- One claim at a time per user, so parallel requests can't all read the same
+  -- attempt count and slip past the limit together.
+  perform pg_advisory_xact_lock(4005, hashtext(p_user_id::text));
+
+  -- Rate limit: at most 10 claim attempts per user per hour, so nobody can sit
+  -- there guessing transaction ids.
+  select count(*) into v_attempts
+    from sms_claim_attempts
+   where user_id = p_user_id and created_at > now() - interval '1 hour';
+
+  if v_attempts >= 10 then
+    raise exception 'Too many attempts. Please wait and try again.';
+  end if;
+
+  v_txn := public.sms_normalize_txn(p_transaction_id);
+
+  -- Log the attempt before doing any work. Note: a raise below rolls this row
+  -- back with the rest of the transaction, which is fine - the paths an abuser
+  -- would walk (unknown id -> pending claim) return normally, so their attempts
+  -- do accumulate and the limit still bites.
+  insert into sms_claim_attempts (user_id, transaction_id, succeeded)
+  values (p_user_id, v_txn, false)
+  returning id into v_attempt_id;
+
+  if v_txn is null or length(v_txn) < 6 then
+    raise exception 'Enter the transaction ID exactly as it appears in your payment SMS.';
+  end if;
+
+  if exists (select 1 from profiles where id = p_user_id and frozen) then
+    raise exception 'Your account is frozen.';
+  end if;
+
+  -- Same lock as sms_record_payment(): an SMS for this id that is being
+  -- recorded right now commits before we look for it (see the note there).
+  perform pg_advisory_xact_lock(4004, hashtext(v_txn));
+
+  -- Locate the payment to act on, preferring one still waiting for an owner.
+  -- This read decides only WHICH row to lock, never whether to credit it: that
+  -- decision is made below, after the lock, from the row's committed status.
+  select id into v_candidate_id
+    from sms_payments
+   where transaction_id = v_txn
+   order by (status in ('unmatched', 'review')) desc, received_at asc
+   limit 1;
+
+  if v_candidate_id is not null then
+    -- LOCK FIRST, then read the status, then decide. A second user claiming the
+    -- same id at the same moment blocks right here; when it wakes up the row
+    -- reads 'credited' and it is turned away.
+    select * into v_payment from sms_payments where id = v_candidate_id for update;
+
+    if v_payment.status = 'credited' then
+      if v_payment.matched_user_id = p_user_id then
+        -- Their own payment, already credited automatically by phone number.
+        update sms_claim_attempts set succeeded = true where id = v_attempt_id;
+        return jsonb_build_object(
+          'status', 'already_credited',
+          'amount_cents', v_payment.amount_cents
+        );
+      end if;
+      raise exception 'This transaction has already been used.';
+    end if;
+
+    if v_payment.status = 'rejected' then
+      raise exception 'This transaction has already been used.';
+    end if;
+
+    -- 'review' means "money received, nobody credited yet" - still claimable.
+    -- Put it back to 'unmatched' under the lock we already hold so the credit
+    -- helper only ever acts on an 'unmatched' row.
+    if v_payment.status = 'review' then
+      update sms_payments set status = 'unmatched' where id = v_payment.id;
+    end if;
+
+    v_result := public.sms_credit_payment(v_payment.id, p_user_id);
+
+    if v_result->>'status' <> 'credited' then
+      -- Someone else got there first.
+      raise exception 'This transaction has already been used.';
+    end if;
+
+    update sms_claim_attempts set succeeded = true where id = v_attempt_id;
+
+    return jsonb_build_object(
+      'status', 'credited',
+      'amount_cents', (v_result->>'amount_cents')::bigint,
+      'balance_after_cents', (v_result->>'balance_after_cents')::bigint
+    );
+  end if;
+
+  -- No SMS yet. Don't let a second account squat on an id somebody is already
+  -- waiting on.
+  select user_id into v_other_user
+    from sms_claims
+   where transaction_id = v_txn and status = 'pending' and user_id <> p_user_id
+   limit 1;
+
+  if v_other_user is not null then
+    raise exception 'This transaction has already been used.';
+  end if;
+
+  insert into sms_claims (user_id, transaction_id, status)
+  values (p_user_id, v_txn, 'pending')
+  on conflict (user_id, transaction_id) do update
+    set status = case when sms_claims.status = 'expired' then 'pending' else sms_claims.status end;
+
+  return jsonb_build_object('status', 'pending', 'transaction_id', v_txn);
+end;
+$$;
+
+
+-- ============================================================
+-- FLAG STALE PAYMENTS (admin / scheduled)
+-- Money that nobody has claimed after N minutes needs a human to look at it.
+-- 'review' is still claimable - it is a flavour of 'unmatched', not a refusal.
+-- ============================================================
+create or replace function public.sms_flag_stale_payments(p_minutes int default 30)
+returns int
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_count int;
+begin
+  if auth.uid() is not null and not public.is_admin() then
+    raise exception 'Not authorized.';
+  end if;
+
+  update sms_payments
+     set status = 'review',
+         note = coalesce(nullif(note, ''), 'No matching account after '
+                || greatest(coalesce(p_minutes, 30), 0) || ' minutes.')
+   where status = 'unmatched'
+     and received_at < now() - make_interval(mins => greatest(coalesce(p_minutes, 30), 0));
+
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+
+
+-- ============================================================
+-- FORWARDER HEARTBEAT (service_role, from /api/sms/heartbeat)
+-- ============================================================
+create or replace function public.sms_record_heartbeat(
+  p_device_id text,
+  p_app_version text default null,
+  p_battery int default null,
+  p_queued_count int default null,
+  p_note text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_device text;
+begin
+  if auth.uid() is not null and not public.is_admin() then
+    raise exception 'Not authorized.';
+  end if;
+
+  v_device := nullif(trim(coalesce(p_device_id, '')), '');
+  if v_device is null then
+    raise exception 'Missing device id.';
+  end if;
+
+  insert into sms_device_heartbeats (device_id, last_seen_at, app_version, battery, queued_count, note)
+  values (
+    left(v_device, 128), now(),
+    nullif(trim(coalesce(p_app_version, '')), ''),
+    case when p_battery between 0 and 100 then p_battery else null end,
+    case when p_queued_count >= 0 then p_queued_count else null end,
+    nullif(trim(coalesce(p_note, '')), '')
+  )
+  on conflict (device_id) do update
+    set last_seen_at = excluded.last_seen_at,
+        app_version  = coalesce(excluded.app_version, sms_device_heartbeats.app_version),
+        battery      = coalesce(excluded.battery, sms_device_heartbeats.battery),
+        queued_count = coalesce(excluded.queued_count, sms_device_heartbeats.queued_count),
+        note         = excluded.note;
+
+  return jsonb_build_object('status', 'ok', 'device_id', left(v_device, 128));
+end;
+$$;
+
+
+-- ============================================================
+-- Permissions.
+-- Users may only claim. Everything else is service_role (the API routes) or the
+-- functions calling each other internally.
+-- ============================================================
+revoke execute on function public.sms_normalize_txn(text) from public, anon;
+revoke execute on function public.sms_credit_payment(uuid, uuid) from public, anon, authenticated;
+revoke execute on function public.sms_record_payment(text, text, bigint, text, text, text, timestamptz, text, text) from public, anon, authenticated;
+revoke execute on function public.sms_claim_payment(uuid, text) from public, anon;
+revoke execute on function public.sms_flag_stale_payments(int) from public, anon, authenticated;
+revoke execute on function public.sms_record_heartbeat(text, text, int, int, text) from public, anon, authenticated;
+
+grant execute on function public.sms_claim_payment(uuid, text) to authenticated;
+
+grant execute on function public.sms_normalize_txn(text) to service_role;
+grant execute on function public.sms_credit_payment(uuid, uuid) to service_role;
+grant execute on function public.sms_record_payment(text, text, bigint, text, text, text, timestamptz, text, text) to service_role;
+grant execute on function public.sms_claim_payment(uuid, text) to service_role;
+grant execute on function public.sms_flag_stale_payments(int) to service_role;
+grant execute on function public.sms_record_heartbeat(text, text, int, int, text) to service_role;
+
+-- ============================================================
+-- 0005_responsible_gambling.sql
+-- ============================================================
+-- Responsible gambling: daily casino loss limit and self-exclusion.
+--
+-- Reuses two columns that already exist on profiles (0001):
+--   casino_daily_loss_limit_cents  limit in force (null = no limit)
+--   casino_self_excluded_until     end of self-exclusion
+-- and adds the pending-increase pair.
+--
+-- Rules:
+--   * Net loss = casino stakes minus casino wins over the rolling last 24 hours,
+--     read from ledger_entries (casino_rounds.payout_cents stays 0 while a Mines
+--     round is open, the ledger does not). Never below 0.
+--   * A bet is refused when net loss + stake would exceed the limit in force.
+--   * Lowering the limit (or setting one where there was none) applies at once.
+--   * Raising the limit (or removing it) is stored as pending and applies 24 hours
+--     later. Setting the limit back to its current value cancels the pending change.
+--   * Self-exclusion of 7, 30 or 90 days blocks all casino play. It can be extended
+--     but never shortened.
+
+
+alter table public.profiles
+  add column if not exists casino_loss_limit_pending_cents bigint
+    check (casino_loss_limit_pending_cents is null or casino_loss_limit_pending_cents > 0),
+  -- Not null = a pending change exists. With pending_cents null it means "remove the limit".
+  add column if not exists casino_loss_limit_effective_at timestamptz;
+
+
+-- ============================================================
+-- NET CASINO LOSS, ROLLING 24 HOURS (internal)
+-- ============================================================
+create or replace function public.casino_net_loss_cents(p_user_id uuid)
+returns bigint
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select greatest(0, coalesce(-sum(amount_cents), 0))::bigint
+    from public.ledger_entries
+   where user_id = p_user_id
+     and entry_type in ('casino_stake', 'casino_win')
+     and created_at > now() - interval '24 hours';
+$$;
+
+
+-- ============================================================
+-- LOSS LIMIT IN FORCE NOW (internal)
+-- A pending change whose 24 hours have passed counts as applied.
+-- ============================================================
+create or replace function public.casino_loss_limit_in_force(p_profile public.profiles)
+returns bigint
+language sql
+stable
+set search_path = public
+as $$
+  select case
+    when p_profile.casino_loss_limit_effective_at is not null
+         and p_profile.casino_loss_limit_effective_at <= now()
+      then p_profile.casino_loss_limit_pending_cents
+    else p_profile.casino_daily_loss_limit_cents
+  end;
+$$;
+
+
+-- ============================================================
+-- CASINO PREFLIGHT (same signature as 0003; adds the loss-limit check)
+-- ============================================================
+create or replace function public.casino_preflight(
+  p_user_id uuid,
+  p_game_id uuid,
+  p_stake_cents bigint,
+  p_client_seed text
+)
+returns casino_games
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_game casino_games;
+  v_profile public.profiles;
+  v_limit bigint;
+begin
+  if p_user_id is distinct from auth.uid() then raise exception 'Not authorized.'; end if;
+
+  if not exists (select 1 from feature_flags where key = 'casino_enabled' and enabled) then
+    raise exception 'Casino is currently disabled.';
+  end if;
+
+  -- Row lock: two bets from the same user are checked one after the other,
+  -- so they cannot both slip under the limit.
+  select * into v_profile from profiles where id = p_user_id for update;
+  if not found then raise exception 'Profile not found.'; end if;
+  if v_profile.frozen then raise exception 'Account frozen.'; end if;
+  if v_profile.casino_self_excluded_until is not null and v_profile.casino_self_excluded_until > now() then
+    raise exception 'You are self-excluded until %.', v_profile.casino_self_excluded_until;
+  end if;
+
+  select * into v_game from casino_games where id = p_game_id and enabled;
+  if not found then raise exception 'Game not available.'; end if;
+  if p_stake_cents is null or p_stake_cents < v_game.min_bet_cents then raise exception 'Below minimum bet.'; end if;
+  if p_stake_cents > v_game.max_bet_cents then raise exception 'Above maximum bet.'; end if;
+  if p_client_seed is null or length(p_client_seed) = 0 or length(p_client_seed) > 128 then
+    raise exception 'Invalid client seed.';
+  end if;
+
+  v_limit := public.casino_loss_limit_in_force(v_profile);
+  if v_limit is not null and public.casino_net_loss_cents(p_user_id) + p_stake_cents > v_limit then
+    raise exception 'This bet would exceed your daily loss limit.';
+  end if;
+
+  return v_game;
+end;
+$$;
+
+
+-- ============================================================
+-- PLAY DICE (same signature as 0002; now uses the shared casino_preflight)
+-- ============================================================
+create or replace function public.play_dice(
+  p_user_id uuid,
+  p_game_id uuid,
+  p_stake_cents bigint,
+  p_client_seed text,
+  p_target integer,
+  p_bet_over boolean
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_game casino_games;
+  v_balance bigint;
+  v_new_balance bigint;
+  v_server_seed text;
+  v_server_seed_hash text;
+  v_nonce integer;
+  v_roll integer;
+  v_won boolean;
+  v_win_chance numeric;
+  v_multiplier numeric;
+  v_payout bigint := 0;
+  v_round_id uuid;
+begin
+  if p_user_id is distinct from auth.uid() then raise exception 'Not authorized.'; end if;
+
+  -- Casino flag, frozen account, self-exclusion, daily loss limit, bet range, client seed.
+  v_game := public.casino_preflight(p_user_id, p_game_id, p_stake_cents, p_client_seed);
+  if p_target is null or p_target < 2 or p_target > 98 then raise exception 'Target must be between 2 and 98.'; end if;
+
+  v_server_seed := encode(gen_random_bytes(32), 'hex');
+  v_server_seed_hash := encode(sha256(convert_to(v_server_seed, 'UTF8')), 'hex');
+
+  select coalesce(max(nonce), -1) + 1 into v_nonce
+    from casino_rounds where user_id = p_user_id and game_id = p_game_id;
+
+  v_roll := (public.fair_uint32(v_server_seed, p_client_seed || ':' || v_nonce) % 100)::integer + 1;
+
+  if p_bet_over then
+    v_won := v_roll > p_target;
+    v_win_chance := 100 - p_target;
+  else
+    v_won := v_roll < p_target;
+    v_win_chance := p_target - 1;
+  end if;
+
+  v_multiplier := (100.0 / v_win_chance) * ((10000 - v_game.house_edge_bps)::numeric / 10000);
+  if v_won then v_payout := floor(p_stake_cents::numeric * v_multiplier); end if;
+
+  select balance_cents into v_balance from wallets where user_id = p_user_id for update;
+  if v_balance < p_stake_cents then raise exception 'Insufficient balance.'; end if;
+
+  v_new_balance := v_balance - p_stake_cents;
+  update wallets set balance_cents = v_new_balance, updated_at = now() where user_id = p_user_id;
+
+  insert into casino_rounds (user_id, game_id, stake_cents, payout_cents, server_seed_hash, server_seed, client_seed, nonce, result)
+  values (p_user_id, p_game_id, p_stake_cents, v_payout, v_server_seed_hash, v_server_seed, p_client_seed, v_nonce,
+    jsonb_build_object('game_type', 'dice', 'roll', v_roll, 'target', p_target, 'bet_over', p_bet_over,
+                       'won', v_won, 'multiplier', round(v_multiplier, 4)))
+  returning id into v_round_id;
+
+  insert into ledger_entries (user_id, amount_cents, balance_after_cents, entry_type, ref_type, ref_id)
+  values (p_user_id, -p_stake_cents, v_new_balance, 'casino_stake', 'casino_rounds', v_round_id::text);
+
+  if v_payout > 0 then
+    v_new_balance := v_new_balance + v_payout;
+    update wallets set balance_cents = v_new_balance, updated_at = now() where user_id = p_user_id;
+    insert into ledger_entries (user_id, amount_cents, balance_after_cents, entry_type, ref_type, ref_id)
+    values (p_user_id, v_payout, v_new_balance, 'casino_win', 'casino_rounds', v_round_id::text);
+  end if;
+
+  return jsonb_build_object('round_id', v_round_id, 'roll', v_roll, 'won', v_won,
+                            'payout', v_payout, 'server_seed_hash', v_server_seed_hash);
+end;
+$$;
+
+
+-- ============================================================
+-- GET CASINO LIMITS
+-- pending_effective_at not null with pending_limit_cents null = limit removal pending.
+-- ============================================================
+create or replace function public.get_casino_limits(p_user_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_profile public.profiles;
+  v_pending_open boolean;
+begin
+  if p_user_id is distinct from auth.uid() then raise exception 'Not authorized.'; end if;
+
+  select * into v_profile from profiles where id = p_user_id;
+  if not found then raise exception 'Profile not found.'; end if;
+
+  v_pending_open := v_profile.casino_loss_limit_effective_at is not null
+                    and v_profile.casino_loss_limit_effective_at > now();
+
+  return jsonb_build_object(
+    'daily_loss_limit_cents', public.casino_loss_limit_in_force(v_profile),
+    'pending_limit_cents', case when v_pending_open then v_profile.casino_loss_limit_pending_cents end,
+    'pending_effective_at', case when v_pending_open then v_profile.casino_loss_limit_effective_at end,
+    'self_excluded_until', case when v_profile.casino_self_excluded_until > now()
+                                then v_profile.casino_self_excluded_until end,
+    'net_loss_24h_cents', public.casino_net_loss_cents(p_user_id)
+  );
+end;
+$$;
+
+
+-- ============================================================
+-- SET CASINO LIMITS
+-- p_daily_loss_limit_cents: null = leave unchanged, 0 = remove the limit,
+--   otherwise 1 000 to 10 000 000 FCFA (100 000 to 1 000 000 000 cents).
+-- p_exclude_days: 0 = no change, or 7, 30, 90.
+-- ============================================================
+create or replace function public.set_casino_limits(
+  p_user_id uuid,
+  p_daily_loss_limit_cents bigint,
+  p_exclude_days integer
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_profile public.profiles;
+  v_current bigint;
+  v_pending bigint;
+  v_pending_at timestamptz;
+  v_new bigint;
+  v_until timestamptz;
+begin
+  if p_user_id is distinct from auth.uid() then raise exception 'Not authorized.'; end if;
+
+  if p_daily_loss_limit_cents is not null and p_daily_loss_limit_cents <> 0
+     and (p_daily_loss_limit_cents < 100000 or p_daily_loss_limit_cents > 1000000000) then
+    raise exception 'Daily loss limit must be between 1 000 and 10 000 000 FCFA.';
+  end if;
+  if p_exclude_days is null or p_exclude_days not in (0, 7, 30, 90) then
+    raise exception 'Self-exclusion must be 7, 30 or 90 days.';
+  end if;
+
+  select * into v_profile from profiles where id = p_user_id for update;
+  if not found then raise exception 'Profile not found.'; end if;
+
+  -- First apply a pending change whose 24 hours have passed.
+  v_current := v_profile.casino_daily_loss_limit_cents;
+  v_pending := v_profile.casino_loss_limit_pending_cents;
+  v_pending_at := v_profile.casino_loss_limit_effective_at;
+  if v_pending_at is not null and v_pending_at <= now() then
+    v_current := v_pending;
+    v_pending := null;
+    v_pending_at := null;
+  end if;
+
+  if p_daily_loss_limit_cents is not null then
+    v_new := nullif(p_daily_loss_limit_cents, 0);  -- null = no limit
+
+    if v_new is not distinct from v_current then
+      -- Same as the limit in force: cancel any pending increase.
+      v_pending := null;
+      v_pending_at := null;
+    elsif v_new is not null and (v_current is null or v_new < v_current) then
+      -- Stricter: applies immediately and replaces any pending increase.
+      v_current := v_new;
+      v_pending := null;
+      v_pending_at := null;
+    else
+      -- Looser (higher limit or no limit): cooling-off of 24 hours.
+      v_pending := v_new;
+      v_pending_at := now() + interval '24 hours';
+    end if;
+  end if;
+
+  -- Self-exclusion can only be extended, never shortened.
+  v_until := v_profile.casino_self_excluded_until;
+  if p_exclude_days > 0 then
+    v_until := greatest(coalesce(v_until, now()), now() + make_interval(days => p_exclude_days));
+  end if;
+
+  update profiles
+     set casino_daily_loss_limit_cents = v_current,
+         casino_loss_limit_pending_cents = v_pending,
+         casino_loss_limit_effective_at = v_pending_at,
+         casino_self_excluded_until = v_until
+   where id = p_user_id;
+
+  return public.get_casino_limits(p_user_id);
+end;
+$$;
+
+
+-- ============================================================
+-- Permissions. Internal helpers are not callable from the API at all.
+-- casino_preflight and play_dice keep the grants from 0002/0003
+-- (create or replace preserves them).
+-- ============================================================
+revoke execute on function public.casino_net_loss_cents(uuid) from public, anon, authenticated;
+revoke execute on function public.casino_loss_limit_in_force(public.profiles) from public, anon, authenticated;
+
+revoke execute on function public.get_casino_limits(uuid) from public, anon;
+revoke execute on function public.set_casino_limits(uuid, bigint, integer) from public, anon;
+
+grant execute on function public.get_casino_limits(uuid) to authenticated;
+grant execute on function public.set_casino_limits(uuid, bigint, integer) to authenticated;
+

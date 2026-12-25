@@ -29,7 +29,7 @@ create table public.ledger_entries (
   amount_cents bigint not null,
   balance_after_cents bigint not null check (balance_after_cents >= 0),
   entry_type text not null check (entry_type in (
-    'deposit', 'withdrawal', 'withdrawal_fee', 'withdrawal_refund', 'machine_purchase', 'machine_payout',
+    'deposit', 'withdrawal', 'withdrawal_fee', 'withdrawal_refund', 'machine_purchase', 'machine_payout', 'machine_capital_return',
     'video_reward', 'task_reward', 'casino_stake', 'casino_win', 'promo_bonus', 'admin_adjustment'
   )),
   ref_type text,
@@ -49,11 +49,33 @@ insert into public.feature_flags (key, enabled) values
   ('withdrawals_enabled', false),
   ('maintenance_mode', false);
 
+-- How money moves in and out. Admin fills in the merchant numbers in Admin > Settings;
+-- the deposit page only shows a method's payment details once account_number is set.
+create table public.payment_methods (
+  code text primary key check (code in ('mtn_momo', 'orange_money', 'bank_transfer')),
+  label text not null,
+  account_number text not null default '',
+  account_name text not null default '',
+  instructions text not null default '',
+  deposits_enabled boolean not null default true,
+  withdrawals_enabled boolean not null default true,
+  sort_order integer not null default 0,
+  updated_at timestamptz not null default now()
+);
+
+insert into public.payment_methods (code, label, instructions, withdrawals_enabled, sort_order) values
+  ('mtn_momo', 'MTN MoMo',
+   'Send the exact amount to the MoMo number below and put your reference code in the transfer note.', true, 1),
+  ('orange_money', 'Orange Money',
+   'Send the exact amount to the Orange Money number below and put your reference code in the transfer note.', true, 2),
+  ('bank_transfer', 'Bank transfer',
+   'Make a bank transfer to the account below and use your reference code as the payment reference.', false, 3);
+
 create table public.deposits (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.profiles(id) on delete cascade,
   amount_cents bigint not null check (amount_cents > 0),
-  method text not null,
+  method text not null references public.payment_methods(code),
   reference text not null unique,
   status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
   reviewed_by uuid references public.profiles(id),
@@ -69,6 +91,8 @@ create table public.machines (
   price_cents bigint not null check (price_cents > 0),
   rate_bps integer not null check (rate_bps >= 0),
   period_days integer not null check (period_days > 0),
+  -- Fixed term: payouts stop after term_cycles, and the last one returns the capital.
+  term_cycles integer not null default 12 check (term_cycles > 0),
   max_per_user integer not null default 1 check (max_per_user > 0),
   active boolean not null default true,
   created_at timestamptz not null default now()
@@ -81,6 +105,8 @@ create table public.user_machines (
   price_paid_cents bigint not null check (price_paid_cents > 0),
   rate_bps integer not null check (rate_bps >= 0),
   period_days integer not null check (period_days > 0),
+  term_cycles integer not null check (term_cycles > 0),
+  cycles_paid integer not null default 0 check (cycles_paid >= 0),
   status text not null default 'active' check (status in ('active', 'completed', 'cancelled')),
   started_at timestamptz not null default now(),
   next_payout_at timestamptz not null,
@@ -103,6 +129,7 @@ create table public.payouts (
   user_id uuid not null references public.profiles(id),
   payout_date date not null,
   amount_cents bigint not null check (amount_cents > 0),
+  principal_cents bigint not null default 0 check (principal_cents >= 0),
   created_at timestamptz not null default now(),
   unique (user_machine_id, payout_date)
 );
@@ -128,6 +155,8 @@ create table public.withdrawals (
   amount_cents bigint not null check (amount_cents > 0),
   fee_cents bigint not null default 0 check (fee_cents >= 0),
   net_cents bigint not null check (net_cents >= 0),
+  payout_method text not null references public.payment_methods(code),
+  payout_account text not null,
   promo_id uuid,
   status text not null default 'requested' check (status in ('requested', 'approved', 'paid', 'rejected')),
   reviewed_by uuid references public.profiles(id),
@@ -296,6 +325,7 @@ alter table public.profiles enable row level security;
 alter table public.wallets enable row level security;
 alter table public.ledger_entries enable row level security;
 alter table public.feature_flags enable row level security;
+alter table public.payment_methods enable row level security;
 alter table public.deposits enable row level security;
 alter table public.machines enable row level security;
 alter table public.user_machines enable row level security;
@@ -328,6 +358,11 @@ create policy ledger_select on public.ledger_entries for select to authenticated
 create policy feature_flags_select on public.feature_flags for select to authenticated
   using (true);
 create policy feature_flags_admin_write on public.feature_flags for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
+create policy payment_methods_select on public.payment_methods for select to authenticated
+  using (true);
+create policy payment_methods_admin_update on public.payment_methods for update to authenticated
   using (public.is_admin()) with check (public.is_admin());
 
 create policy deposits_select on public.deposits for select to authenticated
