@@ -102,8 +102,9 @@ export default function LoginPage() {
       } else if (msg.includes("failed to fetch") || msg.includes("network")) {
         setFormError(t("common.error.network"));
       } else {
-        // Supabase errors are untranslated English technical text; show our own wording.
-        setFormError(t("common.error.generic"));
+        // Our own wording, plus Supabase's short code so support can tell causes apart.
+        const ref = error.code ?? (error.status ? String(error.status) : "");
+        setFormError(ref ? `${t("common.error.generic")} (ref: ${ref})` : t("common.error.generic"));
       }
       setLoading(false);
       flagError();

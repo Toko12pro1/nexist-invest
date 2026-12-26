@@ -14,7 +14,7 @@ import motion from "../_components/authMotion.module.css";
 
 type FieldKey = "fullName" | "phone" | "password" | "risk";
 type FieldErrors = Partial<Record<FieldKey, string>>;
-type Notice = { tone: "error" | "warning"; text: string } | null;
+type Notice = { tone: "error" | "warning"; text: string; ref?: string } | null;
 
 /** Minimum password length enforced on this form. */
 const MIN_PASSWORD = 8;
@@ -75,15 +75,25 @@ export default function RegisterPage() {
       // Supabase returns English text, so the matching stays in English and only
       // the message shown to the user is translated.
       const msg = error.message.toLowerCase();
-      if (msg.includes("already registered") || msg.includes("already exists") || msg.includes("already been registered")) {
+      const code = error.code ?? "";
+      // Short Supabase code shown to the user so support can tell causes apart.
+      const ref = code || (error.status ? String(error.status) : undefined);
+      if (code === "user_already_exists" || code === "email_exists" || msg.includes("already registered") || msg.includes("already exists") || msg.includes("already been registered")) {
         setFieldErrors({ phone: t("auth.errors.phoneTaken") });
-      } else if (msg.includes("password")) {
+      } else if (code === "weak_password" || msg.includes("password")) {
         setFieldErrors({ password: t("auth.errors.passwordTooShort", { min: MIN_PASSWORD }) });
       } else if (msg.includes("failed to fetch") || msg.includes("network")) {
         setNotice({ tone: "error", text: t("common.error.network") });
+      } else if (
+        // "Confirm email" switched on in Supabase: it tries to email the phone alias and fails.
+        code === "email_address_not_authorized" ||
+        code === "over_email_send_rate_limit" ||
+        code === "signup_disabled" ||
+        msg.includes("confirmation email")
+      ) {
+        setNotice({ tone: "error", text: t("auth.errors.signUpServer"), ref });
       } else {
-        // Supabase errors are untranslated English technical text; show our own wording.
-        setNotice({ tone: "error", text: t("common.error.generic") });
+        setNotice({ tone: "error", text: t("common.error.generic"), ref });
       }
       setLoading(false);
       return;
@@ -124,7 +134,12 @@ export default function RegisterPage() {
       </div>
 
       <div className="mt-8">
-        {notice && <FormAlert tone={notice.tone}>{notice.text}</FormAlert>}
+        {notice && (
+          <FormAlert tone={notice.tone}>
+            {notice.text}
+            {notice.ref && <span className="mt-1 block font-mono text-xs opacity-70">ref: {notice.ref}</span>}
+          </FormAlert>
+        )}
 
         <form onSubmit={handleSubmit} noValidate className="space-y-5">
           <div>

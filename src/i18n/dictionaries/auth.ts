@@ -87,6 +87,7 @@ export const auth: Namespace = {
       signInBlocked: "Your account exists, but sign-in is blocked by a server setting. Please contact support.",
       signUpBlocked: "Your account was created, but sign-in is blocked by a server setting. Please contact support.",
       phoneTaken: "This phone number already has an account.",
+      signUpServer: "Account creation is blocked by a server setting. Please contact support.",
       currentPasswordWrong: "Your current password is incorrect.",
     },
     welcome: {
@@ -212,6 +213,7 @@ export const auth: Namespace = {
       signUpBlocked:
         "Votre compte a été créé, mais la connexion est bloquée par un réglage du serveur. Veuillez contacter le service client.",
       phoneTaken: "Un compte existe déjà avec ce numéro de téléphone.",
+      signUpServer: "La création de compte est bloquée par un réglage du serveur. Veuillez contacter le support.",
       currentPasswordWrong: "Votre mot de passe actuel est incorrect.",
     },
     welcome: {
@@ -337,6 +339,7 @@ export const auth: Namespace = {
       signUpBlocked:
         "Su cuenta se creó, pero un ajuste del servidor bloquea el inicio de sesión. Póngase en contacto con la atención al cliente.",
       phoneTaken: "Ya existe una cuenta con este número de teléfono.",
+      signUpServer: "La creación de cuentas está bloqueada por una configuración del servidor. Póngase en contacto con el soporte.",
       currentPasswordWrong: "Su contraseña actual es incorrecta.",
     },
     welcome: {
@@ -462,6 +465,7 @@ export const auth: Namespace = {
       signUpBlocked:
         "Ihr Konto wurde erstellt, aber die Anmeldung wird durch eine Servereinstellung blockiert. Bitte wenden Sie sich an den Kundendienst.",
       phoneTaken: "Für diese Telefonnummer besteht bereits ein Konto.",
+      signUpServer: "Die Kontoerstellung ist durch eine Servereinstellung blockiert. Bitte wenden Sie sich an den Support.",
       currentPasswordWrong: "Ihr aktuelles Passwort ist falsch.",
     },
     welcome: {
@@ -587,6 +591,7 @@ export const auth: Namespace = {
       signUpBlocked:
         "Il suo account è stato creato, ma l’accesso è bloccato da un’impostazione del server. Contatti l’assistenza.",
       phoneTaken: "Esiste già un account con questo numero di telefono.",
+      signUpServer: "La creazione dell’account è bloccata da un’impostazione del server. Contatti l’assistenza.",
       currentPasswordWrong: "La password attuale non è corretta.",
     },
     welcome: {
