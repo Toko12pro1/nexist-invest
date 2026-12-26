@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney, bpsToPercent, formatDate } from "@/lib/utils";
 import Reveal from "@/components/motion/Reveal";
@@ -96,6 +97,11 @@ function statusLabel(t: (key: string) => string, status: string): string {
 
 function categoryOf(value: string | null | undefined): Category | null {
   return CATEGORY_VALUES.find((c: Category) => c === value) ?? null;
+}
+
+/** Whole-francs return paid out at the end of each cycle, floored like the server. */
+function perCyclePayout(m: Pick<Machine, "price_cents" | "rate_bps">): number {
+  return Math.floor((m.price_cents * m.rate_bps) / 10000);
 }
 
 function CategoryIcon({ category, className = "w-5 h-5" }: { category: Category; className?: string }) {
@@ -244,8 +250,20 @@ export default function MachinesPage() {
   const [error, setError] = useState("");
   const [tab, setTab] = useState<"browse" | "mine">("browse");
   const [loaded, setLoaded] = useState(false);
+  /** Machine awaiting confirmation in the buy dialog, before the RPC is sent. */
+  const [confirmMachine, setConfirmMachine] = useState<Machine | null>(null);
 
   useEffect(() => { load(); }, []);
+
+  // Escape closes the confirmation dialog, same as the backdrop click.
+  useEffect(() => {
+    if (!confirmMachine) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setConfirmMachine(null);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [confirmMachine]);
 
   async function load() {
     const supabase = createClient();
@@ -375,7 +393,7 @@ export default function MachinesPage() {
                     <div className="flex justify-between gap-4 text-sm py-2.5">
                       <span className="text-metal-500">{t("app.machines.returnPerCycle")}</span>
                       <span className="text-emerald-700 font-semibold tabular-nums">
-                        {formatMoney(Math.floor(m.price_cents * m.rate_bps / 10000))}
+                        {formatMoney(perCyclePayout(m))}
                       </span>
                     </div>
                     <div className="flex justify-between gap-4 text-sm py-2.5">
@@ -388,7 +406,7 @@ export default function MachinesPage() {
                     </div>
                   </div>
                   <button
-                    onClick={() => buyMachine(m)}
+                    onClick={() => setConfirmMachine(m)}
                     disabled={!canBuy || buying === m.id}
                     className="btn-primary w-full mt-5 text-sm"
                   >
@@ -502,6 +520,106 @@ export default function MachinesPage() {
           )}
         </div>
       )}
+
+      {confirmMachine && (
+        <BuyConfirmDialog
+          machine={confirmMachine}
+          busy={buying === confirmMachine.id}
+          onCancel={() => setConfirmMachine(null)}
+          onConfirm={async () => {
+            await buyMachine(confirmMachine);
+            setConfirmMachine(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Last stop before the RPC runs: the full cost breakdown and the capital-at-risk
+ * line, so nobody buys a machine without seeing what it pays and what it risks.
+ */
+function BuyConfirmDialog({
+  machine,
+  busy,
+  onCancel,
+  onConfirm,
+}: {
+  machine: Machine;
+  busy: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const t = useT();
+  const term = machine.term_cycles ?? 12;
+  const perCycle = perCyclePayout(machine);
+  const totalOverTerm = perCycle * term;
+  const category = categoryOf(machine.category);
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="buy-confirm-title"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-metal-900/55 p-0 backdrop-blur-sm animate-nx-fade sm:items-center sm:p-4"
+      onClick={(e) => { if (e.target === e.currentTarget && !busy) onCancel(); }}
+    >
+      <div className="card w-full max-h-[92vh] overflow-y-auto rounded-b-none! rounded-t-2xl! animate-nx-rise sm:max-w-md sm:rounded-2xl!">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            {category && <div className="mb-2"><CategoryBadge category={category} /></div>}
+            <h2 id="buy-confirm-title" className="text-lg font-semibold text-metal-900">{t("invest.machineConfirm.title")}</h2>
+            <p className="mt-0.5 truncate text-sm text-metal-500">{machine.name}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={busy}
+            aria-label={t("common.action.close")}
+            className="-m-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-metal-500 transition-colors hover:bg-metal-100 hover:text-metal-900"
+          >
+            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div className="mt-5 divide-y divide-metal-100 rounded-xl border border-metal-100 bg-metal-50/60 px-4">
+          <div className="flex justify-between gap-4 py-3 text-sm">
+            <span className="text-metal-500">{t("app.machines.price")}</span>
+            <span className="font-semibold tabular-nums text-metal-900">{formatMoney(machine.price_cents)}</span>
+          </div>
+          <div className="flex justify-between gap-4 py-3 text-sm">
+            <span className="text-metal-500">{t("app.machines.returnPerCycle")}</span>
+            <span className="font-semibold tabular-nums text-emerald-700">{formatMoney(perCycle)}</span>
+          </div>
+          <div className="flex justify-between gap-4 py-3 text-sm">
+            <span className="text-metal-500">{t("invest.machineConfirm.totalOverTerm", { cycles: term })}</span>
+            <span className="font-semibold tabular-nums text-emerald-700">{formatMoney(totalOverTerm)}</span>
+          </div>
+          <div className="flex justify-between gap-4 py-3 text-sm">
+            <span className="text-metal-500">{t("app.machines.capital")}</span>
+            <span className="text-right text-metal-700">{t("app.machines.capitalReturned")}</span>
+          </div>
+        </div>
+
+        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs leading-relaxed text-amber-900">
+          <p>{t("app.dashboard.portfolioRisk")}</p>
+          <Link href="/legal/risks" className="mt-1.5 inline-flex min-h-8 items-center font-semibold underline underline-offset-2 hover:text-amber-950">
+            {t("invest.machineConfirm.riskLink")}
+          </Link>
+        </div>
+
+        <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row">
+          <button type="button" onClick={onCancel} disabled={busy} className="btn-secondary w-full sm:flex-1">
+            {t("common.action.cancel")}
+          </button>
+          <button type="button" onClick={onConfirm} disabled={busy} className="btn-primary w-full sm:flex-1">
+            {busy ? t("app.machines.buying") : t("invest.machineConfirm.confirm")}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

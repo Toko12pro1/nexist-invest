@@ -96,6 +96,8 @@ export default function WithdrawPage() {
   const [payoutDial, setPayoutDial] = useState(DEFAULT_COUNTRY.dial);
   const [payoutNumber, setPayoutNumber] = useState("");
   const [prefilled, setPrefilled] = useState(false);
+  /** "form" = editable inputs; "confirm" = read-only review before the RPC runs. */
+  const [step, setStep] = useState<"form" | "confirm">("form");
 
   useEffect(() => { load(); }, []);
 
@@ -139,7 +141,8 @@ export default function WithdrawPage() {
   const feeCents = rules ? Math.max(Math.floor(cents * rules.fee_bps / 10000) + rules.flat_fee_cents, 0) : 0;
   const netCents = Math.max(cents - feeCents, 0);
 
-  async function handleSubmit(e: React.FormEvent) {
+  /** Step 1: validates the inputs, same checks the server re-applies, then moves to the review screen. No RPC yet. */
+  function handleReview(e: React.FormEvent) {
     e.preventDefault();
     if (!rules) return;
     setError("");
@@ -150,10 +153,18 @@ export default function WithdrawPage() {
     if (cents > balance) { setError(t("app.withdraw.errorBalance")); return; }
     if (!accepted && rules.conditions_text) { setError(t("app.withdraw.errorConditions")); return; }
     if (!methods.some((m) => m.code === payoutMethod)) { setError(t("app.withdraw.errorMethod")); return; }
+    if (!toE164(payoutDial, payoutNumber)) { setError(t("app.withdraw.errorNumber")); return; }
+
+    setStep("confirm");
+  }
+
+  /** Step 2: the customer has reviewed the breakdown; only now does the RPC run. */
+  async function handleConfirm() {
     const payoutAccount = toE164(payoutDial, payoutNumber);
-    if (!payoutAccount) { setError(t("app.withdraw.errorNumber")); return; }
+    if (!payoutAccount) { setError(t("app.withdraw.errorNumber")); setStep("form"); return; }
 
     setLoading(true);
+    setError("");
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) { setLoading(false); return; }
@@ -167,6 +178,7 @@ export default function WithdrawPage() {
       p_payout_account: payoutAccount,
     });
 
+    // Stay on the review screen on failure: the breakdown is still valid and retrying needs no retyping.
     if (rpcError) { setError(friendlyError(t, rpcError)); setLoading(false); return; }
 
     // The fee is settled server-side (a promo code may waive it), so only the request itself is echoed back.
@@ -175,7 +187,13 @@ export default function WithdrawPage() {
     setPromoCode("");
     setAccepted(false);
     setLoading(false);
+    setStep("form");
     load();
+  }
+
+  function handleEdit() {
+    setError("");
+    setStep("form");
   }
 
   return (
@@ -241,11 +259,13 @@ export default function WithdrawPage() {
                 </div>
               </div>
             )}
-            {error && (
+            {error && step === "form" && (
               <div role="alert" className="mb-6 p-3.5 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">{error}</div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-5">
+            <form onSubmit={handleReview} className="space-y-5">
+              {step === "form" && (
+              <>
               <div>
                 <label htmlFor="withdraw-amount" className="label">{t("app.withdraw.amountLabel")}</label>
                 <div className="relative">
@@ -390,9 +410,59 @@ export default function WithdrawPage() {
                 </label>
               )}
 
-              <button type="submit" disabled={loading || methods.length === 0} className="btn-primary w-full">
-                {loading ? t("app.withdraw.submitting") : t("app.withdraw.submit")}
+              <button type="submit" disabled={methods.length === 0} className="btn-primary w-full">
+                {t("app.withdraw.submit")}
               </button>
+              </>
+              )}
+
+              {step === "confirm" && (
+                <div className="animate-nx-rise">
+                  <h2 className="text-base font-semibold text-metal-900">{t("invest.withdrawConfirm.title")}</h2>
+                  <div className="mt-4 divide-y divide-metal-100 rounded-xl border border-metal-100 bg-metal-50 px-4">
+                    <div className="flex justify-between gap-4 py-3 text-sm">
+                      <span className="text-metal-500">{t("app.withdraw.feeAmount")}</span>
+                      <span className="font-semibold tabular-nums text-metal-900">{formatMoney(cents)}</span>
+                    </div>
+                    <div className="flex justify-between gap-4 py-3 text-sm">
+                      <span className="text-metal-500">{t("app.withdraw.feeLine", { rate: bpsToPercent(rules?.fee_bps ?? 0), flat: formatMoney(rules?.flat_fee_cents ?? 0) })}</span>
+                      <span className="whitespace-nowrap tabular-nums text-red-700">-{formatMoney(feeCents)}</span>
+                    </div>
+                    <div className="flex justify-between gap-4 py-3 text-sm">
+                      <span className="font-medium text-metal-800">{t("common.money.youReceive")}</span>
+                      <span className="font-semibold tabular-nums text-emerald-700">{formatMoney(netCents)}</span>
+                    </div>
+                    <div className="flex justify-between gap-4 py-3 text-sm">
+                      <span className="text-metal-500">{t("app.withdraw.colPaidTo")}</span>
+                      <span className="inline-flex items-center gap-2 text-right">
+                        <PaymentLogo method={payoutMethod as PaymentMethodCode} className="h-5 w-auto" />
+                        <span className="text-metal-800">
+                          {methodLabel(payoutMethod, methods, t)} · <span className="tabular-nums">+{payoutDial} {payoutNumber}</span>
+                        </span>
+                      </span>
+                    </div>
+                    {promoCode.trim() !== "" && (
+                      <div className="flex justify-between gap-4 py-3 text-sm">
+                        <span className="text-metal-500">{t("common.field.promoCode")}</span>
+                        <span className="font-mono text-metal-800 uppercase">{promoCode}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {error && (
+                    <div role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-700">{error}</div>
+                  )}
+
+                  <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row">
+                    <button type="button" onClick={handleEdit} disabled={loading} className="btn-secondary w-full sm:flex-1">
+                      {t("invest.withdrawConfirm.edit")}
+                    </button>
+                    <button type="button" onClick={handleConfirm} disabled={loading} className="btn-primary w-full sm:flex-1">
+                      {loading ? t("app.withdraw.submitting") : t("invest.withdrawConfirm.confirm")}
+                    </button>
+                  </div>
+                </div>
+              )}
             </form>
           </div>
         </div>
