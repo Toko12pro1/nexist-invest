@@ -128,7 +128,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
           ))}
         </nav>
 
-        <div className="border-t border-metal-100 p-3 space-y-0.5">
+        <div className="border-t border-metal-100 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] space-y-0.5">
           <Link
             href="/dashboard"
             className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-metal-600 hover:text-metal-900 hover:bg-metal-50 transition-colors"
@@ -164,7 +164,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
           <div className="w-10" />
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8">
+        <main className="flex-1 px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-6 sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] lg:px-8 lg:pt-8 lg:pb-[calc(2rem+env(safe-area-inset-bottom))]">
           <div className="mx-auto max-w-7xl">{children}</div>
         </main>
       </div>

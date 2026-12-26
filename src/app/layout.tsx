@@ -65,6 +65,9 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: "#F7F8FA",
+  // Lets content run under the iPhone notch/home-indicator safe areas so
+  // `env(safe-area-inset-*)` padding (app shell, admin shell) has a non-zero value.
+  viewportFit: "cover",
 };
 
 /* Runs in <head> before first paint, so the page never flashes the wrong theme.

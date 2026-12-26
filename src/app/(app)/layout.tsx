@@ -199,7 +199,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           </div>
         )}
 
-        <div className="border-t border-metal-100 p-4">
+        <div className="border-t border-metal-100 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
           <div className="flex items-center gap-3 mb-3">
             <div className="w-9 h-9 shrink-0 rounded-full bg-metal-100 ring-1 ring-metal-200 flex items-center justify-center text-sm font-semibold text-metal-700">
               {user?.full_name?.[0]?.toUpperCase() || "?"}
@@ -243,7 +243,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           <div className="w-10" />
         </header>
 
-        <main className="flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
+        <main className="flex-1 px-4 pt-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-8 sm:pb-[calc(2rem+env(safe-area-inset-bottom))] lg:px-10 lg:pt-10 lg:pb-[calc(2.5rem+env(safe-area-inset-bottom))]">
           <div ref={contentRef} className="mx-auto w-full max-w-6xl">
             {children}
           </div>

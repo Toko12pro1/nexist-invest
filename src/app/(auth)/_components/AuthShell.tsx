@@ -25,7 +25,7 @@ export default function AuthShell({ children, visualHeadline, variant = "registe
   return (
     <div className="theme-light theme-public flex min-h-screen">
       {/* Form side */}
-      <div className="flex min-w-0 flex-1 flex-col px-5 py-6 sm:px-10 sm:py-8">
+      <div className="flex min-w-0 flex-1 flex-col px-5 pt-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:px-10 sm:pt-8 sm:pb-[calc(2rem+env(safe-area-inset-bottom))]">
         <header className="flex items-center justify-between gap-3">
           <Link
             href="/"
