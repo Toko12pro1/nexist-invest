@@ -27,6 +27,48 @@ function entryLabel(t: (key: string) => string, type: string): string {
   return type.replace(/_/g, " ").replace(/\b\w/g, (c: string) => c.toUpperCase());
 }
 
+function Icon({ d, className = "w-4 h-4" }: { d: string; className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" d={d} />
+    </svg>
+  );
+}
+
+const ENTRY_ICON_PATHS = {
+  arrowIn: "M19.5 4.5l-15 15m0 0h11.25m-11.25 0V8.25",
+  arrowOut: "M4.5 19.5l15-15m0 0H8.25m11.25 0v11.25",
+  cpu: "M8.25 3v1.5M4.5 8.25H3m18 0h-1.5M4.5 12H3m18 0h-1.5m-15 3.75H3m18 0h-1.5M8.25 19.5V21M12 3v1.5m0 15V21m3.75-18v1.5m0 15V21m-9-1.5h10.5a2.25 2.25 0 002.25-2.25V6.75a2.25 2.25 0 00-2.25-2.25H6.75A2.25 2.25 0 004.5 6.75v10.5a2.25 2.25 0 002.25 2.25z",
+  trend: "M2.25 18L9 11.25l4.306 4.307a11.95 11.95 0 015.814-5.519l2.74-1.22m0 0l-5.94-2.28m5.94 2.28l-2.28 5.941",
+  play: "M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z",
+  check: "M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z",
+  dice: "M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9",
+  gift: "M12 7.5v13.5m0-13.5h-3.75A2.25 2.25 0 016 5.25v0A2.25 2.25 0 018.25 3c1.636 0 3.088.845 3.75 2.25zm0 0h3.75A2.25 2.25 0 0018 5.25v0A2.25 2.25 0 0015.75 3c-1.636 0-3.088.845-3.75 2.25zm7.5 4.5v8.25a1.5 1.5 0 01-1.5 1.5H6a1.5 1.5 0 01-1.5-1.5V9.75m18 0v-1.5a1.5 1.5 0 00-1.5-1.5H4.5a1.5 1.5 0 00-1.5 1.5v1.5m18 0H3",
+  sliders: "M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m9 6h3.75M16.5 12a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 12H13.5m-9.75 6H9m-5.25 0a1.5 1.5 0 103 0m-3 0a1.5 1.5 0 013 0m6.75 0H20.25",
+};
+
+/** One icon per `ledger_entries.entry_type`, so the mobile ledger reads at a glance. */
+const ENTRY_ICON_BY_TYPE: Record<string, string> = {
+  deposit: ENTRY_ICON_PATHS.arrowIn,
+  withdrawal: ENTRY_ICON_PATHS.arrowOut,
+  withdrawal_fee: ENTRY_ICON_PATHS.arrowOut,
+  withdrawal_refund: ENTRY_ICON_PATHS.arrowIn,
+  machine_purchase: ENTRY_ICON_PATHS.cpu,
+  machine_payout: ENTRY_ICON_PATHS.trend,
+  machine_capital_return: ENTRY_ICON_PATHS.cpu,
+  video_reward: ENTRY_ICON_PATHS.play,
+  task_reward: ENTRY_ICON_PATHS.check,
+  casino_stake: ENTRY_ICON_PATHS.dice,
+  casino_win: ENTRY_ICON_PATHS.dice,
+  promo_bonus: ENTRY_ICON_PATHS.gift,
+  admin_adjustment: ENTRY_ICON_PATHS.sliders,
+};
+
+/** Falls back to a plain in/out arrow for a type added to the database after this list. */
+function entryIconPath(type: string, positive: boolean): string {
+  return ENTRY_ICON_BY_TYPE[type] || (positive ? ENTRY_ICON_PATHS.arrowIn : ENTRY_ICON_PATHS.arrowOut);
+}
+
 /** Rows fade in one after another; the stagger stops after 12 rows so long lists stay quick. */
 const rowStyle = (i: number): CSSProperties => ({ "--nx-i": Math.min(i, 12) }) as CSSProperties;
 
@@ -202,30 +244,76 @@ export default function WalletPage() {
           </div>
         </div>
       ) : (
-        <div className="card !p-0 table-container">
-          <table>
-            <thead>
-              <tr>
-                <th>{t("app.wallet.colDate")}</th>
-                <th>{t("app.wallet.colType")}</th>
-                <th className="!text-right">{t("app.wallet.colAmount")}</th>
-                <th className="!text-right">{t("app.wallet.colBalanceAfter")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((entry, i) => (
-                <tr key={entry.id} className="nx-stagger-fade" style={rowStyle(i)}>
-                  <td className="whitespace-nowrap">{formatDateTime(entry.created_at)}</td>
-                  <td className="whitespace-nowrap">{entryLabel(t, entry.entry_type)}</td>
-                  <td className={`text-right font-semibold whitespace-nowrap tabular-nums ${entry.amount_cents >= 0 ? "text-emerald-700" : "text-metal-900"}`}>
-                    {entry.amount_cents >= 0 ? "+" : ""}{formatMoney(entry.amount_cents)}
-                  </td>
-                  <td className="text-right text-metal-700 whitespace-nowrap tabular-nums">{formatMoney(entry.balance_after_cents)}</td>
+        <>
+          {/* Phones: a row per entry, with a type icon and the signed amount in color —
+              a wide table would either truncate or force horizontal scrolling. */}
+          <div className="card !p-0 divide-y divide-metal-100 sm:hidden">
+            {filtered.map((entry, i) => {
+              const positive = entry.amount_cents >= 0;
+              return (
+                <div key={entry.id} className="nx-stagger-fade flex items-center gap-3 px-4 py-3.5" style={rowStyle(i)}>
+                  <span
+                    className={`w-9 h-9 shrink-0 rounded-full flex items-center justify-center ${
+                      positive ? "bg-emerald-50 text-emerald-700" : "bg-metal-50 text-metal-600"
+                    }`}
+                  >
+                    <Icon d={entryIconPath(entry.entry_type, positive)} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-medium text-metal-800 truncate">{entryLabel(t, entry.entry_type)}</div>
+                    <div className="text-xs text-metal-500">{formatDateTime(entry.created_at)}</div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className={`text-sm font-semibold whitespace-nowrap tabular-nums ${positive ? "text-emerald-700" : "text-metal-900"}`}>
+                      {positive ? "+" : ""}{formatMoney(entry.amount_cents)}
+                    </div>
+                    <div className="text-xs text-metal-500 whitespace-nowrap tabular-nums">{formatMoney(entry.balance_after_cents)}</div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Tablets and up: the full table, with both the running balance and more room per row. */}
+          <div className="hidden sm:block card !p-0 table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>{t("app.wallet.colDate")}</th>
+                  <th>{t("app.wallet.colType")}</th>
+                  <th className="!text-right">{t("app.wallet.colAmount")}</th>
+                  <th className="!text-right">{t("app.wallet.colBalanceAfter")}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {filtered.map((entry, i) => {
+                  const positive = entry.amount_cents >= 0;
+                  return (
+                    <tr key={entry.id} className="nx-stagger-fade" style={rowStyle(i)}>
+                      <td className="whitespace-nowrap">{formatDateTime(entry.created_at)}</td>
+                      <td className="whitespace-nowrap">
+                        <span className="inline-flex items-center gap-2">
+                          <span
+                            className={`w-6 h-6 shrink-0 rounded-full flex items-center justify-center ${
+                              positive ? "bg-emerald-50 text-emerald-700" : "bg-metal-50 text-metal-600"
+                            }`}
+                          >
+                            <Icon d={entryIconPath(entry.entry_type, positive)} className="w-3.5 h-3.5" />
+                          </span>
+                          {entryLabel(t, entry.entry_type)}
+                        </span>
+                      </td>
+                      <td className={`text-right font-semibold whitespace-nowrap tabular-nums ${positive ? "text-emerald-700" : "text-metal-900"}`}>
+                        {positive ? "+" : ""}{formatMoney(entry.amount_cents)}
+                      </td>
+                      <td className="text-right text-metal-700 whitespace-nowrap tabular-nums">{formatMoney(entry.balance_after_cents)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </div>
   );

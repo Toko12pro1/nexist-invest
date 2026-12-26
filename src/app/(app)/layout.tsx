@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { cn } from "@/lib/utils";
+import { cn, formatMoney } from "@/lib/utils";
 import { formatPhone } from "@/lib/phone";
 import NexisLogo from "@/components/brand/NexisLogo";
 import { prefersReducedMotion, useIsoLayoutEffect } from "@/components/motion/env";
@@ -36,6 +36,15 @@ const navItems = [
   { href: "/profile", labelKey: "common.nav.profile", icon: "user" },
 ];
 
+/** The four pinned destinations in the phone bottom tab bar; everything else sits behind "More". */
+const tabBarItems = [
+  { href: "/dashboard", labelKey: "app.nav.tabHome", icon: "grid" },
+  { href: "/machines", labelKey: "common.nav.machines", icon: "cpu" },
+  { href: "/deposit", labelKey: "common.nav.deposit", icon: "plus-circle" },
+  { href: "/wallet", labelKey: "common.nav.wallet", icon: "wallet" },
+];
+const tabBarHrefs = tabBarItems.map((item) => item.href);
+
 function NavIcon({ name, className }: { name: string; className?: string }) {
   const c = className || "w-5 h-5";
   const props = { className: c, fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: 1.5 };
@@ -50,6 +59,7 @@ function NavIcon({ name, className }: { name: string; className?: string }) {
     case "arrow-down": return <svg {...props}><path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>;
     case "wallet": return <svg {...props}><path strokeLinecap="round" strokeLinejoin="round" d="M21 12a2.25 2.25 0 00-2.25-2.25H15a3 3 0 110-6h5.25A2.25 2.25 0 0121 6v6zm0 0v6a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 18V6a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 6m-19.5 6h19.5m-16.5 0h.008v.008H4.5V12z" /></svg>;
     case "user": return <svg {...props}><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" /></svg>;
+    case "menu": return <svg {...props}><path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" /></svg>;
     case "shield": return <svg {...props}><path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" /></svg>;
     default: return <svg {...props}><circle cx="12" cy="12" r="8" /></svg>;
   }
@@ -61,8 +71,10 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [user, setUser] = useState<SidebarUser | null>(null);
+  const [balance, setBalance] = useState<number | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const lastPathname = useRef(pathname);
+  const userIdRef = useRef<string | null>(null);
 
   // On route change the new page settles in (fade + 8px rise, 320 ms). Runs before paint so
   // the new page never flashes in first; skipped on first load and with reduced motion.
@@ -85,6 +97,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     const supabase = createClient();
     supabase.auth.getUser().then(({ data }) => {
       if (data.user) {
+        userIdRef.current = data.user.id;
         setUser({
           email: data.user.email,
           phone: data.user.user_metadata?.phone,
@@ -109,9 +122,35 @@ export default function AppLayout({ children }: { children: ReactNode }) {
               );
             }
           });
+        supabase
+          .from("wallets")
+          .select("balance_cents")
+          .eq("user_id", data.user.id)
+          .single()
+          .then(({ data: wallet }) => {
+            if (wallet) setBalance(wallet.balance_cents);
+            else setBalance(0);
+          });
       }
     });
   }, []);
+
+  // The balance chip is a shortcut, not the wallet page: a cheap re-fetch on every
+  // navigation keeps it close to current after a deposit, withdrawal or purchase
+  // without a realtime subscription.
+  useEffect(() => {
+    const userId = userIdRef.current;
+    if (!userId) return;
+    const supabase = createClient();
+    supabase
+      .from("wallets")
+      .select("balance_cents")
+      .eq("user_id", userId)
+      .single()
+      .then(({ data: wallet }) => {
+        if (wallet) setBalance(wallet.balance_cents);
+      });
+  }, [pathname]);
 
   async function handleLogout() {
     const supabase = createClient();
@@ -240,15 +279,66 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           <Link href="/dashboard" className="flex items-center" aria-label={t("app.nav.home")}>
             <NexisLogo tone="graphite" showInvest={false} className="w-24" />
           </Link>
-          <div className="w-10" />
+          <Link
+            href="/wallet"
+            aria-label={t("app.wallet.currentBalance")}
+            className="shrink-0 max-w-[38vw] truncate rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold tabular-nums text-emerald-800 ring-1 ring-emerald-600/10 transition-colors hover:bg-emerald-100 active:scale-[0.97]"
+          >
+            {balance === null ? (
+              <span aria-hidden="true" className="nx-skeleton inline-block h-3 w-12 rounded-full bg-emerald-100 align-middle" />
+            ) : (
+              formatMoney(balance)
+            )}
+          </Link>
         </header>
 
-        <main className="flex-1 px-4 pt-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-8 sm:pb-[calc(2rem+env(safe-area-inset-bottom))] lg:px-10 lg:pt-10 lg:pb-[calc(2.5rem+env(safe-area-inset-bottom))]">
+        <main className="flex-1 px-4 pt-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-8 sm:pb-[calc(6rem+env(safe-area-inset-bottom))] lg:px-10 lg:pt-10 lg:pb-[calc(2.5rem+env(safe-area-inset-bottom))]">
           <div ref={contentRef} className="mx-auto w-full max-w-6xl">
             {children}
           </div>
         </main>
       </div>
+
+      {/* Phone bottom tab bar: the five destinations an investor reaches for most.
+          Everything else (markets, videos, tasks, casino, profile) lives behind "More",
+          which opens the same drawer as the sidebar. Hidden at lg, where the sidebar is always visible. */}
+      <nav
+        aria-label={t("app.nav.menu")}
+        className="lg:hidden fixed inset-x-0 bottom-0 z-30 border-t border-metal-100 bg-white/95 backdrop-blur pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="grid grid-cols-5">
+          {tabBarItems.map((item) => {
+            const active = pathname === item.href;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium leading-none transition-colors duration-150 active:scale-95",
+                  active ? "text-emerald-700" : "text-metal-500 hover:text-metal-800"
+                )}
+              >
+                <NavIcon name={item.icon} className={cn("w-5 h-5", active ? "text-emerald-700" : "text-metal-400")} />
+                <span className="truncate px-1">{t(item.labelKey)}</span>
+              </Link>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(true)}
+            aria-haspopup="true"
+            aria-expanded={sidebarOpen}
+            className={cn(
+              "flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium leading-none transition-colors duration-150 active:scale-95",
+              sidebarOpen || !tabBarHrefs.includes(pathname) ? "text-emerald-700" : "text-metal-500 hover:text-metal-800"
+            )}
+          >
+            <NavIcon name="menu" className={cn("w-5 h-5", sidebarOpen || !tabBarHrefs.includes(pathname) ? "text-emerald-700" : "text-metal-400")} />
+            <span className="truncate px-1">{t("app.nav.tabMore")}</span>
+          </button>
+        </div>
+      </nav>
     </div>
   );
 }

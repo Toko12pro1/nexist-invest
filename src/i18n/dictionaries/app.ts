@@ -18,6 +18,8 @@ export const app: Namespace = {
       openMenu: "Open menu",
       closeMenu: "Close menu",
       investor: "Investor",
+      tabHome: "Home",
+      tabMore: "More",
     },
 
     // Statuses that `common.status` does not cover.
@@ -279,6 +281,8 @@ export const app: Namespace = {
       openMenu: "Ouvrir le menu",
       closeMenu: "Fermer le menu",
       investor: "Investisseur",
+      tabHome: "Accueil",
+      tabMore: "Plus",
     },
 
     status: {
@@ -553,6 +557,8 @@ export const app: Namespace = {
       openMenu: "Abrir el menú",
       closeMenu: "Cerrar el menú",
       investor: "Inversor",
+      tabHome: "Inicio",
+      tabMore: "Más",
     },
 
     status: {
@@ -822,6 +828,8 @@ export const app: Namespace = {
       openMenu: "Menü öffnen",
       closeMenu: "Menü schließen",
       investor: "Anleger",
+      tabHome: "Start",
+      tabMore: "Mehr",
     },
 
     status: {
@@ -1092,6 +1100,8 @@ export const app: Namespace = {
       openMenu: "Apri il menu",
       closeMenu: "Chiudi il menu",
       investor: "Investitore",
+      tabHome: "Home",
+      tabMore: "Altro",
     },
 
     status: {
