@@ -1,30 +1,85 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { LOCALES, LOCALE_NAMES, LOCALE_SHORT, type Locale } from "@/i18n/config";
 import { useLanguage } from "@/i18n/LanguageProvider";
 
 type Tone = "light" | "dark";
 
-/** Compact language menu. `tone="dark"` suits dark surfaces such as the closing band. */
+const MENU_WIDTH = 192;
+const ITEM_HEIGHT = 44;
+const GAP = 8;
+
+type Placement = { style: CSSProperties; scopeClass: string };
+
+/**
+ * Compact language menu. `tone="dark"` suits dark surfaces such as the closing band.
+ * The list is portalled to <body> with fixed coordinates so drawers and `overflow-hidden`
+ * parents never clip it, and it flips up/left to stay fully on screen on phones.
+ */
 export default function LanguageSwitcher({ tone = "light", className = "" }: { tone?: Tone; className?: string }) {
   const { locale, setLocale, t } = useLanguage();
-  const [open, setOpen] = useState(false);
+  const [placement, setPlacement] = useState<Placement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLUListElement | null>(null);
+  const open = placement !== null;
+
+  function computePlacement(): Placement | null {
+    const button = buttonRef.current;
+    if (!button) return null;
+    const rect = button.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const menuHeight = LOCALES.length * ITEM_HEIGHT + 2 * GAP;
+    const left = Math.min(Math.max(GAP, rect.right - MENU_WIDTH), vw - MENU_WIDTH - GAP);
+    const spaceBelow = vh - rect.bottom - GAP;
+    const spaceAbove = rect.top - GAP;
+    const openUp = spaceBelow < menuHeight && spaceAbove > spaceBelow;
+    const maxHeight = Math.max(ITEM_HEIGHT * 2, (openUp ? spaceAbove : spaceBelow) - GAP);
+    // Keep the theme scope (light app / public light-dark) so the portalled menu matches the page.
+    const scope = containerRef.current?.closest(".theme-public, .theme-light");
+    const scopeClass = scope ? (scope.classList.contains("theme-public") ? "theme-public" : "theme-light") : "";
+    const style: CSSProperties = {
+      position: "fixed",
+      left,
+      width: MENU_WIDTH,
+      maxHeight,
+      background: "transparent",
+      ...(openUp ? { bottom: vh - rect.top + GAP } : { top: rect.bottom + GAP }),
+    };
+    return { style, scopeClass };
+  }
 
   useEffect(() => {
     if (!open) return;
-    function onPointerDown(event: MouseEvent) {
-      if (!containerRef.current?.contains(event.target as Node)) setOpen(false);
+    function onPointerDown(event: PointerEvent) {
+      const target = event.target as Node;
+      if (!containerRef.current?.contains(target) && !menuRef.current?.contains(target)) setPlacement(null);
     }
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") {
+        setPlacement(null);
+        buttonRef.current?.focus();
+      }
     }
-    document.addEventListener("mousedown", onPointerDown);
+    // A fixed menu would drift away from its button, so close it instead.
+    function close() {
+      setPlacement(null);
+    }
+    function onScroll(event: Event) {
+      if (!menuRef.current?.contains(event.target as Node)) setPlacement(null);
+    }
+    document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", close);
+    window.addEventListener("scroll", onScroll, true);
     return () => {
-      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("scroll", onScroll, true);
     };
   }, [open]);
 
@@ -36,8 +91,9 @@ export default function LanguageSwitcher({ tone = "light", className = "" }: { t
   return (
     <div ref={containerRef} className={`relative ${className}`}>
       <button
+        ref={buttonRef}
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => setPlacement(open ? null : computePlacement())}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={t("common.language.change")}
@@ -49,37 +105,43 @@ export default function LanguageSwitcher({ tone = "light", className = "" }: { t
         {LOCALE_SHORT[locale]}
       </button>
 
-      {open && (
-        <ul
-          role="listbox"
-          aria-label={t("common.language.label")}
-          className="absolute right-0 z-50 mt-2 min-w-44 overflow-hidden rounded-xl border border-metal-200 bg-white py-1 shadow-[0_12px_32px_-12px_rgba(27,33,40,0.3)]"
-        >
-          {LOCALES.map((code: Locale) => (
-            <li key={code}>
-              <button
-                type="button"
-                role="option"
-                aria-selected={code === locale}
-                onClick={() => {
-                  setLocale(code);
-                  setOpen(false);
-                }}
-                className={`flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-sm transition-colors cursor-pointer hover:bg-metal-50 ${
-                  code === locale ? "font-semibold text-emerald-800" : "text-metal-700"
-                }`}
-              >
-                {LOCALE_NAMES[code]}
-                {code === locale && (
-                  <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
-                  </svg>
-                )}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {placement &&
+        createPortal(
+          <div className={`${placement.scopeClass} z-70`} style={placement.style}>
+            <ul
+              ref={menuRef}
+              role="listbox"
+              aria-label={t("common.language.label")}
+              style={{ maxHeight: placement.style.maxHeight }}
+              className="overflow-y-auto overscroll-contain rounded-xl border border-metal-200 bg-white py-1 shadow-[0_12px_32px_-12px_rgba(27,33,40,0.3)]"
+            >
+              {LOCALES.map((code: Locale) => (
+                <li key={code}>
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={code === locale}
+                    onClick={() => {
+                      setLocale(code);
+                      setPlacement(null);
+                    }}
+                    className={`flex min-h-11 w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-sm transition-colors cursor-pointer hover:bg-metal-50 ${
+                      code === locale ? "font-semibold text-emerald-800" : "text-metal-700"
+                    }`}
+                  >
+                    {LOCALE_NAMES[code]}
+                    {code === locale && (
+                      <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                      </svg>
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
