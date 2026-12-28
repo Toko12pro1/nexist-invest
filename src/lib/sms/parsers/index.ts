@@ -8,16 +8,25 @@
  *   - Every other country: '<operator>_<iso lowercase>', e.g. 'orange_money_ci'.
  *   `providerCode()` below builds it.
  *
+ * REGISTERED TODAY (SMS_PARSERS below): Cameroon only — MTN MoMo (cm-mtn.ts)
+ * and Orange Money (cm-orange.ts). An SMS from any other country is rejected
+ * as `unsupported_country`, even if the admin has switched that country on.
+ *
  * HOW TO ADD A COUNTRY
  *   1. Add a parser file `<iso>-<operator>.ts` written against REAL SMS samples
  *      from that operator (put them, with fake numbers/names/ids, in the file's
  *      header comment). Never guess a format from another country's.
  *   2. Register it in SMS_PARSERS below, with the country's number rules.
- *   3. Add the payment method in Admin (code = the provider code, country,
- *      operator, merchant number, deposits enabled). Until then its payments
- *      are never credited. The database must also accept the new code
- *      (provider checks on payment_methods, sms_payments, sms_deposit_requests
- *      and in the sms_* RPCs).
+ *   3. Add the payment method in Admin > Settings (code = the provider code,
+ *      the same country as the SIM, operator, merchant number in
+ *      account_number, deposits enabled). Until then its payments are never
+ *      credited (see ../merchants.ts; MERCHANT_MSISDNS is only an optional
+ *      extra allowlist). No migration is needed: sms_payments.provider and
+ *      sms_deposit_requests.provider reference payment_methods(code), and the
+ *      sms_* RPCs read the method from that table. Switch the country on in
+ *      Admin > Settings so its customers can sign up; payouts follow the
+ *      method's own "withdrawals enabled" flag, for accounts of that country
+ *      only (0011).
  *
  * A country with no registered parser, or a sender no parser of that country
  * knows, is REJECTED with a reason — never guessed at.

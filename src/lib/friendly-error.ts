@@ -34,6 +34,7 @@ const RULES: Rule[] = [
   { test: /reveal at least one tile/i, key: "common.serverError.revealFirst" },
   { test: /withdrawals are currently disabled/i, key: "common.serverError.withdrawalsDisabled" },
   { test: /choose how you want to receive/i, key: "common.serverError.payoutMethod" },
+  { test: /payout method is not available in your country/i, key: "invest.withdrawCountry.serverCountry" },
   { test: /valid phone number to receive/i, key: "common.serverError.payoutNumber" },
   { test: /(below minimum|above maximum) withdrawal/i, key: "common.serverError.withdrawalRange" },
   { test: /withdrawals are not available today/i, key: "common.serverError.withdrawalDay" },

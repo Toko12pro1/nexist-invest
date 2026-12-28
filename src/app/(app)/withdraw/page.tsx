@@ -3,8 +3,8 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney, formatDateTime, statusColor, bpsToPercent } from "@/lib/utils";
-import { COUNTRIES, DEFAULT_COUNTRY, formatPhone, toE164 } from "@/lib/phone";
-import PaymentLogo, { PAYMENT_METHOD_LABELS, type PaymentMethodCode } from "@/components/brand/PaymentLogo";
+import { COUNTRIES, DEFAULT_COUNTRY, checkCountryPhone, formatPhone, type Country, type CountryPhoneCheck } from "@/lib/phone";
+import PaymentLogo, { paymentMethodName, type PaymentMethodCode } from "@/components/brand/PaymentLogo";
 import { friendlyError } from "@/lib/friendly-error";
 import { useT } from "@/i18n/LanguageProvider";
 
@@ -19,14 +19,30 @@ interface Rules {
 interface PayoutMethod {
   code: string;
   label: string | null;
+  // Network and country of the method (0001 / 0010).
+  operator?: string | null;
+  country_iso?: string | null;
 }
+
+/**
+ * Country whose methods are shown when the profile has none (accounts made
+ * without a phone). request_withdrawal (0011) applies the same fallback.
+ */
+const FALLBACK_COUNTRY_ISO = "CM";
 
 function methodLabel(code: string, methods: PayoutMethod[], t: (key: string) => string): string {
   // Operator names are brands; only the generic bank label needs translating.
   if (code === "bank_transfer") return t("common.payment.bankTransfer");
   const found = methods.find((m) => m.code === code);
   if (found?.label) return found.label;
-  return PAYMENT_METHOD_LABELS[code as PaymentMethodCode] ?? code.replace(/_/g, " ");
+  return paymentMethodName(code, found?.operator);
+}
+
+/** The country's name in the current language (`auth.countries.*`), else its English name. */
+function countryName(t: (key: string) => string, country: Country): string {
+  const key = `auth.countries.${country.iso}`;
+  const translated = t(key);
+  return translated === key ? country.name : translated;
 }
 
 /**
@@ -42,12 +58,10 @@ function statusLabel(t: (key: string) => string, status: string): string {
   return status.replace(/_/g, " ");
 }
 
-/** Splits an E.164 number into its dial code and a spaced national part ("690 000 001"). Defaults to +237. */
-function splitPhone(e164: string | null | undefined): { dial: string; national: string } {
-  if (!e164) return { dial: DEFAULT_COUNTRY.dial, national: "" };
-  const country = COUNTRIES.find((c) => e164.startsWith("+" + c.dial));
-  if (!country) return { dial: DEFAULT_COUNTRY.dial, national: "" };
-  return { dial: country.dial, national: formatPhone(e164).slice(country.dial.length + 2) };
+/** The spaced national part ("690 000 001") of a number of `country`; "" for a number of another country. */
+function nationalPart(e164: string | null | undefined, country: Country): string {
+  if (!e164 || !e164.startsWith("+" + country.dial)) return "";
+  return e164.slice(1 + country.dial.length).replace(/(\d{3})(?=\d)/g, "$1 ");
 }
 
 /** Rows fade in one after another; the stagger stops after 12 rows. */
@@ -93,7 +107,8 @@ export default function WithdrawPage() {
   const [methods, setMethods] = useState<PayoutMethod[]>([]);
   const [methodsLoaded, setMethodsLoaded] = useState(false);
   const [payoutMethod, setPayoutMethod] = useState("mtn_momo");
-  const [payoutDial, setPayoutDial] = useState(DEFAULT_COUNTRY.dial);
+  /** The account's country (profiles.country_iso): its methods only, and a payout number of that country. */
+  const [country, setCountry] = useState<Country>(DEFAULT_COUNTRY);
   const [payoutNumber, setPayoutNumber] = useState("");
   const [prefilled, setPrefilled] = useState(false);
   /** "form" = editable inputs; "confirm" = read-only review before the RPC runs. */
@@ -110,8 +125,9 @@ export default function WithdrawPage() {
       supabase.from("withdrawal_rules").select("*").single(),
       supabase.from("wallets").select("balance_cents").eq("user_id", user.id).single(),
       supabase.from("withdrawals").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
-      supabase.from("payment_methods").select("code, label").eq("withdrawals_enabled", true).order("sort_order"),
-      supabase.from("profiles").select("phone").eq("id", user.id).single(),
+      // "*" rather than naming country_iso, so a database without 0010 still loads (as on the deposit page).
+      supabase.from("payment_methods").select("*").eq("withdrawals_enabled", true).order("sort_order"),
+      supabase.from("profiles").select("*").eq("id", user.id).single(),
     ]);
 
     const failed = rulesRes.error || withdrawalsRes.error;
@@ -120,7 +136,15 @@ export default function WithdrawPage() {
     setBalance(walletRes.data?.balance_cents || 0);
     setWithdrawals(withdrawalsRes.data || []);
 
-    const list = (methodsRes.data as PayoutMethod[] | null) || [];
+    const profile = profileRes.data as { phone?: string | null; country_iso?: string | null } | null;
+    const countryIso = profile?.country_iso || FALLBACK_COUNTRY_ISO;
+    const home = COUNTRIES.find((c: Country) => c.iso === countryIso) ?? DEFAULT_COUNTRY;
+    setCountry(home);
+
+    // Only the methods of the customer's own country; the server refuses the others (0011).
+    const list = ((methodsRes.data as PayoutMethod[] | null) || []).filter(
+      (m: PayoutMethod) => (m.country_iso ?? FALLBACK_COUNTRY_ISO) === countryIso
+    );
     setMethods(list);
     setPayoutMethod((prev: string) => (list.some((m) => m.code === prev) ? prev : list[0]?.code ?? prev));
     setMethodsLoaded(true);
@@ -128,18 +152,28 @@ export default function WithdrawPage() {
 
     // Prefill the payout number with the user's own phone, once, so a later
     // reload (after a successful request) never overwrites what they typed.
+    // A phone of another country is not offered: payouts stay in the account's country.
     if (!prefilled) {
-      const own = splitPhone(profileRes.data?.phone || user.user_metadata?.phone || null);
-      setPayoutDial(own.dial);
-      setPayoutNumber(own.national);
+      setPayoutNumber(nationalPart(profile?.phone || user.user_metadata?.phone || null, home));
       setPrefilled(true);
     }
+  }
+
+  /** Why the typed payout number cannot be used in the account's country. */
+  function payoutNumberError(check: Extract<CountryPhoneCheck, { ok: false }>): string {
+    if (check.reason === "foreign") return t("invest.withdrawCountry.numberForeign", { dial: country.dial });
+    if (check.lengths) {
+      return t("invest.withdrawCountry.numberLength", { dial: country.dial, digits: check.lengths.join(" / ") });
+    }
+    return t("app.withdraw.errorNumber");
   }
 
   // Inputs are whole francs; cents hold francs × 100.
   const cents = Math.max(Math.floor(parseFloat(amount)) || 0, 0) * 100;
   const feeCents = rules ? Math.max(Math.floor(cents * rules.fee_bps / 10000) + rules.flat_fee_cents, 0) : 0;
   const netCents = Math.max(cents - feeCents, 0);
+  const payoutCheck = checkCountryPhone(country, payoutNumber);
+  const selectedMethod = methods.find((m) => m.code === payoutMethod);
 
   /** Step 1: validates the inputs, same checks the server re-applies, then moves to the review screen. No RPC yet. */
   function handleReview(e: React.FormEvent) {
@@ -152,16 +186,16 @@ export default function WithdrawPage() {
     if (cents > rules.max_cents) { setError(t("app.withdraw.errorMax", { amount: formatMoney(rules.max_cents) })); return; }
     if (cents > balance) { setError(t("app.withdraw.errorBalance")); return; }
     if (!accepted && rules.conditions_text) { setError(t("app.withdraw.errorConditions")); return; }
-    if (!methods.some((m) => m.code === payoutMethod)) { setError(t("app.withdraw.errorMethod")); return; }
-    if (!toE164(payoutDial, payoutNumber)) { setError(t("app.withdraw.errorNumber")); return; }
+    if (!selectedMethod) { setError(t("app.withdraw.errorMethod")); return; }
+    if (!payoutCheck.ok) { setError(payoutNumberError(payoutCheck)); return; }
 
     setStep("confirm");
   }
 
   /** Step 2: the customer has reviewed the breakdown; only now does the RPC run. */
   async function handleConfirm() {
-    const payoutAccount = toE164(payoutDial, payoutNumber);
-    if (!payoutAccount) { setError(t("app.withdraw.errorNumber")); setStep("form"); return; }
+    if (!payoutCheck.ok) { setError(payoutNumberError(payoutCheck)); setStep("form"); return; }
+    const payoutAccount = payoutCheck.e164;
 
     setLoading(true);
     setError("");
@@ -299,10 +333,11 @@ export default function WithdrawPage() {
                     <Bone className="h-[84px] rounded-xl" />
                   </div>
                 ) : methods.length === 0 ? (
-                  <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-800">
-                    {t("app.withdraw.methodsNone")}
+                  <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-800">
+                    {t("invest.withdrawCountry.none", { country: countryName(t, country) })}
                   </p>
                 ) : (
+                  <>
                   <div className={`grid gap-3 ${methods.length >= 3 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2"}`}>
                     {methods.map((m) => {
                       const checked = payoutMethod === m.code;
@@ -328,7 +363,7 @@ export default function WithdrawPage() {
                               </svg>
                             </span>
                           )}
-                          <PaymentLogo method={m.code as PaymentMethodCode} className="h-8 w-auto" />
+                          <PaymentLogo method={m.code as PaymentMethodCode} operator={m.operator} className="h-8 w-auto" />
                           <span className={`text-sm font-medium ${checked ? "text-emerald-800" : "text-metal-700"}`}>
                             {methodLabel(m.code, methods, t)}
                           </span>
@@ -336,6 +371,10 @@ export default function WithdrawPage() {
                       );
                     })}
                   </div>
+                  <p className="mt-1.5 text-xs text-metal-500">
+                    {t("invest.withdrawCountry.availableIn", { country: countryName(t, country) })}
+                  </p>
+                  </>
                 )}
               </fieldset>
 
@@ -343,7 +382,7 @@ export default function WithdrawPage() {
                 <label htmlFor="withdraw-number" className="label">{t("app.withdraw.numberLabel")}</label>
                 <div className="flex rounded-xl border border-metal-200 bg-white shadow-sm shadow-metal-900/5 focus-within:border-emerald-600 focus-within:ring-4 focus-within:ring-emerald-600/15 transition">
                   <span className="flex items-center px-3.5 border-r border-metal-200 text-sm font-medium text-metal-600 tabular-nums select-none">
-                    +{payoutDial}
+                    +{country.dial}
                   </span>
                   <input
                     id="withdraw-number"
@@ -353,7 +392,7 @@ export default function WithdrawPage() {
                     value={payoutNumber}
                     onChange={(e) => setPayoutNumber(e.target.value)}
                     className="min-w-0 flex-1 rounded-r-xl bg-transparent px-4 py-3 text-metal-900 placeholder:text-metal-400 tabular-nums focus:outline-none"
-                    placeholder={payoutDial === "237" ? "6 90 12 34 56" : t("app.withdraw.numberPlaceholder")}
+                    placeholder={country.iso === "CM" ? "6 90 12 34 56" : t("app.withdraw.numberPlaceholder")}
                     aria-describedby="withdraw-number-help"
                     required
                   />
@@ -435,9 +474,12 @@ export default function WithdrawPage() {
                     <div className="flex justify-between gap-4 py-3 text-sm">
                       <span className="text-metal-500">{t("app.withdraw.colPaidTo")}</span>
                       <span className="inline-flex items-center gap-2 text-right">
-                        <PaymentLogo method={payoutMethod as PaymentMethodCode} className="h-5 w-auto" />
+                        <PaymentLogo method={payoutMethod as PaymentMethodCode} operator={selectedMethod?.operator} className="h-5 w-auto" />
                         <span className="text-metal-800">
-                          {methodLabel(payoutMethod, methods, t)} · <span className="tabular-nums">+{payoutDial} {payoutNumber}</span>
+                          {methodLabel(payoutMethod, methods, t)} ·{" "}
+                          <span className="tabular-nums">
+                            {payoutCheck.ok ? formatPhone(payoutCheck.e164) : `+${country.dial} ${payoutNumber}`}
+                          </span>
                         </span>
                       </span>
                     </div>

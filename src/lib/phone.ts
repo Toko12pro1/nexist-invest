@@ -36,6 +36,57 @@ export function toE164(dial: string, input: string): string | null {
   return `+${dial}${digits}`;
 }
 
+/**
+ * Digits after the country code, for the countries whose national numbering
+ * plan is settled (CI moved to 10 digits in 2021, BJ in 2024). A country that
+ * is not listed only gets toE164's general 6–12 digit rule.
+ */
+export const NATIONAL_NUMBER_LENGTHS: Readonly<Record<string, readonly number[]>> = {
+  CM: [9],
+  CI: [10],
+  SN: [9],
+  BJ: [10],
+  BF: [8],
+  ML: [8],
+  NE: [8],
+  TG: [8],
+  CG: [9],
+  TD: [8],
+  CF: [8],
+  GQ: [9],
+};
+
+export type CountryPhoneCheck =
+  | { ok: true; e164: string }
+  /** foreign = typed with another country's "+code"; format = wrong length or no digits. */
+  | { ok: false; reason: "foreign" | "format"; lengths: readonly number[] | null };
+
+/**
+ * A number typed for one country (e.g. a payout number) → E.164, refusing a
+ * number of another country and, where the plan is known, a wrong length.
+ * Accepts "690123456", "6 90 12 34 56", "+237690123456", "00237690123456" and
+ * "237690123456" for Cameroon.
+ */
+export function checkCountryPhone(country: Country, input: string): CountryPhoneCheck {
+  const lengths = NATIONAL_NUMBER_LENGTHS[country.iso] ?? null;
+  const fits = (n: number): boolean => (lengths ? lengths.includes(n) : n >= 6 && n <= 12);
+  const trimmed = input.trim();
+  let digits = trimmed.replace(/\D/g, "");
+  if (digits === "") return { ok: false, reason: "format", lengths };
+
+  if (trimmed.startsWith("+") || digits.startsWith("00")) {
+    if (digits.startsWith("00")) digits = digits.slice(2);
+    if (!digits.startsWith(country.dial)) return { ok: false, reason: "foreign", lengths };
+    digits = digits.slice(country.dial.length);
+  } else if (!fits(digits.length) && digits.startsWith(country.dial) && fits(digits.length - country.dial.length)) {
+    // The country code typed without "+".
+    digits = digits.slice(country.dial.length);
+  }
+
+  if (!fits(digits.length)) return { ok: false, reason: "format", lengths };
+  return { ok: true, e164: `+${country.dial}${digits}` };
+}
+
 // Supabase Auth needs an email per account; phone users get a private,
 // never-mailed address derived from their number. Requires "Confirm email" OFF.
 export function phoneAuthEmail(e164: string): string {
