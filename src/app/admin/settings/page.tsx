@@ -2,18 +2,24 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { formatDateTime } from "@/lib/utils";
-import { isValidUssdTemplate, normalizeUssdTemplate, USSD_TEMPLATE_MAX_LENGTH } from "@/lib/ussd";
+import { formatDateTime, formatMoney } from "@/lib/utils";
+import {
+  fillUssdTemplate,
+  isValidUssdTemplate,
+  nationalDigits,
+  normalizeUssdTemplate,
+  USSD_TEMPLATE_MAX_LENGTH,
+} from "@/lib/ussd";
 import { OPERATOR_LABELS, PAYMENT_OPERATORS, resolveOperator, type PaymentOperator } from "@/components/brand/PaymentLogo";
 import { FieldHint, Switch, rowBtn } from "../_components/ui";
 import { PaymentMethodTag } from "../_components/PaymentMethodTag";
+import { FEATURE_FLAG_ORDER, featureFlagInfo } from "../_components/feature-flags";
 
-const FLAG_LABELS: Record<string, { label: string; desc: string }> = {
-  real_money_enabled: { label: "Real Money", desc: "Enable real-money deposits and payouts." },
-  casino_enabled: { label: "Casino", desc: "Allow users to access and play casino games." },
-  withdrawals_enabled: { label: "Withdrawals", desc: "Allow users to request withdrawals." },
-  maintenance_mode: { label: "Maintenance Mode", desc: "Show a maintenance banner and disable transactions." },
-};
+/** Amount used in the tap-to-pay preview, in whole francs. */
+const PREVIEW_AMOUNT_FRANCS = 5000;
+
+/** A format example only: each operator's real send-money code must be checked by the owner. */
+const USSD_FORMAT_EXAMPLE = "*126*1*1*{number}*{amount}#";
 
 /** Same rule as the payment_methods code check (0001). */
 const METHOD_CODE_PATTERN = /^[a-z0-9_]{2,40}$/;
@@ -166,6 +172,43 @@ function emptyNewMethod(iso: string, operator: PaymentOperator, taken: string[])
   };
 }
 
+/** Explains the tap-to-pay placeholders and shows what a customer would dial. */
+function UssdHelp({ id, template, accountNumber }: { id: string; template: string; accountNumber: string }) {
+  const value = normalizeUssdTemplate(template);
+  const digits = nationalDigits(accountNumber);
+  const preview = value !== "" && isValidUssdTemplate(value) ? fillUssdTemplate(value, digits || "{number}", PREVIEW_AMOUNT_FRANCS) : null;
+  return (
+    <div id={id} className="mt-1.5 space-y-1.5 text-xs text-metal-500">
+      <p>
+        Optional. Gives customers a &quot;Tap to pay&quot; button that opens the payment on their phone; they only
+        confirm with their PIN. Type your operator&apos;s send-money code and write:
+      </p>
+      <ul className="list-disc space-y-0.5 pl-5">
+        <li>
+          <code className="rounded bg-metal-100 px-1 py-0.5 font-mono text-metal-800">{"{number}"}</code> where the
+          merchant number goes: the site puts in the number above, without the country code.
+        </li>
+        <li>
+          <code className="rounded bg-metal-100 px-1 py-0.5 font-mono text-metal-800">{"{amount}"}</code> where the
+          amount goes: the site puts in the amount the customer chose, in whole francs.
+        </li>
+      </ul>
+      <p>
+        Format example:{" "}
+        <code className="rounded bg-metal-100 px-1 py-0.5 font-mono text-metal-800">{USSD_FORMAT_EXAMPLE}</code>. It is
+        only an example: check the real code with your operator and dial it on your own phone before saving.
+      </p>
+      {preview && (
+        <p className="rounded-lg bg-emerald-50 px-2.5 py-1.5 text-emerald-900 ring-1 ring-emerald-600/15">
+          For a {formatMoney(PREVIEW_AMOUNT_FRANCS * 100)} deposit, customers would dial
+          {digits === "" && " (enter the merchant number to see it filled in)"}:
+          <code className="mt-0.5 block font-mono text-sm font-semibold break-all">{preview}</code>
+        </p>
+      )}
+    </div>
+  );
+}
+
 function FeedbackText({ feedback }: { feedback: Feedback }) {
   return (
     <span
@@ -241,6 +284,28 @@ export default function AdminSettingsPage() {
       if (!countries.some((c: CountryRow) => c.iso2 === iso)) out.push({ iso, country: null, methods: byIso[iso] });
     }
     return out;
+  }, [methods, countries]);
+
+  const sortedFlags = useMemo(() => {
+    const rank = (key: string) => {
+      const i = FEATURE_FLAG_ORDER.indexOf(key);
+      return i < 0 ? FEATURE_FLAG_ORDER.length : i;
+    };
+    return [...flags].sort(
+      (a: { key: string }, b: { key: string }) => rank(a.key) - rank(b.key) || a.key.localeCompare(b.key)
+    );
+  }, [flags]);
+
+  // Launch-checklist links land on a section (#payment-methods-title) or one method
+  // (#pm-mtn_momo). The lists above it load after the first paint and push the
+  // target down, so scroll to it once more when they are in.
+  const scrolledToHash = useRef(false);
+  useEffect(() => {
+    if (scrolledToHash.current || methods.length === 0 || countries.length === 0) return;
+    scrolledToHash.current = true;
+    const target = decodeURIComponent(window.location.hash.slice(1));
+    if (!target) return;
+    requestAnimationFrame(() => document.getElementById(target)?.scrollIntoView({ block: "start" }));
   }, [methods, countries]);
 
   async function loadSupportContact() {
@@ -379,7 +444,7 @@ export default function AdminSettingsPage() {
     }
     const templateError = ussdTemplateError(draft.ussd_template);
     if (templateError) {
-      fail(`Quick-pay USSD code: ${templateError}`);
+      fail(`Tap-to-pay code: ${templateError}`);
       return;
     }
 
@@ -444,7 +509,7 @@ export default function AdminSettingsPage() {
     if (methods.some((m: PaymentMethodRow) => m.code === code)) return fail("A method with this code already exists.");
     if (label === "") return fail("Enter a label.");
     const templateError = ussdTemplateError(newMethod.ussd_template);
-    if (templateError) return fail(`Quick-pay USSD code: ${templateError}`);
+    if (templateError) return fail(`Tap-to-pay code: ${templateError}`);
 
     const template = normalizeUssdTemplate(newMethod.ussd_template);
     const sortOrder =
@@ -540,7 +605,8 @@ export default function AdminSettingsPage() {
     return (
       <form
         key={m.code}
-        className="card p-0!"
+        id={`pm-${m.code}`}
+        className="card p-0! scroll-mt-20"
         onSubmit={(e) => {
           e.preventDefault();
           saveMethod(m.code);
@@ -596,7 +662,11 @@ export default function AdminSettingsPage() {
                 placeholder={bank ? "IBAN / RIB" : country ? `e.g. +${country.dial_code} …` : "e.g. 6 90 00 00 01"}
                 aria-describedby={id("number-hint")}
               />
-              <FieldHint id={id("number-hint")}>Where users send their deposit. Leave blank to hide this method.</FieldHint>
+              <FieldHint id={id("number-hint")}>
+                {bank
+                  ? "The account users pay into. Leave blank to hide this method."
+                  : "The Mobile Money number customers send their deposit to. Its payment SMS must arrive on the phone running Nexis Forwarder. Leave blank to hide this method."}
+              </FieldHint>
             </div>
             <div>
               <label htmlFor={id("name")} className="label">Account name</label>
@@ -629,7 +699,7 @@ export default function AdminSettingsPage() {
 
           {smsMethod && (
             <div>
-              <label htmlFor={id("ussd")} className="label">Quick-pay USSD code</label>
+              <label htmlFor={id("ussd")} className="label">Tap-to-pay code (USSD, optional)</label>
               <input
                 id={id("ussd")}
                 type="text"
@@ -645,11 +715,7 @@ export default function AdminSettingsPage() {
                 aria-invalid={templateError ? true : undefined}
                 aria-describedby={templateError ? `${id("ussd-hint")} ${id("ussd-error")}` : id("ussd-hint")}
               />
-              <FieldHint id={id("ussd-hint")}>
-                Optional. The code your operator uses to send money, with {"{number}"} and {"{amount}"} where the
-                merchant number and amount go — e.g. a code ending in *{"{number}"}*{"{amount}"}#. Test it on your
-                own phone before saving.
-              </FieldHint>
+              <UssdHelp id={id("ussd-hint")} template={draft.ussd_template} accountNumber={draft.account_number} />
               {templateError && (
                 <p id={id("ussd-error")} role="alert" className="mt-1.5 text-xs font-medium text-red-700">
                   {templateError}
@@ -718,7 +784,7 @@ export default function AdminSettingsPage() {
 
       <div className="max-w-3xl space-y-10">
         <section aria-labelledby="support-contact-title">
-          <h2 id="support-contact-title" className="text-base font-semibold text-metal-900">Support contact</h2>
+          <h2 id="support-contact-title" className="scroll-mt-20 text-base font-semibold text-metal-900">Support contact</h2>
           <p className="mt-1 mb-4 text-sm text-metal-500">
             Shown in the landing-page footer and in the login &quot;Forgot password?&quot; help, for example
             &quot;WhatsApp +237 6XX XX XX XX · support@yourdomain.com&quot;. Leave it empty to hide it.
@@ -752,7 +818,7 @@ export default function AdminSettingsPage() {
 
         {/* Countries */}
         <section aria-labelledby="countries-title">
-          <h2 id="countries-title" className="text-base font-semibold text-metal-900">Countries</h2>
+          <h2 id="countries-title" className="scroll-mt-20 text-base font-semibold text-metal-900">Countries</h2>
           <p className="mt-1 mb-4 text-sm text-metal-500">
             Switching a country on lets people with its phone numbers sign up; the sign-up page lists only the countries
             that are on. Add and test the country&apos;s payment methods below before you switch it on. Switching it off
@@ -814,7 +880,7 @@ export default function AdminSettingsPage() {
 
         {/* Payment methods */}
         <section aria-labelledby="payment-methods-title">
-          <h2 id="payment-methods-title" className="text-base font-semibold text-metal-900">Payment methods</h2>
+          <h2 id="payment-methods-title" className="scroll-mt-20 text-base font-semibold text-metal-900">Payment methods</h2>
           <p className="mt-1 mb-4 text-sm text-metal-500">
             Grouped by country. Users only see the methods of their own country (set from their phone number at sign-up)
             on the Deposit page, and a method&apos;s card stays hidden until its number is filled in. Only mobile-money
@@ -933,7 +999,11 @@ export default function AdminSettingsPage() {
                   placeholder={newIsBank ? "IBAN / RIB" : newCountry ? `e.g. +${newCountry.dial_code} …` : ""}
                   aria-describedby="new-number-hint"
                 />
-                <FieldHint id="new-number-hint">Can stay blank for now; the method is hidden until it is set.</FieldHint>
+                <FieldHint id="new-number-hint">
+                  {newIsBank
+                    ? "Can stay blank for now; the method is hidden until it is set."
+                    : "The Mobile Money number customers send their deposit to. Can stay blank for now; the method is hidden until it is set."}
+                </FieldHint>
               </div>
               <div>
                 <label htmlFor="new-name" className="label">Account name</label>
@@ -950,7 +1020,7 @@ export default function AdminSettingsPage() {
 
             {!newIsBank && (
               <div>
-                <label htmlFor="new-ussd" className="label">Quick-pay USSD code</label>
+                <label htmlFor="new-ussd" className="label">Tap-to-pay code (USSD, optional)</label>
                 <input
                   id="new-ussd"
                   type="text"
@@ -965,9 +1035,7 @@ export default function AdminSettingsPage() {
                   aria-invalid={newTemplateError ? true : undefined}
                   aria-describedby={newTemplateError ? "new-ussd-hint new-ussd-error" : "new-ussd-hint"}
                 />
-                <FieldHint id="new-ussd-hint">
-                  Optional, with {"{number}"} and {"{amount}"} placeholders. Test it on a phone of that country first.
-                </FieldHint>
+                <UssdHelp id="new-ussd-hint" template={newMethod.ussd_template} accountNumber={newMethod.account_number} />
                 {newTemplateError && (
                   <p id="new-ussd-error" role="alert" className="mt-1.5 text-xs font-medium text-red-700">
                     {newTemplateError}
@@ -1014,22 +1082,25 @@ export default function AdminSettingsPage() {
 
         {/* Feature flags */}
         <section aria-labelledby="feature-flags-title">
-          <h2 id="feature-flags-title" className="text-base font-semibold text-metal-900">Feature flags</h2>
+          <h2 id="feature-flags-title" className="scroll-mt-20 text-base font-semibold text-metal-900">Feature flags</h2>
           <p className="mt-1 mb-4 text-sm text-metal-500">Platform-wide switches. Each change is saved as soon as you flip it.</p>
           <div className="card p-0! divide-y divide-metal-100">
-            {flags.map((flag) => {
-              const info = FLAG_LABELS[flag.key];
+            {sortedFlags.map((flag: { key: string; enabled: boolean }) => {
+              const info = featureFlagInfo(flag.key);
               return (
                 <div key={flag.key} className="flex items-center justify-between gap-6 px-6 py-4">
                   <div className="min-w-0">
-                    <h3 className="text-sm font-semibold text-metal-900">{info?.label || flag.key}</h3>
-                    <p className="text-sm text-metal-500">{info?.desc || ""}</p>
+                    <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-metal-900">
+                      {info.label}
+                      {!info.enforced && <span className="badge-neutral">Not used yet</span>}
+                    </h3>
+                    <p className="text-sm text-metal-500">{info.desc}</p>
                   </div>
                   <Switch
                     checked={flag.enabled}
                     onToggle={() => toggle(flag.key, flag.enabled)}
                     disabled={saving === flag.key}
-                    label={info?.label || flag.key}
+                    label={info.label}
                   />
                 </div>
               );

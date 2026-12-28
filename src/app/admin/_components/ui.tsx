@@ -24,7 +24,11 @@ export type IconName =
   | "arrow-left"
   | "logout"
   | "menu"
-  | "close";
+  | "close"
+  | "check-circle"
+  | "x-circle"
+  | "exclamation-circle"
+  | "external";
 
 // Heroicons (outline, 24px) path data.
 const ICON_PATHS: Record<IconName, string[]> = {
@@ -76,6 +80,10 @@ const ICON_PATHS: Record<IconName, string[]> = {
   logout: ["M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3 0l3-3m0 0l-3-3m3 3H9"],
   menu: ["M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5"],
   close: ["M6 18L18 6M6 6l12 12"],
+  "check-circle": ["M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"],
+  "x-circle": ["M9.75 9.75l4.5 4.5m0-4.5l-4.5 4.5M21 12a9 9 0 11-18 0 9 9 0 0118 0z"],
+  "exclamation-circle": ["M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z"],
+  external: ["M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25"],
 };
 
 export function AdminIcon({ name, className = "w-5 h-5" }: { name: IconName; className?: string }) {
