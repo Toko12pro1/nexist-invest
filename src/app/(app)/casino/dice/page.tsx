@@ -5,7 +5,8 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney } from "@/lib/utils";
 import { useLanguage } from "@/i18n/LanguageProvider";
-import { friendlyError } from "@/lib/friendly-error";
+import { casinoError } from "../errors";
+import FairnessPanel from "../FairnessPanel";
 import { formatMultiplier, formatPercent } from "../format";
 import styles from "../casino.module.css";
 
@@ -28,6 +29,8 @@ export default function DicePage() {
   const [error, setError] = useState("");
   // Display only: a scrambling number shown while the server call is in flight.
   const [scramble, setScramble] = useState(50);
+  // Bumped after each bet so the fairness panel shows the next nonce.
+  const [fairKey, setFairKey] = useState(0);
 
   useEffect(() => {
     async function load() {
@@ -76,7 +79,9 @@ export default function DicePage() {
 
     setPlaying(true);
     const supabase = createClient();
-    const clientSeed = crypto.randomUUID();
+    // Outcomes come from the committed seed pair (FairnessPanel); the server
+    // only validates this argument, which older clients still send.
+    const clientSeed = "committed-pair";
 
     const { data, error: rpcError } = await supabase.rpc("play_dice", {
       p_user_id: userId,
@@ -87,10 +92,11 @@ export default function DicePage() {
       p_bet_over: betOver,
     });
 
-    if (rpcError) { setError(friendlyError(t, rpcError)); setPlaying(false); return; }
+    if (rpcError) { setError(casinoError(t, rpcError)); setPlaying(false); return; }
 
     setResult({ roll: data.roll, won: data.won, payout: data.payout });
     setPlaying(false);
+    setFairKey((k: number) => k + 1);
 
     const walletRes = await supabase.from("wallets").select("balance_cents").eq("user_id", userId).single();
     if (walletRes.data) setBalance(walletRes.data.balance_cents);
@@ -273,7 +279,7 @@ export default function DicePage() {
             </div>
           </div>
 
-          <div>
+          <div className="space-y-4">
             <div className="card overflow-hidden p-0!">
               <div className="flex items-center justify-between border-b border-metal-100 px-5 py-4">
                 <h2 className="text-sm font-semibold text-metal-900">{t("casino.dice.recent")}</h2>
@@ -305,6 +311,7 @@ export default function DicePage() {
                 </ul>
               )}
             </div>
+            <FairnessPanel userId={userId} game="dice" refreshKey={fairKey} />
           </div>
         </div>
       )}

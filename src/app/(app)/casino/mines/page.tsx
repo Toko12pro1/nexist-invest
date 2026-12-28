@@ -5,7 +5,8 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney } from "@/lib/utils";
 import { useLanguage } from "@/i18n/LanguageProvider";
-import { friendlyError } from "@/lib/friendly-error";
+import { casinoError } from "../errors";
+import FairnessPanel from "../FairnessPanel";
 import { formatMultiplier } from "../format";
 import styles from "../casino.module.css";
 
@@ -63,6 +64,8 @@ export default function MinesPage() {
   const [error, setError] = useState("");
   // Display only: which tile the player last clicked, to highlight the mine that ended the round.
   const [lastPick, setLastPick] = useState<number | null>(null);
+  // Bumped when a round starts or ends so the fairness panel shows the next nonce.
+  const [fairKey, setFairKey] = useState(0);
 
   useEffect(() => {
     async function load() {
@@ -115,7 +118,9 @@ export default function MinesPage() {
 
     setLoading(true);
     const supabase = createClient();
-    const clientSeed = crypto.randomUUID();
+    // Outcomes come from the committed seed pair (FairnessPanel); the server
+    // only validates this argument, which older clients still send.
+    const clientSeed = "committed-pair";
 
     const { data, error: rpcError } = await supabase.rpc("start_mines", {
       p_user_id: userId,
@@ -125,7 +130,7 @@ export default function MinesPage() {
       p_mine_count: mineCount,
     });
 
-    if (rpcError) { setError(friendlyError(t, rpcError)); setLoading(false); return; }
+    if (rpcError) { setError(casinoError(t, rpcError)); setLoading(false); return; }
 
     setRoundId(data.round_id);
     setTiles(Array(GRID_SIZE).fill("hidden"));
@@ -135,6 +140,7 @@ export default function MinesPage() {
     setPayout(0);
     setBalance((prev) => prev - cents);
     setLoading(false);
+    setFairKey((k: number) => k + 1);
   }, [gameId, userId, betAmount, mineCount, balance, minBet, maxBet, t]);
 
   const revealTile = useCallback(async (index: number) => {
@@ -148,7 +154,7 @@ export default function MinesPage() {
       p_tile_index: index,
     });
 
-    if (rpcError) { setError(friendlyError(t, rpcError)); setLoading(false); return; }
+    if (rpcError) { setError(casinoError(t, rpcError)); setLoading(false); return; }
 
     const newTiles = [...tiles];
     if (data.is_mine) {
@@ -179,7 +185,7 @@ export default function MinesPage() {
       p_round_id: roundId,
     });
 
-    if (rpcError) { setError(friendlyError(t, rpcError)); setLoading(false); return; }
+    if (rpcError) { setError(casinoError(t, rpcError)); setLoading(false); return; }
 
     const newTiles = [...tiles];
     if (data.mine_positions) {
@@ -432,6 +438,7 @@ export default function MinesPage() {
                 })}
               </div>
             </div>
+            <FairnessPanel userId={userId} game="mines" refreshKey={fairKey} />
           </div>
         </div>
       )}

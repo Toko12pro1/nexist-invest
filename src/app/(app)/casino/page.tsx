@@ -8,7 +8,7 @@ import { useT } from "@/i18n/LanguageProvider";
 import Reveal from "@/components/motion/Reveal";
 import styles from "./casino.module.css";
 
-type Accent = "emerald" | "amber" | "red" | "violet";
+type Accent = "emerald" | "amber" | "red" | "violet" | "sky";
 
 /* Copy for each card lives in the casino dictionary; only the slug, accent and
    icon are fixed here. */
@@ -42,6 +42,15 @@ const GAME_META: Record<string, { accent: Accent; icon: ReactNode }> = {
     icon: (
       <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
         <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" />
+      </svg>
+    ),
+  },
+  wheel: {
+    accent: "sky",
+    icon: (
+      <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
+        <circle cx="12" cy="12" r="9" />
+        <path strokeLinecap="round" d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4" />
       </svg>
     ),
   },
@@ -81,6 +90,14 @@ const ACCENTS: Record<Accent, { tile: string; chip: string; bar: string; link: s
     hover: "hover:border-violet-200",
     ring: "focus-visible:ring-violet-600/25",
   },
+  sky: {
+    tile: "bg-sky-50 text-sky-700 ring-sky-600/15",
+    chip: "bg-sky-50 text-sky-800 ring-sky-600/15",
+    bar: "bg-sky-600",
+    link: "text-sky-700",
+    hover: "hover:border-sky-200",
+    ring: "focus-visible:ring-sky-600/25",
+  },
 };
 
 export default function CasinoPage() {
@@ -109,7 +126,7 @@ export default function CasinoPage() {
     load();
   }, []);
 
-  const slugs = ["dice", "coinflip", "mines", "roulette"];
+  const slugs = ["dice", "coinflip", "mines", "roulette", "wheel"];
 
   // Show the honest bottom line (payouts minus stakes), not gross winnings next to a green colour.
   const net = stats.totalWon - stats.totalBets;

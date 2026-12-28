@@ -6,7 +6,8 @@ import { createClient } from "@/lib/supabase/client";
 import { formatMoney } from "@/lib/utils";
 import styles from "../casino.module.css";
 import { useT } from "@/i18n/LanguageProvider";
-import { friendlyError } from "@/lib/friendly-error";
+import { casinoError } from "../errors";
+import FairnessPanel from "../FairnessPanel";
 
 const RED_NUMBERS = [1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36];
 
@@ -79,6 +80,8 @@ export default function RoulettePage() {
   const [result, setResult] = useState<{ number: number; won: boolean; payout: number } | null>(null);
   const [history, setHistory] = useState<any[]>([]);
   const [error, setError] = useState("");
+  // Bumped after each bet so the fairness panel shows the next nonce.
+  const [fairKey, setFairKey] = useState(0);
 
   useEffect(() => {
     async function load() {
@@ -116,7 +119,9 @@ export default function RoulettePage() {
 
     setSpinning(true);
     const supabase = createClient();
-    const clientSeed = crypto.randomUUID();
+    // Outcomes come from the committed seed pair (FairnessPanel); the server
+    // only validates this argument, which older clients still send.
+    const clientSeed = "committed-pair";
 
     const { data, error: rpcError } = await supabase.rpc("play_roulette", {
       p_user_id: userId,
@@ -127,7 +132,8 @@ export default function RoulettePage() {
       p_bet_value: betType === "number" ? betNumber : 0,
     });
 
-    if (rpcError) { setError(friendlyError(t, rpcError)); setSpinning(false); return; }
+    if (rpcError) { setError(casinoError(t, rpcError)); setSpinning(false); return; }
+    setFairKey((k: number) => k + 1);
 
     // Matches the 1.1s wheel-landing animation, so the wheel doesn't keep
     // spinning after it has already settled on the server's number.
@@ -392,6 +398,7 @@ export default function RoulettePage() {
                 <div className="flex justify-between py-2"><span className="text-metal-500">{t("casino.roulette.payout.exact")}</span><span className="font-semibold tabular-nums text-amber-700">36×</span></div>
               </div>
             </div>
+            <FairnessPanel userId={userId} game="roulette" refreshKey={fairKey} />
           </div>
         </div>
       )}

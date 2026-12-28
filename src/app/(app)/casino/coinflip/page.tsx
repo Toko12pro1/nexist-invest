@@ -5,7 +5,8 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney } from "@/lib/utils";
 import { useLanguage } from "@/i18n/LanguageProvider";
-import { friendlyError } from "@/lib/friendly-error";
+import { casinoError } from "../errors";
+import FairnessPanel from "../FairnessPanel";
 import { formatPercent } from "../format";
 import styles from "../casino.module.css";
 
@@ -26,6 +27,8 @@ export default function CoinFlipPage() {
   const [history, setHistory] = useState<any[]>([]);
   const [error, setError] = useState("");
   const [animating, setAnimating] = useState(false);
+  // Bumped after each bet so the fairness panel shows the next nonce.
+  const [fairKey, setFairKey] = useState(0);
 
   useEffect(() => {
     async function load() {
@@ -65,7 +68,9 @@ export default function CoinFlipPage() {
     setPlaying(true);
     setAnimating(true);
     const supabase = createClient();
-    const clientSeed = crypto.randomUUID();
+    // Outcomes come from the committed seed pair (FairnessPanel); the server
+    // only validates this argument, which older clients still send.
+    const clientSeed = "committed-pair";
 
     const { data, error: rpcError } = await supabase.rpc("play_coinflip", {
       p_user_id: userId,
@@ -75,7 +80,8 @@ export default function CoinFlipPage() {
       p_choice: choice,
     });
 
-    if (rpcError) { setError(friendlyError(t, rpcError)); setPlaying(false); setAnimating(false); return; }
+    if (rpcError) { setError(casinoError(t, rpcError)); setPlaying(false); setAnimating(false); return; }
+    setFairKey((k: number) => k + 1);
 
     setTimeout(() => {
       setAnimating(false);
@@ -254,7 +260,7 @@ export default function CoinFlipPage() {
             </div>
           </div>
 
-          <div>
+          <div className="space-y-4">
             <div className="card overflow-hidden p-0!">
               <div className="border-b border-metal-100 px-5 py-4">
                 <h2 className="text-sm font-semibold text-metal-900">{t("casino.coinflip.recent")}</h2>
@@ -288,6 +294,7 @@ export default function CoinFlipPage() {
                 </ul>
               )}
             </div>
+            <FairnessPanel userId={userId} game="coinflip" refreshKey={fairKey} />
           </div>
         </div>
       )}
