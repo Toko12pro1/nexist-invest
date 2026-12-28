@@ -112,7 +112,7 @@ export default function AdminVideosPage() {
             <div>
               <label htmlFor="vd-cap" className="label">Daily Cap</label>
               <input id="vd-cap" type="number" min="1" value={form.dailyCap} onChange={(e) => setForm({ ...form, dailyCap: e.target.value })} className="input-field text-sm tabular-nums" required aria-describedby="vd-cap-hint" />
-              <FieldHint id="vd-cap-hint">Maximum rewarded views per user per day.</FieldHint>
+              <FieldHint id="vd-cap-hint">Maximum video rewards per user in any 24 hours (all videos count).</FieldHint>
             </div>
             <button type="submit" className="btn-primary w-full text-sm py-2.5!">{editing ? "Update" : "Add Video"}</button>
           </form>

@@ -93,6 +93,11 @@ select tests.as_owner();
 -- ------------------------------------------------------ video and task ------
 
 select tests.authenticate_as(tests.id('ann'));
+select lives_ok($$ select public.start_video_view(tests.id('ann'), tests.id('video')) $$, 'video: ann starts the 30-second video');
+select tests.as_owner();
+-- now() does not move inside the test transaction: move her start back instead.
+update public.video_watch_sessions set started_at = now() - interval '30 seconds' where user_id = tests.id('ann');
+select tests.authenticate_as(tests.id('ann'));
 select lives_ok($$ select public.claim_video_reward(tests.id('ann'), tests.id('video')) $$, 'video: ann claims a 50 FCFA reward');
 select throws_ok($$ select public.claim_video_reward(tests.id('ann'), tests.id('video')) $$,
   'P0001', 'Already claimed.', 'video: the reward is paid once');

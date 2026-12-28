@@ -7,7 +7,7 @@ import { EmptyState, FieldHint, rowBtn } from "../_components/ui";
 
 export default function AdminTasksPage() {
   const [tasks, setTasks] = useState<any[]>([]);
-  const [form, setForm] = useState({ title: "", description: "", reward: "" });
+  const [form, setForm] = useState({ title: "", description: "", reward: "", dailyCap: "5" });
   const [editing, setEditing] = useState<any>(null);
 
   useEffect(() => { load(); }, []);
@@ -21,13 +21,18 @@ export default function AdminTasksPage() {
   async function save(e: React.FormEvent) {
     e.preventDefault();
     const supabase = createClient();
-    const payload = { title: form.title, description: form.description, reward_cents: Math.round(parseFloat(form.reward) * 100) };
+    const payload = {
+      title: form.title,
+      description: form.description,
+      reward_cents: Math.round(parseFloat(form.reward) * 100),
+      daily_cap: parseInt(form.dailyCap),
+    };
     if (editing) {
       await supabase.from("tasks").update(payload).eq("id", editing.id);
     } else {
       await supabase.from("tasks").insert(payload);
     }
-    setForm({ title: "", description: "", reward: "" });
+    setForm({ title: "", description: "", reward: "", dailyCap: "5" });
     setEditing(null);
     load();
   }
@@ -52,6 +57,7 @@ export default function AdminTasksPage() {
                   <tr>
                     <th>Title</th>
                     <th className="text-right">Reward</th>
+                    <th className="text-right">Cap</th>
                     <th>Status</th>
                     <th className="text-right"><span className="sr-only">Actions</span></th>
                   </tr>
@@ -64,10 +70,11 @@ export default function AdminTasksPage() {
                         {t.description && <div className="text-xs text-metal-500 max-w-md">{t.description}</div>}
                       </td>
                       <td className="text-right whitespace-nowrap tabular-nums font-semibold text-emerald-700">{formatMoney(t.reward_cents)}</td>
+                      <td className="text-right tabular-nums">{t.daily_cap}</td>
                       <td>{t.active ? <span className="badge-success">Active</span> : <span className="badge-neutral">Off</span>}</td>
                       <td className="text-right">
                         <div className="inline-flex gap-2">
-                          <button onClick={() => { setEditing(t); setForm({ title: t.title, description: t.description || "", reward: String(t.reward_cents / 100) }); }} className={rowBtn("neutral")}>Edit</button>
+                          <button onClick={() => { setEditing(t); setForm({ title: t.title, description: t.description || "", reward: String(t.reward_cents / 100), dailyCap: String(t.daily_cap ?? 5) }); }} className={rowBtn("neutral")}>Edit</button>
                           <button onClick={() => toggleActive(t.id, t.active)} className={rowBtn(t.active ? "danger" : "approve")}>{t.active ? "Disable" : "Enable"}</button>
                         </div>
                       </td>
@@ -96,6 +103,11 @@ export default function AdminTasksPage() {
             <div>
               <label htmlFor="tk-reward" className="label">Reward (FCFA)</label>
               <input id="tk-reward" type="number" min="1" step="1" value={form.reward} onChange={(e) => setForm({ ...form, reward: e.target.value })} className="input-field text-sm tabular-nums" required />
+            </div>
+            <div>
+              <label htmlFor="tk-cap" className="label">Daily Cap</label>
+              <input id="tk-cap" type="number" min="1" step="1" value={form.dailyCap} onChange={(e) => setForm({ ...form, dailyCap: e.target.value })} className="input-field text-sm tabular-nums" required aria-describedby="tk-cap-hint" />
+              <FieldHint id="tk-cap-hint">Maximum task rewards per user in any 24 hours (all tasks count).</FieldHint>
             </div>
             <button type="submit" className="btn-primary w-full text-sm py-2.5!">{editing ? "Update" : "Add Task"}</button>
           </form>

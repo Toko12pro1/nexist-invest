@@ -29,6 +29,20 @@ export const invest: Namespace = {
       numberForeign: "Les retraits sont versés uniquement sur un numéro de votre pays (+{dial}).",
       serverCountry: "Ce moyen de retrait n’est pas disponible dans votre pays. Choisissez-en un autre.",
     },
+    videos: {
+      claim: "Réclamer la récompense",
+      claiming: "Validation…",
+      ready: "Vidéo regardée. Réclamez votre récompense.",
+      capReached: "Limite du jour atteinte",
+      notStarted: "Lancez d’abord la vidéo, puis réclamez votre récompense à la fin du compte à rebours.",
+      tooEarly: "Continuez à regarder : encore {seconds} s avant de pouvoir réclamer.",
+      dailyCap:
+        "Limite quotidienne atteinte : {count} récompenses vidéo au maximum par 24 heures. Revenez plus tard.",
+    },
+    tasks: {
+      dailyCap:
+        "Limite quotidienne atteinte : {count} récompenses de tâches au maximum par 24 heures. Revenez plus tard.",
+    },
   },
   en: {
     machineConfirm: {
@@ -48,6 +62,18 @@ export const invest: Namespace = {
       numberLength: "Enter a number from your country: +{dial} followed by {digits} digits.",
       numberForeign: "Withdrawals are paid only to a number in your country (+{dial}).",
       serverCountry: "This payout method is not available in your country. Choose another one.",
+    },
+    videos: {
+      claim: "Claim reward",
+      claiming: "Claiming…",
+      ready: "Video watched. Claim your reward.",
+      capReached: "Daily limit reached",
+      notStarted: "Start the video first, then claim your reward when the timer ends.",
+      tooEarly: "Keep watching: {seconds} s left before you can claim.",
+      dailyCap: "Daily limit reached: at most {count} video rewards per 24 hours. Please come back later.",
+    },
+    tasks: {
+      dailyCap: "Daily limit reached: at most {count} task rewards per 24 hours. Please come back later.",
     },
   },
   es: {
@@ -69,6 +95,20 @@ export const invest: Namespace = {
       numberForeign: "Los retiros solo se pagan a un número de su país (+{dial}).",
       serverCountry: "Este método de retiro no está disponible en su país. Elija otro.",
     },
+    videos: {
+      claim: "Cobrar la recompensa",
+      claiming: "Cobrando…",
+      ready: "Vídeo visto. Cobre su recompensa.",
+      capReached: "Límite diario alcanzado",
+      notStarted: "Primero inicie el vídeo y después cobre su recompensa cuando termine el contador.",
+      tooEarly: "Siga viendo: faltan {seconds} s para poder cobrar.",
+      dailyCap:
+        "Límite diario alcanzado: como máximo {count} recompensas por vídeo cada 24 horas. Vuelva más tarde.",
+    },
+    tasks: {
+      dailyCap:
+        "Límite diario alcanzado: como máximo {count} recompensas por tareas cada 24 horas. Vuelva más tarde.",
+    },
   },
   de: {
     machineConfirm: {
@@ -89,6 +129,20 @@ export const invest: Namespace = {
       numberForeign: "Auszahlungen gehen nur an eine Nummer in Ihrem Land (+{dial}).",
       serverCountry: "Diese Auszahlungsmethode ist in Ihrem Land nicht verfügbar. Wählen Sie eine andere.",
     },
+    videos: {
+      claim: "Prämie einlösen",
+      claiming: "Wird eingelöst…",
+      ready: "Video angesehen. Lösen Sie Ihre Prämie ein.",
+      capReached: "Tageslimit erreicht",
+      notStarted: "Starten Sie zuerst das Video und lösen Sie Ihre Prämie ein, wenn der Countdown abgelaufen ist.",
+      tooEarly: "Bitte weiter ansehen: noch {seconds} s, bis Sie einlösen können.",
+      dailyCap:
+        "Tageslimit erreicht: höchstens {count} Video-Prämien pro 24 Stunden. Bitte versuchen Sie es später erneut.",
+    },
+    tasks: {
+      dailyCap:
+        "Tageslimit erreicht: höchstens {count} Aufgaben-Prämien pro 24 Stunden. Bitte versuchen Sie es später erneut.",
+    },
   },
   it: {
     machineConfirm: {
@@ -108,6 +162,20 @@ export const invest: Namespace = {
       numberLength: "Inserisca un numero del suo paese: +{dial} seguito da {digits} cifre.",
       numberForeign: "I prelievi vengono pagati solo su un numero del suo paese (+{dial}).",
       serverCountry: "Questo metodo di prelievo non è disponibile nel suo paese. Ne scelga un altro.",
+    },
+    videos: {
+      claim: "Riscuoti la ricompensa",
+      claiming: "Riscossione…",
+      ready: "Video guardato. Riscuota la sua ricompensa.",
+      capReached: "Limite giornaliero raggiunto",
+      notStarted: "Avvii prima il video, poi riscuota la ricompensa quando il conto alla rovescia è terminato.",
+      tooEarly: "Continui a guardare: mancano {seconds} s prima di poter riscuotere.",
+      dailyCap:
+        "Limite giornaliero raggiunto: al massimo {count} ricompense video ogni 24 ore. Riprovi più tardi.",
+    },
+    tasks: {
+      dailyCap:
+        "Limite giornaliero raggiunto: al massimo {count} ricompense per attività ogni 24 ore. Riprovi più tardi.",
     },
   },
 };

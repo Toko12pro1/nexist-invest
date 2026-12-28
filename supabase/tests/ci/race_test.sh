@@ -18,7 +18,8 @@
 #  3. a deposit-request pickup and another user's claim collide -> credited once
 #  4. two withdrawals from one wallet                           -> balance never below 0
 #  5. two purchases of a max_per_user = 1 machine               -> at most one machine
-#  6. two claims of the same video reward                       -> paid once
+#  6. two claims of the same (fully watched) video reward       -> paid once
+#  7. two different tasks at once, daily_cap = 1                -> one paid
 #  and finally: every wallet equals its ledger.
 
 set -uo pipefail
@@ -104,8 +105,11 @@ U5=c0000000-0000-4000-8000-000000000005   # race 3, pays from her registered num
 U6=c0000000-0000-4000-8000-000000000006   # race 3, claims the same id
 U7=c0000000-0000-4000-8000-000000000007   # race 5
 U8=c0000000-0000-4000-8000-000000000008   # race 6
+U9=c0000000-0000-4000-8000-000000000009   # race 7
 MACHINE=d0000000-0000-4000-8000-000000000001
 VIDEO=d0000000-0000-4000-8000-000000000002
+TASK1=d0000000-0000-4000-8000-000000000003
+TASK2=d0000000-0000-4000-8000-000000000004
 
 
 # ------------------------------------------------------------------ setup ---
@@ -125,7 +129,8 @@ select '00000000-0000-0000-0000-000000000000', u.id::uuid, 'authenticated', 'aut
     ('$U5', 'race5@test.nexisinvest.invalid', '+237690009005'),
     ('$U6', 'race6@test.nexisinvest.invalid', '+237690009006'),
     ('$U7', 'race7@test.nexisinvest.invalid', '+237690009007'),
-    ('$U8', 'race8@test.nexisinvest.invalid', '+237690009008')
+    ('$U8', 'race8@test.nexisinvest.invalid', '+237690009008'),
+    ('$U9', 'race9@test.nexisinvest.invalid', '+237690009009')
   ) as u(id, email, phone);
 
 -- Money in, the way an admin adjustment writes it: wallet and ledger together.
@@ -142,6 +147,11 @@ insert into public.machines (id, name, category, price_cents, rate_bps, period_d
 values ('$MACHINE', 'Race machine', 'solar', 100000, 500, 7, 4, 1);
 insert into public.videos (id, title, url, duration_sec, reward_cents)
 values ('$VIDEO', 'Race video', 'https://example.com/race', 30, 5000);
+-- U8 started the video a minute ago (as start_video_view records it), so the watch time is met.
+insert into public.video_watch_sessions (user_id, video_id, started_at)
+values ('$U8', '$VIDEO', now() - interval '1 minute');
+insert into public.tasks (id, title, reward_cents, daily_cap)
+values ('$TASK1', 'Race task 1', 3000, 1), ('$TASK2', 'Race task 2', 3000, 1);
 
 -- Payments waiting for an owner (no request, no claim yet).
 begin;
@@ -258,6 +268,20 @@ race "$R" \
 check $R "the 50 FCFA reward is paid once" \
   "$(q -c "select count(*) from public.ledger_entries where user_id = '$U8' and entry_type = 'video_reward'")" 1
 check $R "the wallet holds one reward" "$(q -c "select balance_cents from public.wallets where user_id = '$U8'")" 5000
+
+
+# ------------------------------------- 7. two tasks at once, daily_cap = 1 ---
+
+R=task-daily-cap
+race "$R" \
+  "$(as_user $U9)select public.complete_task('$U9', '$TASK1');" \
+  "$(as_user $U9)select public.complete_task('$U9', '$TASK2');"
+check $R "exactly one of the two tasks is paid" "$(( (RC_A == 0) + (RC_B == 0) ))" 1
+check $R "the other is refused by the daily cap" \
+  "$(has "$OUT_A$OUT_B" 'Daily task reward limit reached: 1 per 24 hours.')" yes
+check $R "one task_reward ledger entry" \
+  "$(q -c "select count(*) from public.ledger_entries where user_id = '$U9' and entry_type = 'task_reward'")" 1
+check $R "the wallet holds one reward" "$(q -c "select balance_cents from public.wallets where user_id = '$U9'")" 3000
 
 
 # --------------------------------------------------------- reconciliation ---

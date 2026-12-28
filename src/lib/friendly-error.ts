@@ -45,6 +45,23 @@ const RULES: Rule[] = [
   },
   { test: /kyc verification required/i, key: "common.serverError.kycRequired" },
   { test: /already (claimed|completed)/i, key: "common.serverError.alreadyDone" },
+  // Rewards (0013): server-side watch time and daily caps.
+  { test: /start the video before claiming/i, key: "invest.videos.notStarted" },
+  {
+    test: /keep watching: (\d+) seconds? left/i,
+    key: "invest.videos.tooEarly",
+    values: (m: RegExpMatchArray) => ({ seconds: m[1] }),
+  },
+  {
+    test: /daily video reward limit reached: (\d+)/i,
+    key: "invest.videos.dailyCap",
+    values: (m: RegExpMatchArray) => ({ count: m[1] }),
+  },
+  {
+    test: /daily task reward limit reached: (\d+)/i,
+    key: "invest.tasks.dailyCap",
+    values: (m: RegExpMatchArray) => ({ count: m[1] }),
+  },
   { test: /(video|task|machine) not available/i, key: "common.serverError.itemUnavailable" },
   { test: /self-exclusion must be/i, key: "common.serverError.exclusionDays" },
   { test: /should be different from the old password/i, key: "common.serverError.samePassword" },
