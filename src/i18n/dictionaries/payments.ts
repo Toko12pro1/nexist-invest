@@ -113,11 +113,15 @@ export const payments: Namespace = {
       creditedHint: "Il apparaît désormais dans vos dépôts récents.",
       pending:
         "Nous n'avons pas encore reçu ce paiement. Il sera crédité automatiquement dès son arrivée ; vous n'avez rien d'autre à faire.",
+      review:
+        "Nous avons bien reçu ce paiement. En raison de son montant, notre équipe le vérifie avant de le créditer sur votre solde. Vous n'avez rien d'autre à faire.",
       errors: {
         missing_id: "Saisissez l'ID de transaction figurant dans votre SMS de paiement.",
         bad_id: "Saisissez l'ID de transaction exactement comme il apparaît dans votre SMS de paiement.",
         rate_limited: "Trop de tentatives. Patientez puis réessayez.",
         already_used: "Cette transaction a déjà été utilisée.",
+        not_owner:
+          "Ce paiement a été envoyé depuis un numéro enregistré sur un autre compte. Seul ce compte peut le récupérer.",
         frozen: "Votre compte est gelé. Contactez le support.",
         forbidden: "Vous n'êtes pas autorisé à effectuer cette action.",
         sign_in: "Veuillez d'abord vous connecter.",
@@ -227,11 +231,15 @@ export const payments: Namespace = {
       creditedHint: "It now appears in your recent deposits.",
       pending:
         "We haven't received this payment yet. We'll credit it automatically when it arrives; you don't need to do anything else.",
+      review:
+        "We have received this payment. Because of its amount, our team checks it before adding it to your balance. You don't need to do anything else.",
       errors: {
         missing_id: "Enter the transaction ID from your payment SMS.",
         bad_id: "Enter the transaction ID exactly as it appears in your payment SMS.",
         rate_limited: "Too many attempts. Please wait and try again.",
         already_used: "This transaction has already been used.",
+        not_owner:
+          "This payment was sent from a phone number registered to another account. Only that account can claim it.",
         frozen: "Your account is frozen. Please contact support.",
         forbidden: "You are not allowed to do that.",
         sign_in: "Please sign in first.",
@@ -342,11 +350,15 @@ export const payments: Namespace = {
       creditedHint: "Ya aparece en sus depósitos recientes.",
       pending:
         "Todavía no hemos recibido este pago. Lo acreditaremos automáticamente cuando llegue; no necesita hacer nada más.",
+      review:
+        "Hemos recibido este pago. Debido a su importe, nuestro equipo lo verifica antes de añadirlo a su saldo. No necesita hacer nada más.",
       errors: {
         missing_id: "Introduzca el ID de transacción de su SMS de pago.",
         bad_id: "Introduzca el ID de transacción exactamente como aparece en su SMS de pago.",
         rate_limited: "Demasiados intentos. Espere y vuelva a intentarlo.",
         already_used: "Esta transacción ya ha sido utilizada.",
+        not_owner:
+          "Este pago se envió desde un número de teléfono registrado en otra cuenta. Solo esa cuenta puede reclamarlo.",
         frozen: "Su cuenta está congelada. Contacte con soporte.",
         forbidden: "No tiene permiso para realizar esta acción.",
         sign_in: "Inicie sesión primero.",
@@ -460,11 +472,15 @@ export const payments: Namespace = {
       creditedHint: "Sie erscheint jetzt unter Ihren letzten Einzahlungen.",
       pending:
         "Diese Zahlung ist noch nicht eingegangen. Wir schreiben sie automatisch gut, sobald sie eintrifft; Sie müssen nichts weiter tun.",
+      review:
+        "Diese Zahlung ist eingegangen. Wegen ihres Betrags prüft unser Team sie, bevor sie Ihrem Guthaben gutgeschrieben wird. Sie müssen nichts weiter tun.",
       errors: {
         missing_id: "Geben Sie die Transaktions-ID aus Ihrer Zahlungs-SMS ein.",
         bad_id: "Geben Sie die Transaktions-ID genau so ein, wie sie in Ihrer Zahlungs-SMS steht.",
         rate_limited: "Zu viele Versuche. Bitte warten Sie und versuchen Sie es erneut.",
         already_used: "Diese Transaktion wurde bereits verwendet.",
+        not_owner:
+          "Diese Zahlung wurde von einer Telefonnummer gesendet, die auf ein anderes Konto registriert ist. Nur dieses Konto kann sie beanspruchen.",
         frozen: "Ihr Konto ist gesperrt. Bitte wenden Sie sich an den Support.",
         forbidden: "Sie sind dazu nicht berechtigt.",
         sign_in: "Bitte melden Sie sich zuerst an.",
@@ -577,11 +593,15 @@ export const payments: Namespace = {
       creditedHint: "Ora compare tra i suoi depositi recenti.",
       pending:
         "Non abbiamo ancora ricevuto questo pagamento. Lo accrediteremo automaticamente appena arriva; non deve fare altro.",
+      review:
+        "Abbiamo ricevuto questo pagamento. Dato il suo importo, il nostro team lo verifica prima di aggiungerlo al suo saldo. Non deve fare altro.",
       errors: {
         missing_id: "Inserisca l'ID transazione dell'SMS di pagamento.",
         bad_id: "Inserisca l'ID transazione esattamente come appare nell'SMS di pagamento.",
         rate_limited: "Troppi tentativi. Attenda e riprovi.",
         already_used: "Questa transazione è già stata utilizzata.",
+        not_owner:
+          "Questo pagamento è stato inviato da un numero di telefono registrato su un altro account. Solo quell'account può richiederlo.",
         frozen: "Il suo account è bloccato. Contatti l'assistenza.",
         forbidden: "Non è autorizzato a eseguire questa operazione.",
         sign_in: "Effettui prima l'accesso.",

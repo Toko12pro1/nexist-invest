@@ -33,7 +33,6 @@ begin
   perform tests.create_user('sue', '+237690005017');
   perform tests.create_user('tom', '+237690005018');
   perform tests.create_user('uma', '+237690005020');
-  perform tests.create_user('vic', '+237690005020');   -- same number as uma
 end $$;
 
 -- The forwarder posting an SMS (call as the service role).
@@ -438,12 +437,11 @@ select tests.error_is(:'r3', 'Your account is frozen.', 'frozen: he cannot claim
 select tests.error_is(:'r4', 'Your account is frozen.', 'frozen: nor open a new request');
 select is(tests.balance(tests.id('tom')), 0::bigint, 'frozen: tom''s wallet is unchanged');
 
-select tests.as_service_role();
-select tests.record_sms('mtn_momo', 'MTN0000020', 50000, '+237690005020') as r \gset
-select tests.as_owner();
-select tests.status_is(:'r', 'review', 'shared number: a number on two accounts goes to review');
-select is(tests.balance(tests.id('uma')) + tests.balance(tests.id('vic')), 0::bigint,
-  'shared number: neither account is credited');
+-- One account per number since 0012: a second sign-up with uma's number is refused.
+select throws_ok($$ select tests.create_user('vic', '+237690005020') $$, '23505', null,
+  'shared number: a second account with the same phone number cannot be created');
+select is((select count(*)::int from public.profiles where phone = '+237690005020'), 1,
+  'shared number: the number stays on one account');
 
 
 -- ====== 15. rate limit on guessing ids =====================================

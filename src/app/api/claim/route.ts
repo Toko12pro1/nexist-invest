@@ -12,6 +12,11 @@ export const dynamic = "force-dynamic";
  * `sms_claim_payment`'s `p_user_id = auth.uid()` check and the per-user rate
  * limit actually apply. The user never supplies an amount — the amount is
  * whatever the SMS said.
+ *
+ * Statuses passed back: credited, already_credited, pending (no SMS yet) and
+ * review (a large payment an admin checks before crediting, 0012). A payment
+ * sent from a number registered to another account can only be claimed by
+ * that account (error not_owner).
  */
 
 type ClaimBody = { transactionId?: unknown };
@@ -26,6 +31,7 @@ function mapError(message: string): { status: number; error: string } {
   if (text.indexOf("too many attempts") >= 0) return { status: 429, error: "rate_limited" };
   if (text.indexOf("already been used") >= 0) return { status: 409, error: "already_used" };
   if (text.indexOf("frozen") >= 0) return { status: 403, error: "frozen" };
+  if (text.indexOf("registered to another account") >= 0) return { status: 403, error: "not_owner" };
   if (text.indexOf("not authorized") >= 0) return { status: 403, error: "forbidden" };
   if (text.indexOf("transaction id") >= 0) return { status: 400, error: "bad_id" };
   return { status: 400, error: "generic" };

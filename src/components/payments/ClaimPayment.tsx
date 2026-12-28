@@ -15,6 +15,9 @@ import { formatMoney } from "@/lib/utils";
  * claim waits ("pending") and is credited automatically when it arrives.
  *
  * The amount is never asked for: it always comes from the operator's message.
+ * A large payment is checked by an admin before it is credited ("review"), and
+ * a payment sent from a number registered to another account can only be
+ * claimed by that account ("not_owner").
  */
 
 const ERROR_CODES = [
@@ -22,6 +25,7 @@ const ERROR_CODES = [
   "bad_id",
   "rate_limited",
   "already_used",
+  "not_owner",
   "frozen",
   "forbidden",
   "sign_in",
@@ -39,6 +43,7 @@ type ClaimState =
   | { kind: "working" }
   | { kind: "credited"; amountCents: number | null }
   | { kind: "pending" }
+  | { kind: "review" }
   | { kind: "error"; code: ErrorCode };
 
 export default function ClaimPayment({
@@ -88,7 +93,7 @@ export default function ClaimPayment({
         return;
       }
 
-      setState({ kind: "pending" });
+      setState({ kind: data.status === "review" ? "review" : "pending" });
     } catch {
       setState({ kind: "error", code: "network" });
     }
@@ -198,6 +203,15 @@ export default function ClaimPayment({
           className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
         >
           {t("payments.claim.pending")}
+        </div>
+      )}
+
+      {state.kind === "review" && (
+        <div
+          role="status"
+          className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+        >
+          {t("payments.claim.review")}
         </div>
       )}
 

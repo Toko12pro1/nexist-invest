@@ -15,7 +15,8 @@
 #
 #  1. two users claim the same Mobile Money transaction id      -> credited once
 #  2. a claim and the SMS for that id arrive together           -> credited once, to the claimer
-#  3. a deposit-request pickup and another user's claim collide -> credited once
+#  3. a deposit-request pickup and another user's claim collide -> credited once,
+#     to the account whose registered number paid (0012)
 #  4. two withdrawals from one wallet                           -> balance never below 0
 #  5. two purchases of a max_per_user = 1 machine               -> at most one machine
 #  6. two claims of the same (fully watched) video reward       -> paid once
@@ -116,21 +117,22 @@ TASK2=d0000000-0000-4000-8000-000000000004
 
 echo "::group::setup"
 if ! q <<SQL
+-- Phone sign-up emails: since 0012 profiles.phone is derived from them.
 insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
                         created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
 select '00000000-0000-0000-0000-000000000000', u.id::uuid, 'authenticated', 'authenticated',
        u.email, '', now(), now(), now(), '{"provider":"email","providers":["email"]}'::jsonb,
-       jsonb_build_object('phone', u.phone, 'full_name', u.email)
+       jsonb_build_object('full_name', u.email)
   from (values
-    ('$U1', 'race1@test.nexisinvest.invalid', '+237690009001'),
-    ('$U2', 'race2@test.nexisinvest.invalid', '+237690009002'),
-    ('$U3', 'race3@test.nexisinvest.invalid', '+237690009003'),
-    ('$U4', 'race4@test.nexisinvest.invalid', '+237690009004'),
-    ('$U5', 'race5@test.nexisinvest.invalid', '+237690009005'),
-    ('$U6', 'race6@test.nexisinvest.invalid', '+237690009006'),
-    ('$U7', 'race7@test.nexisinvest.invalid', '+237690009007'),
-    ('$U8', 'race8@test.nexisinvest.invalid', '+237690009008'),
-    ('$U9', 'race9@test.nexisinvest.invalid', '+237690009009')
+    ('$U1', '237690009001@phone.nexisinvest.app', '+237690009001'),
+    ('$U2', '237690009002@phone.nexisinvest.app', '+237690009002'),
+    ('$U3', '237690009003@phone.nexisinvest.app', '+237690009003'),
+    ('$U4', '237690009004@phone.nexisinvest.app', '+237690009004'),
+    ('$U5', '237690009005@phone.nexisinvest.app', '+237690009005'),
+    ('$U6', '237690009006@phone.nexisinvest.app', '+237690009006'),
+    ('$U7', '237690009007@phone.nexisinvest.app', '+237690009007'),
+    ('$U8', '237690009008@phone.nexisinvest.app', '+237690009008'),
+    ('$U9', '237690009009@phone.nexisinvest.app', '+237690009009')
   ) as u(id, email, phone);
 
 -- Money in, the way an admin adjustment writes it: wallet and ledger together.
@@ -224,15 +226,18 @@ check $R "one credited payment row" \
 check $R "one deposit" "$(q -c "select count(*) from public.deposits where reference like 'SMS-MTN-RACE0003TX%'")" 1
 check $R "the two wallets together hold exactly the SMS amount" \
   "$(q -c "select sum(balance_cents) from public.wallets where user_id in ('$U5', '$U6')")" 300000
-owner=$(q -c "select matched_user_id from public.sms_payments where transaction_id = 'RACE0003TX'")
-if [ "$owner" = "$U5" ]; then
-  check $R "the payer's request is fulfilled with the SMS amount" \
-    "$(q -c "select status || ' ' || credited_amount_cents from public.sms_deposit_requests where user_id = '$U5'")" "fulfilled 300000"
-  check $R "the other claimant is refused" "$(has "$OUT_B" 'This transaction has already been used.')" yes
-else
-  check $R "the claim won, so the payer's request stays open" \
-    "$(q -c "select status from public.sms_deposit_requests where user_id = '$U5'")" open
-fi
+# The money came from U5's registered number, so U6's claim can never win
+# (0012): it is refused whether it runs before or after U5's pickup.
+check $R "the money went to the account whose registered number paid" \
+  "$(q -c "select matched_user_id from public.sms_payments where transaction_id = 'RACE0003TX'")" "$U5"
+check $R "the payer's request is fulfilled with the SMS amount" \
+  "$(q -c "select status || ' ' || credited_amount_cents from public.sms_deposit_requests where user_id = '$U5'")" "fulfilled 300000"
+refused=no
+if [ "$(has "$OUT_B" 'This transaction has already been used.')" = yes ] \
+   || [ "$(has "$OUT_B" 'registered to another account')" = yes ]; then refused=yes; fi
+check $R "the other claimant is refused" "$refused" yes
+check $R "the other claimant's wallet is untouched" \
+  "$(q -c "select balance_cents from public.wallets where user_id = '$U6'")" 0
 
 
 # ------------------------------------------- 4. two withdrawals, one wallet --

@@ -4,7 +4,8 @@
 --   * the 14 franc-CFA countries are seeded with the right currency; only CM is on;
 --   * visitors and users see enabled countries only; only an admin changes them;
 --   * sign-up sets profiles.country_iso from the dial code and is refused for a
---     phone whose country is missing or disabled (accounts without a phone pass);
+--     phone whose country is missing or disabled (owner-made accounts without a
+--     phone pass);
 --   * admins add and delete payment methods; a method money went through stays;
 --   * an SMS for a new method (orange_money_ci) is recorded and credited like any other;
 --   * sms_payments / sms_deposit_requests.provider must be a payment_methods code.
@@ -81,13 +82,13 @@ select throws_ok($$ select tests.create_user('us_user', '+15550100001') $$,
   'P0001', 'Sign-up is not available in this country yet.',
   'sign-up: a phone from a country that is not in the list is refused');
 select is((select count(*)::int from auth.users
-            where email in ('ci_early@test.nexisinvest.invalid', 'us_user@test.nexisinvest.invalid')), 0,
+            where email in (tests.phone_email('+2250700010001'), tests.phone_email('+15550100001'))), 0,
   'sign-up: no auth user was created for them');
 select is((select count(*)::int from public.profiles where phone in ('+2250700010001', '+15550100001')), 0,
   'sign-up: nor a profile');
 
 -- The owner opening an account on purpose through the Admin API (app_metadata
--- can only be set with the service-role key).
+-- can only be set with the service-role key), with the phone sign-in email.
 do $$
 declare
   v_id uuid := tests.new_id('ci_owner_made');
@@ -98,14 +99,16 @@ begin
     raw_app_meta_data, raw_user_meta_data
   ) values (
     '00000000-0000-0000-0000-000000000000', v_id, 'authenticated', 'authenticated',
-    'ci_owner_made@test.nexisinvest.invalid', '',
+    tests.phone_email('+2250700010002'), '',
     now(), now(), now(),
     '{"provider":"email","providers":["email"],"country_check":"skip"}'::jsonb,
-    jsonb_build_object('phone', '+2250700010002', 'full_name', 'Owner made')
+    jsonb_build_object('full_name', 'Owner made')
   );
 end $$;
 select is((select country_iso from public.profiles where id = tests.id('ci_owner_made')), 'CI',
   'sign-up: app_metadata.country_check = skip lets the owner open one, and the country is still set');
+select is((select phone from public.profiles where id = tests.id('ci_owner_made')), '+2250700010002',
+  'sign-up: the phone comes from the sign-in email');
 
 select tests.authenticate_as(tests.id('admin'));
 select lives_ok($$ update public.countries set enabled = true where iso2 = 'CI' $$,

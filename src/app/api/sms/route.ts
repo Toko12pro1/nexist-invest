@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { countryFromPayload, getCountrySmsConfig, parseForwardedSms } from "@/lib/sms/parsers";
+import {
+  countryFromPayload,
+  getCountrySmsConfig,
+  parseForwardedSms,
+  type ParsedPayment,
+} from "@/lib/sms/parsers";
 import { checkMerchant, loadPaymentMethods } from "@/lib/sms/merchants";
 import { merchantMsisdns, verifyForwarderSignature } from "@/lib/sms/signature";
 
@@ -12,9 +17,14 @@ export const dynamic = "force-dynamic";
  * HMAC-signed (see src/lib/sms/signature.ts for the exact contract the app must
  * implement).
  *
- * Body: {"deviceId","sender","body","receivedAt","simSlot"?,"country"?}
+ * Body: {"deviceId","sender","body","receivedAt","simSlot"?,"country"?,"test"?}
  * `country` is the ISO2 of the SIM that received the SMS (APK 1.2.0+); when it
  * is missing the SMS is treated as Cameroonian, so older APKs keep working.
+ * `test: true` (the app's "Send test" button, APK 1.2.1+) is a dry run: the SMS
+ * is parsed and checked against the merchant numbers, and the answer says what
+ * would happen, but NOTHING is recorded or credited. The transaction ids of the
+ * app's built-in samples are never recorded either, so a test sent by an older
+ * APK cannot become a payment somebody could claim.
  * Parsers come from the registry in src/lib/sms/parsers; merchant numbers from
  * payment_methods (src/lib/sms/merchants.ts).
  *
@@ -31,10 +41,35 @@ type ForwardedSms = {
   body?: unknown;
   deviceId?: unknown;
   country?: unknown;
+  test?: unknown;
 };
+
+/**
+ * Transaction ids of the sample SMS built into the forwarder app
+ * (android/.../Samples.kt), normalised like the parsers do. Never a real payment.
+ */
+const SAMPLE_TRANSACTION_IDS: readonly string[] = ["12345678901", "PP260101.1200.T00001"];
+
+function isSampleTransaction(transactionId: string): boolean {
+  const normalised = transactionId.replace(/\s+/g, "").toUpperCase();
+  return SAMPLE_TRANSACTION_IDS.indexOf(normalised) >= 0;
+}
 
 function ignored(reason: string) {
   return NextResponse.json({ ok: true, handled: false, reason });
+}
+
+/** Answer to a "Send test" dry run: what would have happened, nothing stored. */
+function testResult(result: string, parsed?: ParsedPayment) {
+  return NextResponse.json({
+    ok: true,
+    handled: false,
+    test: true,
+    result,
+    ...(parsed
+      ? { provider: parsed.provider, transactionId: parsed.transactionId, amountCents: parsed.amountCents }
+      : {}),
+  });
 }
 
 export async function POST(request: Request) {
@@ -67,21 +102,26 @@ export async function POST(request: Request) {
 
   const sender = typeof payload.sender === "string" ? payload.sender : "";
   const body = typeof payload.body === "string" ? payload.body : "";
-  if (body.trim() === "") return ignored("empty_body");
+  // Only a literal true: anything else is a real SMS.
+  const isTest = payload.test === true;
+  if (body.trim() === "") return isTest ? testResult("empty_body") : ignored("empty_body");
 
   const country = countryFromPayload(payload.country);
-  if (country === null) return ignored("invalid_country");
+  if (country === null) return isTest ? testResult("invalid_country") : ignored("invalid_country");
 
   const parsed = parseForwardedSms(country, sender, body);
-  if (parsed === null) return ignored("empty_body");
+  if (parsed === null) return isTest ? testResult("empty_body") : ignored("empty_body");
   if (parsed.kind === "rejected") {
     // Unsupported country, unknown sender, refunds, OTP codes, outgoing
     // transfers, marketing… never credited.
-    return ignored(parsed.rejectedReason);
+    return isTest ? testResult(parsed.rejectedReason) : ignored(parsed.rejectedReason);
   }
 
   const config = getCountrySmsConfig(country);
-  if (config === null) return ignored("unsupported_country");
+  if (config === null) return isTest ? testResult("unsupported_country") : ignored("unsupported_country");
+
+  // The app's sample text sent as a real SMS (APK 1.2.0 and older had no test flag).
+  if (!isTest && isSampleTransaction(parsed.transactionId)) return ignored("sample_transaction_id");
 
   const admin = createAdminClient();
   if (!admin) {
@@ -101,11 +141,16 @@ export async function POST(request: Request) {
     envAllowlist: merchantMsisdns(),
   });
   if (!merchant.ok) {
+    // A test is answered at once: nothing is queued on the phone for it.
+    if (isTest) return testResult(merchant.reason, parsed);
     if (merchant.retry) {
       return NextResponse.json({ ok: false, error: merchant.reason }, { status: 503 });
     }
     return ignored(merchant.reason);
   }
+
+  // Dry run: everything checked, nothing recorded.
+  if (isTest) return testResult("would_record", parsed);
 
   const { data, error } = await admin.rpc("sms_record_payment", {
     p_provider: parsed.provider,

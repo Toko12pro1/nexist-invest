@@ -21,14 +21,17 @@ data class PendingMessage(
     /**
      * The exact JSON the server receives. `simSlot` is omitted when unknown. `country` is the
      * ISO code from the "Country of this SIM" setting at the moment the message is sent.
+     * `test` = true only for the "Send test" button: the server then parses and checks the SMS
+     * but never records or credits it. Real messages leave the field out entirely.
      */
-    fun jsonBody(deviceId: String, country: String): String = Json.obj(
+    fun jsonBody(deviceId: String, country: String, test: Boolean = false): String = Json.obj(
         "deviceId" to Json.str(deviceId),
         "sender" to Json.str(sender),
         "body" to Json.str(body),
         "receivedAt" to receivedAtMs.toString(),
         "simSlot" to simSlot?.toString(),
-        "country" to Json.str(country)
+        "country" to Json.str(country),
+        "test" to (if (test) "true" else null)
     )
 
     fun encode(): String = listOf(

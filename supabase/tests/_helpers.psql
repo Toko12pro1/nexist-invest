@@ -47,8 +47,20 @@ begin
 end;
 $$;
 
--- A user signing up. The on_auth_user_created trigger (0001) creates the
--- profiles and wallets rows, exactly as a real sign-up does.
+-- A user signing up. The on_auth_user_created trigger creates the profiles and
+-- wallets rows, exactly as a real sign-up does.
+--   * with a phone: the app's sign-up, email <digits>@phone.nexisinvest.app
+--     (0012 derives profiles.phone from that email, as in src/lib/phone.ts);
+--   * without one: an account the owner opens through the Admin API, with
+--     app_metadata.country_check = 'skip' and a non-phone email.
+create function tests.phone_email(p_phone text)
+returns text
+language sql
+immutable
+as $$
+  select regexp_replace(p_phone, '\D', '', 'g') || '@phone.nexisinvest.app';
+$$;
+
 create function tests.create_user(p_name text, p_phone text default null, p_admin boolean default false)
 returns uuid
 language plpgsql
@@ -62,9 +74,12 @@ begin
     raw_app_meta_data, raw_user_meta_data
   ) values (
     '00000000-0000-0000-0000-000000000000', v_id, 'authenticated', 'authenticated',
-    p_name || '@test.nexisinvest.invalid', '',
+    case when p_phone is null then p_name || '@test.nexisinvest.invalid' else tests.phone_email(p_phone) end,
+    '',
     now(), now(), now(),
-    '{"provider":"email","providers":["email"]}'::jsonb,
+    case when p_phone is null
+         then '{"provider":"email","providers":["email"],"country_check":"skip"}'::jsonb
+         else '{"provider":"email","providers":["email"]}'::jsonb end,
     jsonb_build_object('phone', p_phone, 'full_name', 'Test ' || p_name)
   );
   if p_admin then

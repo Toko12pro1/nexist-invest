@@ -236,11 +236,13 @@ class MainActivity : AppCompatActivity() {
 
         ui.launch {
             // Sent straight through, not via the queue, so the owner sees the real HTTP answer.
+            // Marked as a test: the server answers what it would do but records nothing, so a
+            // sample can never become a payment that somebody could claim.
             val result = withContext(Dispatchers.IO) {
                 Http.postSigned(
                     Endpoints.sms(settings.serverUrl),
                     settings.sharedSecret,
-                    message.jsonBody(settings.deviceId, settings.country)
+                    message.jsonBody(settings.deviceId, settings.country, test = true)
                 )
             }
             binding.statusTestResult.text =

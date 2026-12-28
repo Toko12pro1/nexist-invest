@@ -21,6 +21,17 @@ const PREVIEW_AMOUNT_FRANCS = 5000;
 /** A format example only: each operator's real send-money code must be checked by the owner. */
 const USSD_FORMAT_EXAMPLE = "*126*1*1*{number}*{amount}#";
 
+/** Same bounds as admin_set_sms_auto_credit_max() (0012), in whole francs. */
+const AUTO_CREDIT_MAX_FCFA = 10_000_000;
+
+/** "200 000" or "200000" -> 200000; null when it is not a whole number in range. */
+function parseCapFcfa(raw: string): number | null {
+  const digits = raw.replace(/[\s\u00a0\u202f.,]/g, "");
+  if (!/^\d{1,8}$/.test(digits)) return null;
+  const value = Number(digits);
+  return value <= AUTO_CREDIT_MAX_FCFA ? value : null;
+}
+
 /** Same rule as the payment_methods code check (0001). */
 const METHOD_CODE_PATTERN = /^[a-z0-9_]{2,40}$/;
 
@@ -253,11 +264,20 @@ export default function AdminSettingsPage() {
   const [savingSupport, setSavingSupport] = useState(false);
   const [supportFeedback, setSupportFeedback] = useState<Feedback | null>(null);
 
+  // Automatic SMS credit limit (payment_settings, 0012). null = not loaded.
+  const [capInput, setCapInput] = useState("");
+  const [savedCapCents, setSavedCapCents] = useState<number | null>(null);
+  const [capUpdatedAt, setCapUpdatedAt] = useState<string | null>(null);
+  const [capLoadError, setCapLoadError] = useState("");
+  const [savingCap, setSavingCap] = useState(false);
+  const [capFeedback, setCapFeedback] = useState<Feedback | null>(null);
+
   useEffect(() => {
     load();
     loadCountries();
     loadMethods();
     loadSupportContact();
+    loadCap();
   }, []);
 
   useEffect(() => {
@@ -333,6 +353,52 @@ export default function AdminSettingsPage() {
     setSavedSupportContact(supportContact.trim());
     setSupportContact(supportContact.trim());
     setSupportFeedback({ kind: "success", message: "Saved. The landing page shows it within 5 minutes." });
+  }
+
+  async function loadCap() {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from("payment_settings")
+      .select("sms_auto_credit_max_cents, updated_at")
+      .maybeSingle();
+    if (error || !data) {
+      setCapLoadError(error?.message || "No setting found. Has migration 0012 been applied?");
+      return;
+    }
+    const row = data as { sms_auto_credit_max_cents: number; updated_at: string | null };
+    setCapLoadError("");
+    setSavedCapCents(row.sms_auto_credit_max_cents);
+    setCapUpdatedAt(row.updated_at);
+    setCapInput(String(Math.floor(row.sms_auto_credit_max_cents / 100)));
+  }
+
+  async function saveCap(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setCapFeedback(null);
+    const value = parseCapFcfa(capInput);
+    if (value === null) {
+      setCapFeedback({ kind: "error", message: `Enter a whole number of FCFA between 0 and ${formatMoney(AUTO_CREDIT_MAX_FCFA * 100)}.` });
+      return;
+    }
+    setSavingCap(true);
+    const supabase = createClient();
+    const { data, error } = await supabase.rpc("admin_set_sms_auto_credit_max", { p_max_fcfa: value });
+    setSavingCap(false);
+    if (error) {
+      setCapFeedback({ kind: "error", message: error.message });
+      return;
+    }
+    const cents = Number((data as { sms_auto_credit_max_cents?: number } | null)?.sms_auto_credit_max_cents ?? value * 100);
+    setSavedCapCents(cents);
+    setCapUpdatedAt(new Date().toISOString());
+    setCapInput(String(Math.floor(cents / 100)));
+    setCapFeedback({
+      kind: "success",
+      message:
+        cents === 0
+          ? "Saved. Every SMS payment now waits for you in Payments."
+          : `Saved. Payments above ${formatMoney(cents)} now wait for you in Payments.`,
+    });
   }
 
   async function load() {
@@ -876,6 +942,64 @@ export default function AdminSettingsPage() {
           <div className="mt-2 min-h-5" aria-live="polite">
             {countryFeedback && <FeedbackText feedback={countryFeedback} />}
           </div>
+        </section>
+
+        {/* Automatic SMS credit limit */}
+        <section aria-labelledby="auto-credit-title">
+          <h2 id="auto-credit-title" className="text-base font-semibold text-metal-900">Automatic SMS credit limit</h2>
+          <p className="mt-1 mb-4 text-sm text-metal-500">
+            A forwarded payment SMS above this amount is never credited automatically, not even by transaction ID.
+            It waits in Payments (status &quot;review&quot;) until you check the money on the operator account and
+            credit it to the right customer. An MTN SMS does not show which number received the money, and its
+            sender name can be faked, so keep this limit modest. 0 = every payment waits for you.
+          </p>
+          <form onSubmit={saveCap} className="card space-y-3" noValidate>
+            {capLoadError && (
+              <div role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">
+                Could not load the limit: {capLoadError}
+              </div>
+            )}
+            <label htmlFor="auto-credit-max" className="label">Limit (FCFA)</label>
+            <input
+              id="auto-credit-max"
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              value={capInput}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                setCapInput(e.target.value);
+                setCapFeedback(null);
+              }}
+              disabled={savedCapCents === null}
+              className="input-field text-sm tabular-nums max-w-xs"
+              aria-invalid={capInput.trim() !== "" && parseCapFcfa(capInput) === null ? true : undefined}
+              aria-describedby="auto-credit-max-hint"
+            />
+            <FieldHint id="auto-credit-max-hint">
+              Whole francs, 0 to {formatMoney(AUTO_CREDIT_MAX_FCFA * 100)}.
+              {savedCapCents !== null && (
+                <>
+                  {" "}Current limit: {formatMoney(savedCapCents)}
+                  {capUpdatedAt ? `, changed ${formatDateTime(capUpdatedAt)}` : ""}.
+                </>
+              )}
+            </FieldHint>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="submit"
+                disabled={
+                  savingCap ||
+                  savedCapCents === null ||
+                  parseCapFcfa(capInput) === null ||
+                  (parseCapFcfa(capInput) ?? -1) * 100 === savedCapCents
+                }
+                className="btn-primary"
+              >
+                {savingCap ? "Saving…" : "Save limit"}
+              </button>
+              <div aria-live="polite">{capFeedback && <FeedbackText feedback={capFeedback} />}</div>
+            </div>
+          </form>
         </section>
 
         {/* Payment methods */}

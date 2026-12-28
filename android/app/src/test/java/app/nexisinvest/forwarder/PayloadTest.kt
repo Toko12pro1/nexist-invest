@@ -64,6 +64,34 @@ class PayloadTest {
     }
 
     @Test
+    fun `a real sms never carries the test flag`() {
+        val json = PendingMessage(
+            id = "x",
+            sender = "MobileMoney",
+            body = "ok",
+            receivedAtMs = 1L
+        ).jsonBody("dev-1", "CM")
+
+        assertFalse(json.contains("test"))
+    }
+
+    @Test
+    fun `the send test button marks its payload as a test`() {
+        val json = PendingMessage(
+            id = "test-1",
+            sender = "MobileMoney",
+            body = "ok",
+            receivedAtMs = 1L
+        ).jsonBody("dev-1", "CM", test = true)
+
+        assertEquals(
+            "{\"deviceId\":\"dev-1\",\"sender\":\"MobileMoney\",\"body\":\"ok\",\"receivedAt\":1," +
+                "\"country\":\"CM\",\"test\":true}",
+            json
+        )
+    }
+
+    @Test
     fun `local bookkeeping never leaks into the payload`() {
         val json = PendingMessage(
             id = "queue-id-not-for-the-server",

@@ -7,6 +7,10 @@ package app.nexisinvest.forwarder
  * sample pays 699000002, so it is only accepted when that is the Orange Money number in Admin >
  * Settings (or edit the pasted text to your merchant number).
  *
+ * "Send test" posts them with `test: true`, so the server only reports what it would do and
+ * records nothing. The server also never records these exact transaction ids (12345678901,
+ * PP260101.1200.T00001; see src/app/api/sms/route.ts), so keep them in step if they change.
+ *
  * They live in Kotlin rather than strings.xml because they contain `%` and apostrophes, which
  * the resource compiler treats as format directives and escapes.
  */
