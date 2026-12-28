@@ -78,7 +78,7 @@ function PayoutChart({ bars, summary, cycles }: { bars: Bar[]; summary: string; 
           </span>
           {hasCapital && (
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-metal-700" aria-hidden="true" />
+              <span className="nx-bar-capital h-2.5 w-2.5 rounded-sm bg-metal-700" aria-hidden="true" />
               {t("simulator.chartCapital")}
             </span>
           )}
@@ -103,7 +103,7 @@ function PayoutChart({ bars, summary, cycles }: { bars: Bar[]; summary: string; 
             <div key={bar.key} className="relative h-full min-w-0 flex-1">
               {bar.capital > 0 && (
                 <span
-                  className="nx-bar absolute inset-0 rounded-t-[3px] bg-metal-700"
+                  className="nx-bar nx-bar-capital absolute inset-0 rounded-t-[3px] bg-metal-700"
                   style={{ "--nx-scale": scale(bar.payout + bar.capital), "--nx-i": i } as CSSProperties}
                 />
               )}

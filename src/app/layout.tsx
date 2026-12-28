@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Cinzel, IBM_Plex_Sans } from "next/font/google";
 import { LanguageProvider } from "@/i18n/LanguageProvider";
+import { THEME_COLOR } from "@/lib/theme-color";
 import "./globals.css";
 
 const plex = IBM_Plex_Sans({
@@ -63,8 +64,10 @@ export const metadata: Metadata = {
   },
 };
 
+// Light by default (the logged-in app and admin are light only). Public pages export
+// PUBLIC_VIEWPORT, which adds the dark value for visitors whose system is dark.
 export const viewport: Viewport = {
-  themeColor: "#F7F8FA",
+  themeColor: THEME_COLOR.light,
   // Lets content run under the iPhone notch/home-indicator safe areas so
   // `env(safe-area-inset-*)` padding (app shell, admin shell) has a non-zero value.
   viewportFit: "cover",

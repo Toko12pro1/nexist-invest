@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import NexisLogo from "@/components/brand/NexisLogo";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
+import ThemeToggle from "@/components/ThemeToggle";
 import { useT } from "@/i18n/LanguageProvider";
 import { createClient } from "@/lib/supabase/client";
 
@@ -146,7 +147,11 @@ export default function LegalDocument({ doc, sections, callout }: LegalDocumentP
         >
           <NexisLogo tone="graphite" className="w-32 sm:w-36" />
         </Link>
-        <LanguageSwitcher />
+        {/* Same controls, same order as the landing header; always visible (no menu here). */}
+        <div className="flex items-center gap-2 sm:gap-3">
+          <LanguageSwitcher />
+          <ThemeToggle />
+        </div>
       </header>
 
       <main className="mx-auto w-full max-w-[70ch] px-4 pb-20 pt-8 sm:pt-12">

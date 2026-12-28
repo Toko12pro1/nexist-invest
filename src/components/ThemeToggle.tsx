@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useT } from "@/i18n/LanguageProvider";
+import { THEME_COLOR } from "@/lib/theme-color";
 
 /* Light / dark switch for the public pages. The inline script in the root layout
    applies the theme before first paint; this button only changes it afterwards.
@@ -34,15 +35,38 @@ function applyTheme(theme: Theme) {
   window.setTimeout(() => root.classList.remove("nx-theme-transition"), 450);
 }
 
+/* Browser UI colour. The page's own theme-color tags (PUBLIC_VIEWPORT) follow the system
+   setting; while a toggle is on screen, one extra tag placed first in <head> follows the
+   theme actually shown, so an explicit choice also recolours the address bar. It is
+   removed when the last toggle unmounts (the logged-in app is light only). */
+const THEME_COLOR_ATTR = "data-nx-theme-color";
+let themeColorUsers = 0;
+
+function syncThemeColor(theme: Theme) {
+  let meta = document.head.querySelector<HTMLMetaElement>(`meta[${THEME_COLOR_ATTR}]`);
+  if (!meta) {
+    meta = document.createElement("meta");
+    meta.name = "theme-color";
+    meta.setAttribute(THEME_COLOR_ATTR, "");
+    document.head.prepend(meta);
+  }
+  meta.content = THEME_COLOR[theme];
+}
+
 export default function ThemeToggle({ className = "" }: { className?: string }) {
   const t = useT();
   const [theme, setTheme] = useState<Theme>("light");
 
   useEffect(() => {
     setTheme(currentTheme());
+    themeColorUsers += 1;
+    syncThemeColor(currentTheme());
 
     // Keep every toggle on the page in sync with <html data-theme>, whoever changed it.
-    const observer = new MutationObserver(() => setTheme(currentTheme()));
+    const observer = new MutationObserver(() => {
+      setTheme(currentTheme());
+      syncThemeColor(currentTheme());
+    });
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
     // While the stored choice is "system", follow the operating system live.
@@ -64,6 +88,8 @@ export default function ThemeToggle({ className = "" }: { className?: string }) 
       observer.disconnect();
       media.removeEventListener("change", onSystemChange);
       window.removeEventListener("storage", onStorage);
+      themeColorUsers -= 1;
+      if (themeColorUsers === 0) document.head.querySelector(`meta[${THEME_COLOR_ATTR}]`)?.remove();
     };
   }, []);
 

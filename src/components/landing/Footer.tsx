@@ -11,11 +11,13 @@ const linkClass =
 
 type FooterLink = { href: string; key: string };
 
+/* Same targets as the header: "/#…" also works from /markets, and stays a same-page jump on the home page. */
 const EXPLORE: FooterLink[] = [
-  { href: "#how-it-works", key: "common.nav.howItWorks" },
-  { href: "#machines", key: "common.nav.machines" },
-  { href: "#renewable-energy", key: "common.nav.renewableEnergy" },
-  { href: "#faq", key: "common.nav.faq" },
+  { href: "/#how-it-works", key: "common.nav.howItWorks" },
+  { href: "/#machines", key: "common.nav.machines" },
+  { href: "/#renewable-energy", key: "common.nav.renewableEnergy" },
+  { href: "/markets", key: "common.nav.markets" },
+  { href: "/#faq", key: "common.nav.faq" },
 ];
 
 const ACCOUNT: FooterLink[] = [

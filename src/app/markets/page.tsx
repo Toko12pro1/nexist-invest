@@ -9,6 +9,9 @@ import ReadingGuide from "@/components/markets/ReadingGuide";
 import SectorNews from "@/components/markets/SectorNews";
 import { getSectorNews } from "@/lib/markets/news";
 import { getBitcoinQuote, getBrvmSnapshot, getBvmacSnapshot } from "@/lib/markets/quotes";
+import { PUBLIC_VIEWPORT } from "@/lib/theme-color";
+
+export const viewport = PUBLIC_VIEWPORT;
 
 /* Plain ISR (works with `next start` on any host): the page and every source fetch
    refresh at most every 30 minutes. Each source fails soft on its own. */

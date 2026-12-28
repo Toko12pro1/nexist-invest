@@ -174,7 +174,7 @@ export default function CountryPicker({ id, country, onChange, getName, countrie
 
       <div
         data-open={open}
-        className={`${styles.popover} absolute left-0 top-full z-30 mt-2 w-[min(20rem,calc(100vw-2.5rem))] overflow-hidden rounded-2xl border border-metal-200 bg-white shadow-xl shadow-metal-900/15`}
+        className={`${styles.popover} nx-popover absolute left-0 top-full z-30 mt-2 w-[min(20rem,calc(100vw-2.5rem))] overflow-hidden rounded-2xl border border-metal-200 bg-white shadow-xl shadow-metal-900/15`}
       >
         <div className="border-b border-metal-100 p-2">
           <div className="relative">

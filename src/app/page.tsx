@@ -11,8 +11,11 @@ import MoneyFlow from "@/components/landing/MoneyFlow";
 import RenewableEnergy from "@/components/landing/RenewableEnergy";
 import Simulator from "@/components/landing/Simulator";
 import TrustStrip from "@/components/landing/TrustStrip";
+import { PUBLIC_VIEWPORT } from "@/lib/theme-color";
 
 export const revalidate = 300;
+
+export const viewport = PUBLIC_VIEWPORT;
 
 export default async function HomePage() {
   const [machines, supportContact] = await Promise.all([getActiveMachines(), getSupportContact()]);
