@@ -1,21 +1,29 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney } from "@/lib/utils";
 import { useLanguage } from "@/i18n/LanguageProvider";
 import { casinoError } from "../errors";
 import FairnessPanel from "../FairnessPanel";
+import GameHeader from "../GameHeader";
 import { wheelSegments, type WheelSegment } from "../fairness";
-import styles from "../casino.module.css";
+import stage from "../stage.module.css";
+import w from "./wheel.module.css";
 
 const QUICK_AMOUNTS = [500, 1000, 5000, 10000];
-const SPIN_MS = 4200;
 
-/* Colour per segment (0x … 10x). Grey for the segments that return less than the stake. */
-const SEGMENT_FILL = ["#dfe3e8", "#bcc4ce", "#a7f3d0", "#6ee7b7", "#34d399", "#10b981", "#047857", "#b45309"];
-const SEGMENT_TEXT = ["#4a5562", "#2f3842", "#065f46", "#065f46", "#064e3b", "#ffffff", "#ffffff", "#ffffff"];
+/* Colour per segment (0x … 10x): deep indigo for 0×, slate for the partial refund, then vivid. */
+const SEGMENT_FILL = ["#2a2c4a", "#5b6b80", "#38bdf8", "#34d399", "#a78bfa", "#f472b6", "#fb923c", "#fcd34d"];
+const SEGMENT_TEXT = ["#c9cdea", "#ffffff", "#05263a", "#03291c", "#1c0b47", "#3b0820", "#3a1403", "#3a2402"];
+
+/* Stake chips, coloured like four of the wheel's segments: [chip, face, edge, ink]. */
+const CHIP_STYLE: [string, string, string, string][] = [
+  ["#0ea5e9", "#e0f2fe", "#075985", "#0c4a6e"],
+  ["#10b981", "#d1fae5", "#065f46", "#064e3b"],
+  ["#8b5cf6", "#ede9fe", "#4c1d95", "#3b0764"],
+  ["#f59e0b", "#fef3c7", "#92400e", "#78350f"],
+];
 
 /* Order the paying segments go round the wheel; a slice of 0x sits between each two. */
 const VISUAL_ORDER = [2, 5, 1, 7, 3, 6, 4];
@@ -62,19 +70,188 @@ function landingAngle(roll: number, segment: number, segments: WheelSegment[], s
   return s ? s.start + frac * s.size : 0;
 }
 
+/* Drawing (viewBox 240, centre 120): segments inside r 98, gold rim with bulbs outside. */
+const CX = 120;
+const R_DISC = 98;
+const R_HUB = 24;
+const BULBS = 24;
+
 function point(r: number, deg: number): [number, number] {
   const rad = ((deg - 90) * Math.PI) / 180;
-  return [100 + r * Math.cos(rad), 100 + r * Math.sin(rad)];
+  return [CX + r * Math.cos(rad), CX + r * Math.sin(rad)];
 }
 
-function sectorPath(start: number, size: number): string {
-  const [x0, y0] = point(96, start);
-  const [x1, y1] = point(96, start + size);
+function sectorPath(start: number, size: number, rOut = R_DISC, rIn = 0): string {
+  const [x0, y0] = point(rOut, start);
+  const [x1, y1] = point(rOut, start + size);
   const large = size > 180 ? 1 : 0;
-  return `M100 100 L${x0.toFixed(2)} ${y0.toFixed(2)} A96 96 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)} Z`;
+  const f = (v: number) => v.toFixed(2);
+  if (rIn <= 0) return `M${CX} ${CX} L${f(x0)} ${f(y0)} A${rOut} ${rOut} 0 ${large} 1 ${f(x1)} ${f(y1)} Z`;
+  const [x2, y2] = point(rIn, start + size);
+  const [x3, y3] = point(rIn, start);
+  return `M${f(x0)} ${f(y0)} A${rOut} ${rOut} 0 ${large} 1 ${f(x1)} ${f(y1)} L${f(x2)} ${f(y2)} A${rIn} ${rIn} 0 ${large} 0 ${f(x3)} ${f(y3)} Z`;
+}
+
+/* Motion (cosmetic): the disc winds up while the server answers, then eases onto
+   the rotation the landing maths asks for, so the pointer stops on the server's roll. */
+const SPIN_SPEED = 0.36; // degrees per ms
+const RAMP_MS = 450;
+const LAND_MS = 3400;
+
+function mod(a: number, n: number): number {
+  return ((a % n) + n) % n;
+}
+
+/** Cubic Hermite from p0 (speed v0) to p1 (speed 0) over T ms, at s = t / T. */
+function hermite(p0: number, v0: number, p1: number, T: number, s: number): number {
+  const s2 = s * s;
+  const s3 = s2 * s;
+  return (2 * s3 - 3 * s2 + 1) * p0 + (s3 - 2 * s2 + s) * T * v0 + (-2 * s3 + 3 * s2) * p1;
+}
+
+/** "10K", "500" for a stake chip. */
+function chipText(francs: number): string {
+  return francs >= 1000 ? `${francs / 1000}K` : String(francs);
 }
 
 type SpinResult = { segment: number; multiplierBps: number; payout: number; stake: number; capped: boolean };
+
+function MoneyWheel({
+  sectors,
+  label,
+  discRef,
+  pointerRef,
+  state,
+  win,
+}: {
+  sectors: Sector[];
+  label: (segment: number) => string;
+  discRef: RefObject<HTMLDivElement | null>;
+  pointerRef: RefObject<HTMLDivElement | null>;
+  state: "idle" | "spin" | "win";
+  win: { start: number; size: number } | null;
+}) {
+  const bulbs = Array.from({ length: BULBS }, (_: unknown, i: number) => point(106, (i * 360) / BULBS));
+  return (
+    <div className={w.wheelBox} data-state={state} aria-hidden="true">
+      {/* Rim with unlit bulbs */}
+      <svg viewBox="0 0 240 240" className={w.layer}>
+        <defs>
+          <linearGradient id="wh-gold" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#fff1b8" />
+            <stop offset="35%" stopColor="#f2c14e" />
+            <stop offset="70%" stopColor="#b9821d" />
+            <stop offset="100%" stopColor="#f3cf6a" />
+          </linearGradient>
+          <radialGradient id="wh-bulb" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#fffbe8" stopOpacity={1} />
+            <stop offset="35%" stopColor="#ffe28a" stopOpacity={0.95} />
+            <stop offset="100%" stopColor="#ffb020" stopOpacity={0} />
+          </radialGradient>
+          <radialGradient id="wh-shade" cx="50%" cy="50%" r="50%">
+            <stop offset="20%" stopColor="#000000" stopOpacity={0.4} />
+            <stop offset="55%" stopColor="#000000" stopOpacity={0} />
+            <stop offset="92%" stopColor="#000000" stopOpacity={0.06} />
+            <stop offset="100%" stopColor="#000000" stopOpacity={0.3} />
+          </radialGradient>
+          <radialGradient id="wh-light" cx="34%" cy="24%" r="70%">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity={0.22} />
+            <stop offset="50%" stopColor="#ffffff" stopOpacity={0} />
+          </radialGradient>
+          <radialGradient id="wh-hub" cx="40%" cy="32%" r="70%">
+            <stop offset="0%" stopColor="#4c3d8f" />
+            <stop offset="60%" stopColor="#1e1740" />
+            <stop offset="100%" stopColor="#0d0a1f" />
+          </radialGradient>
+          <linearGradient id="wh-ruby" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#fda4af" />
+            <stop offset="45%" stopColor="#e11d48" />
+            <stop offset="100%" stopColor="#881337" />
+          </linearGradient>
+        </defs>
+        <circle cx={CX} cy={CX} r={117} fill="#1a1230" />
+        <circle cx={CX} cy={CX} r={115} fill="url(#wh-gold)" />
+        <circle cx={CX} cy={CX} r={111} fill="#2a1d0a" />
+        <circle cx={CX} cy={CX} r={110} fill="url(#wh-gold)" opacity={0.92} />
+        <circle cx={CX} cy={CX} r={101.5} fill="#120d24" />
+        {bulbs.map(([x, y]: [number, number], i: number) => (
+          <g key={i}>
+            <circle cx={x} cy={y} r={3.4} fill="#5a3d0f" stroke="#3a2707" strokeWidth={0.8} />
+            <circle cx={x - 0.9} cy={y - 0.9} r={1} fill="#ffffff" fillOpacity={0.35} />
+          </g>
+        ))}
+      </svg>
+
+      {/* Lit bulbs: three layers, every third bulb each */}
+      {[0, 1, 2].map((k: number) => (
+        <svg key={k} viewBox="0 0 240 240" className={`${w.layer} ${w.bulbs}`} style={{ "--k": k } as CSSProperties}>
+          {bulbs.map(([x, y]: [number, number], i: number) =>
+            i % 3 === k ? (
+              <g key={i}>
+                <circle cx={x} cy={y} r={7.5} fill="url(#wh-bulb)" />
+                <circle cx={x} cy={y} r={2.6} fill="#fffdf2" />
+              </g>
+            ) : null
+          )}
+        </svg>
+      ))}
+
+      {/* Disc (turned by the script) */}
+      <div ref={discRef} className={w.disc}>
+        <svg viewBox="0 0 240 240" className={w.layer}>
+          {sectors.map((s: Sector, i: number) => {
+            const mid = s.start + s.size / 2;
+            const [lx, ly] = point(74, mid);
+            return (
+              <g key={i}>
+                <path d={sectorPath(s.start, s.size)} fill={SEGMENT_FILL[s.segment]} stroke="#ffffff" strokeOpacity={0.5} strokeWidth={0.8} />
+                {s.size >= 10 && (
+                  <text
+                    x={lx}
+                    y={ly}
+                    fill={SEGMENT_TEXT[s.segment]}
+                    fontSize={s.size >= 30 ? 14 : s.size >= 18 ? 11 : 8}
+                    fontWeight={800}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    transform={`rotate(${mid} ${lx} ${ly})`}
+                  >
+                    {label(s.segment)}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+          {/* Pegs at each segment edge */}
+          {sectors.map((s: Sector, i: number) => {
+            const [px, py] = point(94, s.start);
+            return <circle key={`p${i}`} cx={px} cy={py} r={1.7} fill="url(#wh-gold)" stroke="#6b4a10" strokeWidth={0.5} />;
+          })}
+        </svg>
+      </div>
+
+      {/* Lighting, landed segment, hub (static) */}
+      <svg viewBox="0 0 240 240" className={`${w.layer} pointer-events-none`}>
+        <circle cx={CX} cy={CX} r={R_DISC} fill="url(#wh-shade)" />
+        {win && <path d={sectorPath(win.start, win.size, R_DISC - 0.5, R_HUB + 2)} className={w.winGlow} fill="#ffffff" fillOpacity={0.2} stroke="#fde68a" strokeWidth={2} strokeLinejoin="round" />}
+        <circle cx={CX} cy={CX} r={R_DISC} fill="url(#wh-light)" />
+        <circle cx={CX} cy={CX} r={R_DISC} fill="none" stroke="#f2c14e" strokeOpacity={0.6} strokeWidth={1} />
+        <circle cx={CX} cy={CX} r={R_HUB + 3} fill="url(#wh-gold)" />
+        <circle cx={CX} cy={CX} r={R_HUB} fill="url(#wh-hub)" />
+        <path d={`M${CX} ${CX - 11} l3 8 8 3-8 3-3 8-3-8-8-3 8-3z`} fill="url(#wh-gold)" />
+        <ellipse cx={CX - 7} cy={CX - 10} rx={9} ry={4.5} transform={`rotate(-30 ${CX - 7} ${CX - 10})`} fill="#ffffff" fillOpacity={0.12} />
+      </svg>
+
+      <div ref={pointerRef} className={w.pointer}>
+        <svg viewBox="0 0 32 44" className="block w-full">
+          <path d="M16 43 3.5 15.5a13 13 0 1 1 25 0z" fill="url(#wh-gold)" stroke="#7a5212" strokeWidth={1.2} strokeLinejoin="round" />
+          <circle cx="16" cy="13" r="6.5" fill="url(#wh-ruby)" stroke="#7a5212" strokeWidth={1} />
+          <circle cx="14" cy="11" r="2" fill="#ffffff" fillOpacity={0.6} />
+        </svg>
+      </div>
+    </div>
+  );
+}
 
 export default function WheelPage() {
   const { t, locale } = useLanguage();
@@ -84,20 +261,30 @@ export default function WheelPage() {
   const [segments, setSegments] = useState<WheelSegment[]>([]);
   const [betAmount, setBetAmount] = useState("");
   const [spinning, setSpinning] = useState(false);
-  const [rotation, setRotation] = useState(0);
   const [result, setResult] = useState<SpinResult | null>(null);
   const [history, setHistory] = useState<any[]>([]);
   const [error, setError] = useState("");
   const [fairKey, setFairKey] = useState(0);
-  const [reduceMotion, setReduceMotion] = useState(false);
+  // Where the disc came to rest (degrees), to light up the segment under the pointer.
+  const [restAngle, setRestAngle] = useState(0);
+
+  // Disc motion lives in refs and is painted straight to the DOM (transform only).
+  const discRef = useRef<HTMLDivElement | null>(null);
+  const pointerRef = useRef<HTMLDivElement | null>(null);
+  const motion = useRef({ rot: 0, v: 0, raf: 0, sector: -1, lastTick: 0 });
+  const reduceMotion = useRef(false);
   const timer = useRef<number | null>(null);
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const update = () => setReduceMotion(media.matches);
+    const update = () => { reduceMotion.current = media.matches; };
     update();
     media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
+    const mo = motion.current;
+    return () => {
+      media.removeEventListener("change", update);
+      cancelAnimationFrame(mo.raf);
+    };
   }, []);
 
   const loadHistory = useCallback(async (uid: string) => {
@@ -149,6 +336,97 @@ export default function WheelPage() {
 
   const pct = (v: number) => new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 }).format(v);
   const mult = (bps: number) => `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(bps / 10000)}×`;
+  const segmentLabel = (segment: number) => mult(segments.find((g: WheelSegment) => g.segment === segment)?.multiplier_bps ?? 0);
+
+  const paint = useCallback(() => {
+    const mo = motion.current;
+    if (discRef.current) discRef.current.style.transform = `rotate(${mo.rot.toFixed(2)}deg)`;
+    // Pointer tick: each time a segment edge passes under it.
+    const under = mod(-mo.rot, 360);
+    const idx = sectors.findIndex((s: Sector) => under >= s.start && under < s.start + s.size);
+    if (idx !== mo.sector) {
+      const now = performance.now();
+      if (mo.sector !== -1 && now - mo.lastTick > 45 && pointerRef.current && typeof pointerRef.current.animate === "function") {
+        pointerRef.current.animate(
+          [{ transform: "rotate(-12deg)" }, { transform: "rotate(0deg)" }],
+          { duration: 160, easing: "cubic-bezier(0.2, 0.8, 0.3, 1)" }
+        );
+        mo.lastTick = now;
+      }
+      mo.sector = idx;
+    }
+  }, [sectors]);
+
+  const startSpin = useCallback(() => {
+    const mo = motion.current;
+    cancelAnimationFrame(mo.raf);
+    if (reduceMotion.current) return;
+    const t0 = performance.now();
+    let last = t0;
+    const step = (now: number) => {
+      const dt = Math.min(50, now - last);
+      last = now;
+      const k = Math.min(1, (now - t0) / RAMP_MS);
+      mo.v = SPIN_SPEED * k * k * (3 - 2 * k);
+      mo.rot += mo.v * dt;
+      paint();
+      mo.raf = requestAnimationFrame(step);
+    };
+    mo.raf = requestAnimationFrame(step);
+  }, [paint]);
+
+  /** Ease onto a rest angle (mod 360) given by the landing maths, then call done(). */
+  const land = useCallback((target: number, done: () => void) => {
+    const mo = motion.current;
+    cancelAnimationFrame(mo.raf);
+    if (reduceMotion.current) {
+      mo.rot = mod(target, 360);
+      mo.v = 0;
+      paint();
+      timer.current = window.setTimeout(done, 50);
+      return;
+    }
+    const T = LAND_MS;
+    const r0 = mo.rot;
+    const v0 = mo.v;
+    let D = mod(target - r0, 360);
+    while (D < Math.max(360, (T * v0) / 3)) D += 360;
+    const r1 = r0 + D;
+    const t0 = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(T, now - t0);
+      mo.rot = hermite(r0, v0, r1, T, t / T);
+      paint();
+      if (t >= T) {
+        mo.rot = mod(r1, 360);
+        mo.v = 0;
+        paint();
+        done();
+        return;
+      }
+      mo.raf = requestAnimationFrame(step);
+    };
+    mo.raf = requestAnimationFrame(step);
+  }, [paint]);
+
+  /** The server refused the spin: let the disc coast to a stop. */
+  const coast = useCallback(() => {
+    const mo = motion.current;
+    cancelAnimationFrame(mo.raf);
+    if (reduceMotion.current || mo.v <= 0) return;
+    const T = 900;
+    const r0 = mo.rot;
+    const v0 = mo.v;
+    const t0 = performance.now();
+    const step = (now: number) => {
+      const s = Math.min(1, (now - t0) / T);
+      mo.rot = hermite(r0, v0, r0 + (v0 * T) / 3, T, s);
+      paint();
+      if (s < 1) mo.raf = requestAnimationFrame(step);
+      else mo.v = 0;
+    };
+    mo.raf = requestAnimationFrame(step);
+  }, [paint]);
 
   const spin = useCallback(async () => {
     if (!game || !userId || spinning) return;
@@ -161,20 +439,14 @@ export default function WheelPage() {
 
     setSpinning(true);
     setResult(null);
+    startSpin();
     const supabase = createClient();
     const { data, error: rpcError } = await supabase.rpc("play_wheel", { p_user_id: userId, p_stake_cents: cents });
-    if (rpcError) { setError(casinoError(t, rpcError)); setSpinning(false); return; }
+    if (rpcError) { coast(); setError(casinoError(t, rpcError)); setSpinning(false); return; }
     setFairKey((k: number) => k + 1);
 
     // Turn the wheel so the point the server's roll stands for stops under the pointer.
-    const reduced = reduceMotion;
     const target = (360 - landingAngle(Number(data.roll), Number(data.segment), segments, sectors)) % 360;
-    setRotation((current: number) => {
-      const base = current - (((current % 360) + 360) % 360);
-      let next = base + target + (reduced ? 0 : 360 * 5);
-      if (next <= current) next += 360;
-      return next;
-    });
 
     const settled: SpinResult = {
       segment: Number(data.segment),
@@ -183,160 +455,165 @@ export default function WheelPage() {
       stake: cents,
       capped: Boolean(data.capped),
     };
-    timer.current = window.setTimeout(async () => {
+    land(target, async () => {
+      setRestAngle(mod(target, 360));
       setResult(settled);
       setSpinning(false);
+      if (settled.payout > settled.stake && typeof navigator !== "undefined" && typeof navigator.vibrate === "function") navigator.vibrate(30);
       const walletRes = await supabase.from("wallets").select("balance_cents").eq("user_id", userId).single();
       if (walletRes.data) setBalance(walletRes.data.balance_cents);
       loadHistory(userId);
-    }, reduced ? 50 : SPIN_MS);
-  }, [game, userId, spinning, betAmount, balance, segments, sectors, t, loadHistory, reduceMotion]);
+    });
+  }, [game, userId, spinning, betAmount, balance, segments, sectors, t, loadHistory, startSpin, land, coast]);
 
-  const wheelStyle: CSSProperties = {
-    transform: `rotate(${rotation}deg)`,
-    transition: spinning && !reduceMotion ? `transform ${SPIN_MS}ms cubic-bezier(0.12, 0.72, 0.16, 1)` : "none",
-  };
+  // Segment under the pointer once the disc has stopped (display only).
+  const winSector = useMemo(() => {
+    if (!result) return null;
+    const under = mod(-restAngle, 360);
+    const s = sectors.find((x: Sector) => under >= x.start && under < x.start + x.size);
+    return s ? { start: s.start + restAngle, size: s.size } : null;
+  }, [result, restAngle, sectors]);
+
+  const wheelState: "idle" | "spin" | "win" = spinning ? "spin" : result && result.payout > result.stake ? "win" : "idle";
+  const sortedSegments = [...segments].sort((a: WheelSegment, b: WheelSegment) => a.segment - b.segment);
+  const scaleBet = (factor: number) => setBetAmount((v: string) => {
+    const next = Math.floor((Math.floor(parseFloat(v) || 0)) * factor);
+    return next > 0 ? String(next) : v;
+  });
 
   return (
     <div>
-      <div className="mb-6 flex flex-wrap items-center gap-3 sm:gap-4">
-        <Link
-          href="/casino"
-          aria-label={t("casino.common.backToCasino")}
-          className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-metal-200 bg-white text-metal-600 shadow-sm transition hover:border-metal-300 hover:text-metal-900 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-500/20"
-        >
-          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" /></svg>
-        </Link>
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-600/15">
-          <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} aria-hidden="true">
-            <circle cx="12" cy="12" r="9" />
-            <path strokeLinecap="round" d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4" />
-          </svg>
-        </div>
-        <div className="min-w-0 flex-1">
-          <h1 className="font-heading text-xl font-semibold tracking-tight text-metal-900">{t("casino.wheel.title")}</h1>
-          <p className="text-sm text-metal-500">{t("casino.wheel.subtitle")}</p>
-        </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-800 ring-1 ring-inset ring-sky-600/15">
-          <span className="h-1.5 w-1.5 rounded-full bg-sky-600" aria-hidden="true" />
-          {t("casino.common.provablyFair")}
-        </span>
-      </div>
+      <GameHeader game="wheel" title={t("casino.wheel.title")} subtitle={t("casino.wheel.subtitle")} playing={spinning} />
 
       {!game ? (
         <div className="card max-w-lg"><p className="py-8 text-center text-sm text-metal-500">{t("casino.common.unavailable")}</p></div>
       ) : (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:gap-8">
-          <div className="space-y-6 lg:col-span-2">
-            <div className="card">
-              <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-                <h2 className="font-heading text-lg font-semibold text-metal-900">{t("casino.common.placeBet")}</h2>
-                <div className="rounded-full border border-metal-100 bg-metal-50 px-3 py-1.5 text-sm text-metal-500">
-                  {t("common.money.balance")} <span className="ml-1 font-semibold tabular-nums text-metal-900">{formatMoney(balance)}</span>
-                </div>
-              </div>
-
-              {error && <div role="alert" className={`mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700 ${styles.pop}`}>{error}</div>}
-
+        <div className="space-y-6">
+          <section className={`${stage.console} p-3 sm:p-5`} data-game="wheel" aria-label={t("casino.wheel.title")}>
+            <div className={w.layout}>
               {/* Stage: the wheel */}
-              <div className="mb-6 flex flex-col items-center rounded-2xl border border-metal-100 bg-linear-to-b from-metal-50 to-white px-5 pb-6 pt-6">
-                <div className="relative w-full max-w-[16rem]" aria-hidden="true">
-                  <div className="absolute left-1/2 top-0 z-20 h-0 w-0 -translate-x-1/2 -translate-y-1 border-x-[9px] border-t-[14px] border-x-transparent border-t-metal-900 drop-shadow" />
-                  <div className="rounded-full bg-linear-to-b from-white to-metal-200 p-1.5 shadow-[0_10px_28px_-14px_rgba(27,33,40,0.5)] ring-1 ring-inset ring-metal-300/70">
-                    <svg viewBox="0 0 200 200" className="block w-full" style={wheelStyle}>
-                      {sectors.map((s: Sector, i: number) => {
-                        const mid = s.start + s.size / 2;
-                        const [lx, ly] = point(68, mid);
+              <div className={stage.stage}>
+                {result && result.payout === 0 && !spinning && <span key={`loss-${fairKey}`} className={w.lossFlash} aria-hidden="true" />}
+                <div className={w.stageInner}>
+                  {history.length > 0 && (
+                    <ol className={`${w.recent} self-stretch sm:self-center`} aria-label={t("casino.wheel.recent")}>
+                      {history.slice(0, 12).map((h: any, i: number) => {
+                        const seg = Number(h.result?.segment ?? 0);
                         return (
-                          <g key={i}>
-                            <path d={sectorPath(s.start, s.size)} fill={SEGMENT_FILL[s.segment]} stroke="#ffffff" strokeWidth={0.8} strokeOpacity={0.8} />
-                            {s.size >= 10 && (
-                              <text
-                                x={lx}
-                                y={ly}
-                                fill={SEGMENT_TEXT[s.segment]}
-                                fontSize={s.size >= 24 ? 11 : s.size >= 14 ? 9 : 7.5}
-                                fontWeight={700}
-                                textAnchor="middle"
-                                dominantBaseline="central"
-                                transform={`rotate(${mid} ${lx} ${ly})`}
-                              >
-                                {mult(segments.find((g: WheelSegment) => g.segment === s.segment)?.multiplier_bps ?? 0)}
-                              </text>
-                            )}
-                          </g>
+                          <li
+                            key={h.id}
+                            className={`${w.recentPill} ${i === 0 ? w.recentLatest : ""}`}
+                            style={{ background: SEGMENT_FILL[seg] ?? SEGMENT_FILL[0], color: SEGMENT_TEXT[seg] ?? SEGMENT_TEXT[0] }}
+                          >
+                            {mult(Number(h.result?.multiplier_bps ?? 0))}
+                          </li>
                         );
                       })}
-                      <circle cx="100" cy="100" r="22" fill="#ffffff" stroke="#cbd2da" strokeWidth={1.2} />
-                      <circle cx="100" cy="100" r="5" fill="#1b2128" />
-                    </svg>
-                  </div>
-                </div>
-
-                <div className="mt-5 flex min-h-10 flex-col items-center justify-center gap-1 text-center" aria-live="polite">
-                  {spinning ? (
-                    <span className="text-sm font-medium text-metal-500">{t("casino.wheel.spinningMessage")}</span>
-                  ) : result ? (
-                    <>
-                      <span
-                        className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold ring-1 ring-inset ${styles.pop} ${
-                          result.payout > result.stake
-                            ? "bg-emerald-50 text-emerald-800 ring-emerald-600/20"
-                            : result.payout > 0
-                              ? "bg-amber-50 text-amber-900 ring-amber-600/20"
-                              : "bg-red-50 text-red-700 ring-red-600/15"
-                        }`}
-                      >
-                        {result.payout > result.stake
-                          ? t("casino.wheel.resultWin", { multiplier: mult(result.multiplierBps), amount: formatMoney(result.payout) })
-                          : result.payout > 0
-                            ? t("casino.wheel.resultPartial", { multiplier: mult(result.multiplierBps), amount: formatMoney(result.payout) })
-                            : t("casino.wheel.resultLose")}
-                      </span>
-                      {result.capped && maxWin !== null && (
-                        <span className="text-xs text-metal-500">{t("casino.wheel.cappedNote", { amount: formatMoney(maxWin) })}</span>
-                      )}
-                    </>
-                  ) : (
-                    <span className="text-sm text-metal-500">{t("casino.wheel.idlePrompt")}</span>
+                    </ol>
                   )}
+
+                  <MoneyWheel
+                    sectors={sectors}
+                    label={segmentLabel}
+                    discRef={discRef}
+                    pointerRef={pointerRef}
+                    state={wheelState}
+                    win={!spinning ? winSector : null}
+                  />
+
+                  <div className={w.result} aria-live="polite">
+                    {spinning ? (
+                      <span className={w.prompt}>{t("casino.wheel.spinningMessage")}</span>
+                    ) : result ? (
+                      <>
+                        <span
+                          key={fairKey}
+                          className={`${w.resultMult} ${w.resultPop}`}
+                          style={{ background: SEGMENT_FILL[result.segment] ?? SEGMENT_FILL[0], color: SEGMENT_TEXT[result.segment] ?? SEGMENT_TEXT[0] }}
+                          aria-hidden="true"
+                        >
+                          {mult(result.multiplierBps)}
+                        </span>
+                        <span className={`${result.payout > result.stake ? stage.win : result.payout > 0 ? w.partial : stage.lose} ${w.resultPop}`}>
+                          {result.payout > result.stake
+                            ? t("casino.wheel.resultWin", { multiplier: mult(result.multiplierBps), amount: formatMoney(result.payout) })
+                            : result.payout > 0
+                              ? t("casino.wheel.resultPartial", { multiplier: mult(result.multiplierBps), amount: formatMoney(result.payout) })
+                              : t("casino.wheel.resultLose")}
+                        </span>
+                        {result.capped && maxWin !== null && (
+                          <span className={w.note}>{t("casino.wheel.cappedNote", { amount: formatMoney(maxWin) })}</span>
+                        )}
+                      </>
+                    ) : (
+                      <span className={w.prompt}>{t("casino.wheel.idlePrompt")}</span>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              <div className="space-y-6">
+              {/* Controls */}
+              <div className={`${stage.panel} flex flex-col gap-4 p-4`}>
+                <span className={`${stage.balance} self-start`}>
+                  {t("common.money.balance")} <strong>{formatMoney(balance)}</strong>
+                </span>
+
+                {error && <div role="alert" className={stage.error}>{error}</div>}
+
                 <div>
-                  <label htmlFor="wheel-bet" className="label">{t("casino.common.betAmount")}</label>
-                  <div className="relative">
-                    <input id="wheel-bet" type="number" inputMode="numeric" min="100" step="100" value={betAmount} onChange={(e) => setBetAmount(e.target.value)} className="input-field min-h-12 pr-16 tabular-nums" placeholder="0" />
-                    <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-sm font-medium text-metal-500">FCFA</span>
+                  <label htmlFor="wheel-bet" className={stage.label}>{t("casino.common.betAmount")}</label>
+                  <div className={w.betRow}>
+                    <div className="relative">
+                      <input id="wheel-bet" type="number" inputMode="numeric" min="100" step="100" value={betAmount} onChange={(e) => setBetAmount(e.target.value)} className={`${stage.field} pr-16`} placeholder="0" />
+                      <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-sm font-semibold text-[#9aa6b2]">FCFA</span>
+                    </div>
+                    <button type="button" onClick={() => scaleBet(0.5)} disabled={spinning} aria-label={t("casino.wheel.half")} className={`${stage.chip} ${w.betScale}`}>½</button>
+                    <button type="button" onClick={() => scaleBet(2)} disabled={spinning} aria-label={t("casino.wheel.double")} className={`${stage.chip} ${w.betScale}`}>×2</button>
                   </div>
-                  <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                    {QUICK_AMOUNTS.map((v: number) => (
-                      <button
-                        key={v}
-                        type="button"
-                        onClick={() => setBetAmount(String(v))}
-                        className={`min-h-11 cursor-pointer rounded-lg border px-3 text-sm font-medium tabular-nums transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-500/25 ${
-                          betAmount === String(v)
-                            ? "border-sky-300 bg-sky-50 text-sky-900"
-                            : "border-metal-200 bg-white text-metal-700 hover:border-metal-300 hover:bg-metal-50"
-                        }`}
-                      >
-                        {formatMoney(v * 100)}
-                      </button>
-                    ))}
+                  <div className={`${w.chips} mt-3`} role="group" aria-label={t("casino.wheel.chips")}>
+                    {QUICK_AMOUNTS.map((v: number, i: number) => {
+                      const [chip, face, edge, ink] = CHIP_STYLE[i % CHIP_STYLE.length];
+                      const on = betAmount === String(v);
+                      return (
+                        <button
+                          key={v}
+                          type="button"
+                          onClick={() => setBetAmount(String(v))}
+                          aria-pressed={on}
+                          aria-label={formatMoney(v * 100)}
+                          className={`${w.chipBtn} ${on ? w.chipOn : ""}`}
+                          style={{ "--chip": chip, "--chip-face": face, "--chip-edge": edge, "--chip-ink": ink } as CSSProperties}
+                        >
+                          <span className={w.chipText}>{chipText(v)}</span>
+                        </button>
+                      );
+                    })}
                   </div>
-                  <p className="mt-2 text-xs text-metal-500">
+                  <p className="mt-3 text-xs text-[#9aa6b2]">
                     {t("casino.wheel.betRange", { min: formatMoney(game.min_bet_cents), max: formatMoney(game.max_bet_cents) })}
                   </p>
                 </div>
 
-                <button onClick={spin} disabled={spinning} className="btn-primary min-h-12 w-full text-base focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-600/25">
+                <div>
+                  <span className={stage.label}>{stakeCents > 0 ? t("casino.wheel.legend") : t("casino.wheel.legendOdds")}</span>
+                  <ul className={w.legend}>
+                    {sortedSegments.map((g: WheelSegment) => (
+                      <li key={result && !spinning && result.segment === g.segment ? `${g.segment}-on-${fairKey}` : g.segment} className={`${w.legendItem} ${result && !spinning && result.segment === g.segment ? w.legendItemOn : ""}`}>
+                        <span className={w.legendMult} style={{ background: SEGMENT_FILL[g.segment], color: SEGMENT_TEXT[g.segment] }}>{mult(g.multiplier_bps)}</span>
+                        <span className={w.legendPay}>{stakeCents > 0 ? formatMoney(payFor(stakeCents, g.multiplier_bps)).replace(/\s*FCFA$/, "") : pct(g.weight / totalWeight)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <button type="button" onClick={spin} disabled={spinning} className={stage.play}>
                   {spinning ? t("casino.wheel.spinningButton") : t("casino.wheel.spinButton")}
                 </button>
               </div>
             </div>
+          </section>
 
+          <div className="grid items-start gap-6 lg:grid-cols-3">
             {/* Odds, in full */}
             <div className="card">
               <h2 className="mb-1 text-sm font-semibold text-metal-900">{t("casino.wheel.oddsTitle")}</h2>
@@ -353,11 +630,10 @@ export default function WheelPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-metal-100">
-                    {[...segments].sort((a: WheelSegment, b: WheelSegment) => a.segment - b.segment).map((g: WheelSegment) => (
+                    {sortedSegments.map((g: WheelSegment) => (
                       <tr key={g.segment}>
                         <td className="py-2 pr-3">
-                          <span className="inline-flex items-center gap-2 font-semibold tabular-nums text-metal-900">
-                            <span className="h-3 w-3 rounded-sm ring-1 ring-inset ring-metal-900/10" style={{ background: SEGMENT_FILL[g.segment] }} aria-hidden="true" />
+                          <span className="inline-flex min-w-12 items-center justify-center rounded-md px-1.5 py-0.5 text-xs font-bold tabular-nums" style={{ background: SEGMENT_FILL[g.segment], color: SEGMENT_TEXT[g.segment] }}>
                             {mult(g.multiplier_bps)}
                           </span>
                         </td>
@@ -373,9 +649,7 @@ export default function WheelPage() {
                 {stakeCents > 0 && rtpAtStake < rtp - 1e-9 && <> {t("casino.wheel.rtpAtStake", { rtp: pct(rtpAtStake) })}</>}
               </p>
             </div>
-          </div>
 
-          <div className="space-y-4">
             <div className="card overflow-hidden p-0!">
               <div className="border-b border-metal-100 px-5 py-4">
                 <h2 className="text-sm font-semibold text-metal-900">{t("casino.wheel.recent")}</h2>
@@ -384,16 +658,16 @@ export default function WheelPage() {
                 <p className="px-5 py-10 text-center text-sm text-metal-500">{t("casino.wheel.empty")}</p>
               ) : (
                 <ul className="max-h-96 divide-y divide-metal-100 overflow-y-auto">
-                  {history.map((r: any) => {
-                    const net = r.payout_cents - r.stake_cents;
-                    const segment = Number(r.result?.segment ?? 0);
+                  {history.map((h: any) => {
+                    const net = h.payout_cents - h.stake_cents;
+                    const segment = Number(h.result?.segment ?? 0);
                     return (
-                      <li key={r.id} className="flex items-center justify-between gap-3 px-5 py-3">
+                      <li key={h.id} className="flex items-center justify-between gap-3 px-5 py-3">
                         <div className="flex min-w-0 items-center gap-3">
                           <span className="flex h-8 min-w-12 shrink-0 items-center justify-center rounded-lg px-1.5 text-xs font-bold tabular-nums" style={{ background: SEGMENT_FILL[segment] ?? SEGMENT_FILL[0], color: SEGMENT_TEXT[segment] ?? SEGMENT_TEXT[0] }}>
-                            {mult(Number(r.result?.multiplier_bps ?? 0))}
+                            {mult(Number(h.result?.multiplier_bps ?? 0))}
                           </span>
-                          <div className="text-sm font-semibold tabular-nums text-metal-900">{formatMoney(r.stake_cents)}</div>
+                          <div className="text-sm font-semibold tabular-nums text-metal-900">{formatMoney(h.stake_cents)}</div>
                         </div>
                         <span className={`shrink-0 text-sm font-semibold tabular-nums ${net > 0 ? "text-emerald-700" : net < 0 ? "text-red-700" : "text-metal-600"}`}>
                           {net > 0 ? `+${formatMoney(net)}` : net < 0 ? `-${formatMoney(-net)}` : formatMoney(0)}

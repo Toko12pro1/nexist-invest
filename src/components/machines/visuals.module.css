@@ -1,0 +1,487 @@
+/*
+ * Colour language shared by machines, dashboard, videos and tasks.
+ *
+ * Every class reads the palette from custom properties set on an ancestor by
+ * categoryVars() / toneVars() in src/lib/machine-visuals.ts:
+ *   --cat-a, --cat-b, --cat-c   art gradient, light to deep
+ *   --cat-accent                mid-tone accent
+ *   --cat-deep                  deep shade, carries white text
+ *
+ * Tints and coloured text are mixed with the theme's --color-white and
+ * --color-metal-900, so they follow the app's light and dark palettes on their own
+ * (pale tint + deep text in light, dark tint + pale text in dark). Each mixed value
+ * has a plain fallback first for browsers without color-mix().
+ *
+ * Motion: transform and opacity only, paused until the artwork is on screen
+ * ([data-live], set by MachineArt), and switched off under reduced motion.
+ */
+
+/* ---------- Art panels (machine headers, dialog header) ---------- */
+
+.art {
+  /* The art is a lit, coloured surface in both themes: `white` utilities inside it
+     (titles, glass, progress) stay real white even where dark mode remaps the token. */
+  --color-white: #fff;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background-color: var(--cat-b);
+  background-image:
+    radial-gradient(95% 120% at 82% -8%, rgb(255 255 255 / 0.34) 0%, rgb(255 255 255 / 0) 58%),
+    radial-gradient(70% 90% at 0% 110%, rgb(0 0 0 / 0.18) 0%, rgb(0 0 0 / 0) 60%),
+    linear-gradient(135deg, var(--cat-a) 0%, var(--cat-b) 52%, var(--cat-c) 100%);
+}
+
+/* Dark app: the same art, a step quieter, so it glows instead of glaring on graphite. */
+:global(html[data-theme="dark"] .theme-app) .art {
+  background-image:
+    linear-gradient(rgb(8 12 18 / 0.16), rgb(8 12 18 / 0.16)),
+    radial-gradient(95% 120% at 82% -8%, rgb(255 255 255 / 0.28) 0%, rgb(255 255 255 / 0) 58%),
+    radial-gradient(70% 90% at 0% 110%, rgb(0 0 0 / 0.22) 0%, rgb(0 0 0 / 0) 60%),
+    linear-gradient(135deg, var(--cat-a) 0%, var(--cat-b) 52%, var(--cat-c) 100%);
+}
+:global(html[data-theme="dark"] .theme-app) .art .artSvg {
+  opacity: 0.92;
+}
+
+/* A hairline of light along the bottom edge, where the art meets the card. */
+.art::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 1px;
+  background: rgb(255 255 255 / 0.28);
+  pointer-events: none;
+}
+
+.artSvg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Photo variant: the sector gradient over the photo (photo + colour, never photo alone),
+   darker towards the bottom-right where the emblem sits. */
+.photoTint {
+  position: absolute;
+  inset: 0;
+  background-color: rgb(0 0 0 / 0.08);
+  background-image: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--cat-a) 30%, transparent) 0%,
+    color-mix(in srgb, var(--cat-b) 40%, transparent) 45%,
+    color-mix(in srgb, var(--cat-c) 78%, transparent) 100%
+  );
+}
+.photoEmblem {
+  position: absolute;
+  right: 0.875rem;
+  bottom: 0.875rem;
+  display: flex;
+  width: 3rem;
+  height: 3rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.875rem;
+  color: #fff;
+  background-color: var(--cat-deep);
+  background-image:
+    radial-gradient(120% 100% at 28% 0%, rgb(255 255 255 / 0.32) 0%, rgb(255 255 255 / 0) 62%),
+    linear-gradient(140deg, var(--cat-b) 0%, var(--cat-deep) 100%);
+  box-shadow: 0 0 0 3px rgb(255 255 255 / 0.4), 0 12px 24px -10px rgb(0 0 0 / 0.6);
+}
+
+/* Animated parts of a scene. Paused until on screen. */
+.anim {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.originBottom {
+  transform-origin: 50% 100%;
+}
+.art .anim {
+  animation-play-state: paused;
+}
+.art[data-live] .anim {
+  animation-play-state: running;
+}
+
+.spin {
+  animation: nx-art-spin 11s linear infinite;
+}
+.spinFast {
+  animation: nx-art-spin 8s linear infinite;
+}
+.breathe {
+  animation: nx-art-breathe 5.5s ease-in-out infinite;
+}
+.drift {
+  animation: nx-art-drift 14s ease-in-out infinite;
+}
+.flow {
+  animation: nx-art-flow 3.2s linear infinite;
+}
+.flowSlow {
+  animation: nx-art-flow 5s linear infinite;
+}
+.fall {
+  animation: nx-art-fall 1.1s linear infinite;
+}
+.flicker {
+  animation: nx-art-flicker 1.8s ease-in-out infinite;
+}
+.sway {
+  animation: nx-art-sway 4.5s ease-in-out infinite;
+}
+.blink {
+  animation: nx-art-blink 4s ease-in-out infinite;
+}
+.float {
+  animation: nx-art-float 5s ease-in-out infinite;
+}
+
+@keyframes nx-art-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes nx-art-breathe {
+  0%, 100% { transform: scale(0.94); opacity: 0.7; }
+  50% { transform: scale(1.06); opacity: 1; }
+}
+@keyframes nx-art-drift {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(16px); }
+}
+@keyframes nx-art-flow {
+  to { transform: translateX(-40px); }
+}
+@keyframes nx-art-fall {
+  to { transform: translateY(16px); }
+}
+@keyframes nx-art-flicker {
+  0%, 100% { transform: scale(1, 1); }
+  35% { transform: scale(0.92, 1.08); }
+  65% { transform: scale(1.05, 0.95); }
+}
+@keyframes nx-art-sway {
+  0%, 100% { transform: rotate(-3deg); }
+  50% { transform: rotate(3deg); }
+}
+@keyframes nx-art-blink {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 1; }
+}
+@keyframes nx-art-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
+/* ---------- Emblem: small gradient tile with a white icon ---------- */
+
+.emblem {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background-color: var(--cat-deep);
+  background-image:
+    radial-gradient(120% 100% at 28% 0%, rgb(255 255 255 / 0.32) 0%, rgb(255 255 255 / 0) 62%),
+    linear-gradient(140deg, var(--cat-b) 0%, var(--cat-deep) 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.32),
+    inset 0 -1px 0 rgb(0 0 0 / 0.12),
+    0 6px 14px -8px var(--cat-deep);
+}
+
+/* ---------- Chips ---------- */
+
+/* On top of an art panel: the same in both themes. */
+.chipGlass {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border-radius: 9999px;
+  padding: 0.25rem 0.75rem 0.25rem 0.25rem;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+  color: #1b2128;
+  background: rgb(255 255 255 / 0.93);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 6px 16px -6px rgb(0 0 0 / 0.28);
+}
+
+/* On a card surface: tinted background, coloured text. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border-radius: 9999px;
+  padding: 0.25rem 0.625rem 0.25rem 0.25rem;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+  color: var(--cat-deep);
+  color: color-mix(in srgb, var(--cat-accent) 50%, var(--color-metal-900, #1b2128));
+  background-color: #f4f6f8;
+  background-color: color-mix(in srgb, var(--cat-accent) 12%, var(--color-white, #fff));
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.06);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cat-accent) 24%, transparent);
+}
+
+/* Sector filter: neutral pill, filled with the sector's deep colour when selected. */
+.filter {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0 1rem 0 0.375rem;
+  border-radius: 9999px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  color: var(--color-metal-700, #3a4450);
+  background-color: var(--color-white, #fff);
+  box-shadow: inset 0 0 0 1px var(--color-metal-200, #cdd3da), 0 1px 2px rgb(27 33 40 / 0.04);
+  transition: background-color 0.2s ease-out, color 0.2s ease-out, box-shadow 0.2s ease-out, transform 0.15s ease-out;
+}
+.filter:hover {
+  box-shadow: inset 0 0 0 1px var(--cat-accent), 0 1px 2px rgb(27 33 40 / 0.04);
+}
+.filter:active {
+  transform: scale(0.97);
+  transition-duration: 0.075s;
+}
+.filter:focus-visible {
+  outline: 2px solid var(--cat-accent);
+  outline-offset: 2px;
+}
+.filter[aria-pressed="true"] {
+  color: #fff;
+  background-color: var(--cat-deep);
+  background-image: linear-gradient(180deg, rgb(255 255 255 / 0.14) 0%, rgb(255 255 255 / 0) 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 8px 18px -10px var(--cat-deep);
+}
+.filter[aria-pressed="true"] .emblem {
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 0.85);
+}
+.filterCount {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  opacity: 0.7;
+}
+
+/* ---------- Surfaces and text in the palette ---------- */
+
+.tint {
+  background-color: #f4f6f8;
+  background-color: color-mix(in srgb, var(--cat-accent) 9%, var(--color-white, #fff));
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.05);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cat-accent) 20%, transparent);
+}
+
+.ink {
+  color: var(--cat-deep);
+  color: color-mix(in srgb, var(--cat-accent) 52%, var(--color-metal-900, #1b2128));
+}
+
+/* A soft wash of the palette from the top-right corner of a white tile. */
+.wash {
+  background-color: var(--color-white, #fff);
+  background-image: radial-gradient(150% 130% at 100% 0%, rgb(0 0 0 / 0.02) 0%, rgb(0 0 0 / 0) 60%);
+  background-image: radial-gradient(150% 130% at 100% 0%, color-mix(in srgb, var(--cat-accent) 15%, transparent) 0%, rgb(0 0 0 / 0) 62%);
+  box-shadow:
+    inset 0 0 0 1px var(--color-metal-100, #e6eaee),
+    0 1px 2px rgb(27 33 40 / 0.04),
+    0 10px 24px -18px rgb(27 33 40 / 0.35);
+}
+/* Dark app: a hairline and a deep shadow, like the app's cards (a soft shadow vanishes on graphite). */
+:global(html[data-theme="dark"] .theme-app) .wash {
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.07),
+    inset 0 1px 0 rgb(255 255 255 / 0.04),
+    0 1px 2px rgb(0 0 0 / 0.35),
+    0 18px 40px -22px rgb(0 0 0 / 0.75);
+}
+.washHover {
+  transition: box-shadow 0.25s ease-out, transform 0.15s ease-out;
+}
+.washHover:hover {
+  box-shadow:
+    inset 0 0 0 1px var(--cat-accent),
+    0 2px 4px rgb(27 33 40 / 0.05),
+    0 16px 30px -18px rgb(27 33 40 / 0.4);
+}
+:global(html[data-theme="dark"] .theme-app) .washHover:hover {
+  box-shadow:
+    inset 0 0 0 1px var(--cat-accent),
+    0 2px 4px rgb(0 0 0 / 0.4),
+    0 22px 46px -22px rgb(0 0 0 / 0.9);
+}
+.washHover:active {
+  transform: scale(0.98);
+  transition-duration: 0.075s;
+}
+.washHover:focus-visible {
+  outline: 2px solid var(--cat-accent);
+  outline-offset: 2px;
+}
+
+/* ---------- Buttons ---------- */
+
+.buy {
+  display: inline-flex;
+  min-height: 2.75rem;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 0.75rem;
+  padding: 0.75rem 1.25rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: #fff;
+  cursor: pointer;
+  background-color: var(--cat-deep);
+  background-image: linear-gradient(180deg, rgb(255 255 255 / 0.12) 0%, rgb(255 255 255 / 0) 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 10px 22px -12px var(--cat-deep);
+  transition: background-color 0.15s ease-out, box-shadow 0.2s ease-out, transform 0.15s ease-out;
+}
+.buy:hover {
+  background-color: color-mix(in srgb, var(--cat-deep) 86%, #000);
+}
+.buy:active {
+  transform: scale(0.98);
+  transition-duration: 0.075s;
+}
+.buy:focus-visible {
+  outline: 2px solid var(--cat-deep);
+  outline-offset: 3px;
+}
+.buy:disabled {
+  cursor: not-allowed;
+  transform: none;
+  color: var(--color-metal-500, #5f6b78);
+  background-color: var(--color-metal-100, #e6eaee);
+  background-image: none;
+  box-shadow: inset 0 0 0 1px var(--color-metal-200, #cdd3da);
+}
+
+/* ---------- Progress ---------- */
+
+.track {
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: 9999px;
+  background-color: var(--color-metal-100, #e6eaee);
+  background-color: color-mix(in srgb, var(--cat-accent) 15%, var(--color-white, #fff));
+}
+.fill {
+  height: 100%;
+  border-radius: inherit;
+  transform-origin: left;
+  background-color: var(--cat-accent);
+  background-image: linear-gradient(90deg, var(--cat-accent) 0%, var(--cat-deep) 100%);
+}
+
+/* Small marks in the palette (owned-count pips, status dots). Size them with utilities. */
+.dot {
+  background-color: var(--cat-accent);
+  background-image: linear-gradient(90deg, var(--cat-accent) 0%, var(--cat-deep) 100%);
+}
+
+/* ---------- Gold reward chip (videos, tasks) ---------- */
+
+.reward {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border-radius: 9999px;
+  padding: 0.25rem 0.625rem 0.25rem 0.3125rem;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: #6b3a04;
+  background-color: #fde68a;
+  background-image: linear-gradient(180deg, #fff4c7 0%, #fcd873 100%);
+  box-shadow:
+    inset 0 0 0 1px rgb(217 119 6 / 0.35),
+    inset 0 1px 0 rgb(255 255 255 / 0.7),
+    0 4px 10px -6px rgb(180 83 9 / 0.55);
+}
+.coin {
+  position: relative;
+  display: inline-block;
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 35% 30%, #fff7d6 0%, #f5b93a 52%, #b7791f 100%);
+  box-shadow: inset 0 0 0 1px rgb(146 64 14 / 0.4);
+}
+.coin::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 9999px;
+  box-shadow: inset 0 0 0 1px rgb(146 64 14 / 0.35);
+}
+
+/* ---------- Sector spectrum: a hairline in every category colour ---------- */
+
+.spectrum {
+  height: 3px;
+  background-image: linear-gradient(90deg, #f59e0b 0%, #f7931a 16%, #65a30d 32%, #10b981 48%, #0ea5e9 64%, #2563eb 80%, #6366f1 100%);
+}
+
+/* ---------- Empty-state orbit of sector emblems ---------- */
+
+.orbit {
+  position: relative;
+  width: 15rem;
+  height: 8.5rem;
+  margin-inline: auto;
+}
+.orbitRing {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  border-radius: 9999px;
+  border: 1px dashed var(--color-metal-200, #cdd3da);
+  transform: translate(-50%, -50%);
+  /* Arcs only: the lower half would run through the text under the orbit. */
+  clip-path: inset(0 0 50% 0);
+  pointer-events: none;
+}
+.orbitItem {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+.orbitBob {
+  animation: nx-art-float 5s ease-in-out infinite;
+}
+.orbitCore {
+  position: absolute;
+  left: 50%;
+  bottom: 0.25rem;
+  transform: translateX(-50%);
+}
+
+/* ---------- Reduced motion: everything still, at its designed resting state ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .art .anim,
+  .orbitBob {
+    animation: none !important;
+  }
+  .filter,
+  .buy,
+  .washHover {
+    transition: none;
+  }
+}

@@ -127,7 +127,8 @@
   }
 
   /* Light by default: every root (landing, auth, app, admin) uses .theme-light,
-     so this also stops mobile overscroll flashing the old dark background. */
+     so this also stops mobile overscroll flashing the old dark background.
+     Dark mode is opt-in per root: .theme-public (public pages) and .theme-app (logged-in app). */
   body {
     font-family: var(--font-sans);
     background-color: #F7F8FA;
@@ -155,29 +156,31 @@
     color-scheme: light;
   }
 
-  /* Dark theme, public pages only (see "Dark theme" below for the palette).
-     The page behind a public root also turns dark, so overscroll never flashes white. */
-  html[data-theme="dark"]:has(.theme-public) {
+  /* Dark theme: public pages (.theme-public) and the logged-in app (.theme-app). The
+     admin panel has neither class and stays light. See "Dark theme" below for the palette.
+     The page behind a dark root also turns dark, so overscroll never flashes white. */
+  html[data-theme="dark"]:has(:is(.theme-public, .theme-app)) {
     color-scheme: dark;
   }
-  html[data-theme="dark"]:has(.theme-public) body {
+  html[data-theme="dark"]:has(:is(.theme-public, .theme-app)) body {
     background-color: #0E1217;
     color: #F0F3F6;
   }
-  html[data-theme="dark"] .theme-public {
+  html[data-theme="dark"] :is(.theme-public, .theme-app) {
     background-color: var(--nx-page);
     color: var(--color-metal-900);
     color-scheme: dark;
   }
-  html[data-theme="dark"] .theme-public input,
-  html[data-theme="dark"] .theme-public textarea,
-  html[data-theme="dark"] .theme-public select {
+  html[data-theme="dark"] :is(.theme-public, .theme-app) input,
+  html[data-theme="dark"] :is(.theme-public, .theme-app) textarea,
+  html[data-theme="dark"] :is(.theme-public, .theme-app) select {
     color-scheme: dark;
   }
 }
 
 @layer components {
-  /* ---------- Dark theme (logged-in app) ---------- */
+  /* ---------- App component classes (legacy navy base values) ----------
+     Every root now re-skins these: light under .theme-light, dark under .theme-app below. */
   /* Buttons share one interaction language across both themes: a 44px minimum
      target, a quick 2% press-in (98ms), and a brand-coloured focus-visible ring
      for keyboard users (never shown on a plain pointer click). */
@@ -364,14 +367,14 @@
      Most colour already follows the remapped palette below; these add depth (a hairline
      top highlight instead of a drop shadow) and glow. Kept in this layer, so utilities
      on the element still win. */
-  html[data-theme="dark"] .theme-public .l-card {
+  html[data-theme="dark"] :is(.theme-public, .theme-app) .l-card {
     border-color: rgb(255 255 255 / 0.07);
     box-shadow:
       inset 0 1px 0 rgb(255 255 255 / 0.04),
       0 1px 2px rgb(0 0 0 / 0.35),
       0 18px 40px -22px rgb(0 0 0 / 0.75);
   }
-  html[data-theme="dark"] .theme-public .l-btn-primary {
+  html[data-theme="dark"] :is(.theme-public, .theme-app) .l-btn-primary {
     background-color: #34D399;
     color: #052E22;
     box-shadow:
@@ -379,14 +382,14 @@
       0 0 0 1px rgb(110 231 183 / 0.35),
       0 10px 28px -10px rgb(52 211 153 / 0.55);
   }
-  html[data-theme="dark"] .theme-public .l-btn-primary:hover {
+  html[data-theme="dark"] :is(.theme-public, .theme-app) .l-btn-primary:hover {
     background-color: #6EE7B7;
     box-shadow:
       inset 0 1px 0 rgb(255 255 255 / 0.4),
       0 0 0 1px rgb(110 231 183 / 0.5),
       0 12px 34px -8px rgb(52 211 153 / 0.7);
   }
-  html[data-theme="dark"] .theme-public .l-btn-ink {
+  html[data-theme="dark"] :is(.theme-public, .theme-app) .l-btn-ink {
     /* Raised graphite with bright text: clearly a button, but quieter than the emerald
        primary (a silver fill read as washed out on dark cards). Hover lights an emerald edge. */
     background-color: #232B34;
@@ -397,7 +400,7 @@
       0 0 0 1px rgb(255 255 255 / 0.12),
       0 8px 20px -12px rgb(0 0 0 / 0.8);
   }
-  html[data-theme="dark"] .theme-public .l-btn-ink:hover {
+  html[data-theme="dark"] :is(.theme-public, .theme-app) .l-btn-ink:hover {
     background-color: #29323C;
     color: #FFFFFF;
     box-shadow:
@@ -405,30 +408,30 @@
       0 0 0 1px rgb(110 231 183 / 0.5),
       0 10px 26px -12px rgb(52 211 153 / 0.4);
   }
-  html[data-theme="dark"] .theme-public .l-btn-ghost {
+  html[data-theme="dark"] :is(.theme-public, .theme-app) .l-btn-ghost {
     background-color: rgb(255 255 255 / 0.03);
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
   }
-  html[data-theme="dark"] .theme-public .l-btn-ghost:hover {
+  html[data-theme="dark"] :is(.theme-public, .theme-app) .l-btn-ghost:hover {
     background-color: rgb(255 255 255 / 0.07);
   }
-  html[data-theme="dark"] .theme-public .l-input {
+  html[data-theme="dark"] :is(.theme-public, .theme-app) .l-input {
     background-color: #10151A;
     box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.3);
   }
-  html[data-theme="dark"] .theme-public .l-input:focus {
+  html[data-theme="dark"] :is(.theme-public, .theme-app) .l-input:focus {
     box-shadow: 0 0 0 4px rgb(52 211 153 / 0.16), 0 0 18px -4px rgb(52 211 153 / 0.35);
   }
-  html[data-theme="dark"] .theme-public .l-btn-primary:focus-visible,
-  html[data-theme="dark"] .theme-public .l-btn-ink:focus-visible,
-  html[data-theme="dark"] .theme-public .l-btn-ghost:focus-visible {
+  html[data-theme="dark"] :is(.theme-public, .theme-app) .l-btn-primary:focus-visible,
+  html[data-theme="dark"] :is(.theme-public, .theme-app) .l-btn-ink:focus-visible,
+  html[data-theme="dark"] :is(.theme-public, .theme-app) .l-btn-ghost:focus-visible {
     outline: 2px solid rgb(110 231 183 / 0.85);
     outline-offset: 2px;
   }
-  html[data-theme="dark"] .theme-public .l-eyebrow {
+  html[data-theme="dark"] :is(.theme-public, .theme-app) .l-eyebrow {
     text-shadow: 0 0 14px rgb(52 211 153 / 0.35);
   }
-  html[data-theme="dark"] .theme-public .nx-skeleton::after {
+  html[data-theme="dark"] :is(.theme-public, .theme-app) .nx-skeleton::after {
     background-image: linear-gradient(90deg, rgb(255 255 255 / 0) 0%, rgb(255 255 255 / 0.06) 50%, rgb(255 255 255 / 0) 100%);
   }
 
@@ -490,6 +493,69 @@
   }
   .theme-light .page-header p {
     @apply text-metal-500;
+  }
+
+  /* ---------- Shared app classes in dark mode (logged-in app, .theme-app) ----------
+     The rules above still apply and follow the remapped palette (bg-white = card surface,
+     metal scale inverted); these add what a light drop shadow cannot give on graphite:
+     a hairline top highlight, a deep shadow, a darker input well and readable button ink.
+     Same layer as the rules above, so utilities on the element still win. */
+  html[data-theme="dark"] .theme-app :is(.card, .card-hover) {
+    border-color: rgb(255 255 255 / 0.07);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.04),
+      0 1px 2px rgb(0 0 0 / 0.35),
+      0 18px 40px -22px rgb(0 0 0 / 0.75);
+  }
+  html[data-theme="dark"] .theme-app .card-hover:hover {
+    border-color: rgb(110 231 183 / 0.28);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.06),
+      0 2px 4px rgb(0 0 0 / 0.4),
+      0 24px 48px -24px rgb(0 0 0 / 0.9);
+  }
+  html[data-theme="dark"] .theme-app .input-field {
+    background-color: #10151A;
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.3);
+  }
+  html[data-theme="dark"] .theme-app .input-field:focus {
+    border-color: #34D399;
+    box-shadow: 0 0 0 4px rgb(52 211 153 / 0.16), 0 0 18px -4px rgb(52 211 153 / 0.35);
+  }
+  /* Emerald stays the one vivid action colour; dark ink text keeps it above 8:1. */
+  html[data-theme="dark"] .theme-app .btn-primary {
+    background-color: #34D399;
+    color: #052E22;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.35),
+      0 0 0 1px rgb(110 231 183 / 0.35),
+      0 10px 28px -10px rgb(52 211 153 / 0.5);
+  }
+  html[data-theme="dark"] .theme-app .btn-primary:hover:not(:disabled) {
+    background-color: #6EE7B7;
+  }
+  html[data-theme="dark"] .theme-app .btn-secondary {
+    border-color: rgb(255 255 255 / 0.12);
+    background-color: rgb(255 255 255 / 0.03);
+    color: #DEE3E8;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
+  }
+  html[data-theme="dark"] .theme-app .btn-secondary:hover:not(:disabled) {
+    border-color: rgb(255 255 255 / 0.2);
+    background-color: rgb(255 255 255 / 0.07);
+    color: #F0F3F6;
+  }
+  /* Gold keeps dark ink (the light theme's metal-900 text would turn silver). */
+  html[data-theme="dark"] .theme-app .btn-gold {
+    color: #1F1604;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 10px 26px -12px rgb(245 185 58 / 0.45);
+  }
+  html[data-theme="dark"] .theme-app .btn-danger {
+    color: #FFFFFF;
+  }
+  html[data-theme="dark"] .theme-app :is(.btn-primary, .btn-secondary, .btn-gold, .btn-danger):focus-visible {
+    outline: 2px solid rgb(110 231 183 / 0.85);
+    outline-offset: 2px;
   }
 }
 
@@ -638,10 +704,10 @@
 }
 
 /* =====================================================================
-   Dark theme: public pages only (landing, sign-in, sign-up, legal, markets)
-   <html data-theme="dark"> is set before first paint by the script in app/layout.tsx
-   and switched by components/ThemeToggle.tsx. Only roots marked .theme-public change;
-   the logged-in app and the admin panel stay light.
+   Dark theme: public pages (landing, sign-in, sign-up, legal, markets) and the
+   logged-in app. <html data-theme="dark"> is set before first paint by the script in
+   app/layout.tsx and switched by components/ThemeToggle.tsx. Only roots marked
+   .theme-public or .theme-app ((app)/layout.tsx) change; the admin panel stays light.
    Most of the page darkens by remapping the palette: the metal scale is inverted
    (50 = faintest fill, 900 = brightest silver text), white becomes the card surface,
    and the emerald / amber / red shades used for text turn lighter so they keep WCAG AA
@@ -656,8 +722,8 @@
   --nx-lamp-boost: 1;
 }
 
-html[data-theme="dark"] .theme-public,
-html[data-theme="dark"] .theme-public .nx-ink .l-card {
+html[data-theme="dark"] :is(.theme-public, .theme-app),
+html[data-theme="dark"] :is(.theme-public, .theme-app) :is(.nx-ink, [data-game]) .l-card {
   --nx-page: #0E1217;
   --color-white: #151A20;
 
@@ -701,10 +767,12 @@ html[data-theme="dark"] .theme-public .nx-ink .l-card {
   --nx-lamp-boost: 1.35;
 }
 
-/* .nx-ink: a surface that is dark in both themes (closing band, photo overlays).
-   It keeps the light palette's meaning, so bg-metal-900 stays ink and text-white
-   stays white; floating .l-card illustrations inside it turn back to dark glass. */
-html[data-theme="dark"] .theme-public .nx-ink {
+/* .nx-ink: a surface that is dark in both themes (closing band, photo overlays, ink
+   hero cards in the app). It keeps the light palette's meaning, so bg-metal-900 stays
+   ink and text-white stays white; floating .l-card illustrations inside it turn back to
+   dark glass. The casino game consoles ([data-game], always dark, own colours) get the
+   same treatment, so they look identical in both themes. */
+html[data-theme="dark"] :is(.theme-public, .theme-app) :is(.nx-ink, [data-game]) {
   --color-white: #FFFFFF;
   --color-metal-50: #F4F6F8;
   --color-metal-100: #E6EAEE;
@@ -729,43 +797,43 @@ html[data-theme="dark"] .theme-public .nx-ink {
 .nx-lamp-on {
   box-shadow: var(--nx-lamp-glow);
 }
-html[data-theme="dark"] .theme-public .nx-glow {
+html[data-theme="dark"] :is(.theme-public, .theme-app) .nx-glow {
   box-shadow: var(--nx-glow);
 }
 
 /* Hero: the silver light from above becomes moonlight with a faint emerald core. */
-html[data-theme="dark"] .theme-public .nx-hero-light {
+html[data-theme="dark"] :is(.theme-public, .theme-app) .nx-hero-light {
   background-image:
     radial-gradient(ellipse 60% 55% at 50% 0%, rgb(205 211 218 / 0.13) 0%, rgb(205 211 218 / 0.04) 45%, rgb(14 18 23 / 0) 75%),
     radial-gradient(ellipse 38% 30% at 50% 40%, rgb(16 185 129 / 0.09) 0%, rgb(16 185 129 / 0) 70%);
 }
 
 /* Closing band: deepest ink with an emerald core; its rings glow faintly. */
-html[data-theme="dark"] .theme-public .nx-cta {
+html[data-theme="dark"] :is(.theme-public, .theme-app) .nx-cta {
   background-color: #0A0D11;
   background-image: radial-gradient(ellipse 55% 60% at 50% 45%, rgb(16 185 129 / 0.14) 0%, rgb(16 185 129 / 0.04) 45%, rgb(10 13 17 / 0) 72%);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05);
 }
-html[data-theme="dark"] .theme-public .nx-rings {
+html[data-theme="dark"] :is(.theme-public, .theme-app) .nx-rings {
   color: rgb(52 211 153 / 0.16);
   filter: drop-shadow(0 0 4px rgb(52 211 153 / 0.45));
 }
 
 /* Photos sit a touch dimmer on dark, for comfort. */
-html[data-theme="dark"] .theme-public img:not([src$=".svg"]) {
+html[data-theme="dark"] :is(.theme-public, .theme-app) img:not([src$=".svg"]) {
   filter: brightness(0.9);
 }
 
 /* Shadow colours written as shadow-metal-900/… would turn into a pale glow once the metal
    scale is inverted; on dark they stay true shadows. */
-html[data-theme="dark"] .theme-public [class*="shadow-metal-900"] {
+html[data-theme="dark"] :is(.theme-public, .theme-app) [class*="shadow-metal-900"] {
   --tw-shadow-color: rgb(0 0 0 / 0.45);
 }
 
 /* Lifting cards (machine cards): a drop shadow alone vanishes on graphite, so the hover
    also lifts the surface a step and lights a faint emerald edge. Hover-capable pointers only. */
 @media (hover: hover) and (pointer: fine) {
-  html[data-theme="dark"] .theme-public .l-card.nx-lift:hover {
+  html[data-theme="dark"] :is(.theme-public, .theme-app) .l-card.nx-lift:hover {
     background-color: #181E25;
     border-color: rgb(110 231 183 / 0.3);
     box-shadow:
@@ -778,18 +846,24 @@ html[data-theme="dark"] .theme-public [class*="shadow-metal-900"] {
 
 /* Simulator: the capital share of the last bar is slate on dark (the light theme's
    graphite would invert to bright silver and outshine the payouts). */
-html[data-theme="dark"] .theme-public .nx-bar-capital {
+html[data-theme="dark"] :is(.theme-public, .theme-app) .nx-bar-capital {
   background-color: #56616E;
   background-image: linear-gradient(180deg, #6A7683 0%, #4B5662 100%);
 }
 
 /* Menus and pop-overs (language menu, country picker): a deep shadow and a hairline
    so they separate from the page. */
-html[data-theme="dark"] .theme-public .nx-popover {
+html[data-theme="dark"] :is(.theme-public, .theme-app) .nx-popover {
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.04),
     0 0 0 1px rgb(0 0 0 / 0.3),
     0 20px 44px -12px rgb(0 0 0 / 0.75);
+}
+
+/* Drawer backdrop (class="nx-scrim"): the light theme's graphite wash would invert to a
+   pale veil on dark, so it deepens to near-black instead. */
+html[data-theme="dark"] .theme-app .nx-scrim {
+  background-color: rgb(4 6 9 / 0.62);
 }
 
 /* ---------- Theme toggle icon: rotate + scale crossfade ---------- */
@@ -808,15 +882,15 @@ html[data-theme="dark"] .nx-theme-icon-moon {
   opacity: 1;
   transform: none;
 }
-html[data-theme="dark"] .theme-public .nx-theme-toggle {
+html[data-theme="dark"] :is(.theme-public, .theme-app) .nx-theme-toggle {
   color: #6EE7B7;
   background-color: rgb(255 255 255 / 0.03);
 }
-html[data-theme="dark"] .theme-public .nx-theme-toggle:hover {
+html[data-theme="dark"] :is(.theme-public, .theme-app) .nx-theme-toggle:hover {
   color: #A7F3D0;
   background-color: rgb(255 255 255 / 0.07);
 }
-html[data-theme="dark"] .theme-public .nx-theme-toggle .nx-theme-icon-moon {
+html[data-theme="dark"] :is(.theme-public, .theme-app) .nx-theme-toggle .nx-theme-icon-moon {
   filter: drop-shadow(0 0 6px rgb(52 211 153 / 0.6));
 }
 

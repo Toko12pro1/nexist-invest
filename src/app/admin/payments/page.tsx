@@ -17,6 +17,11 @@ import { EmptyState, FieldHint, FilterTabs, rowBtn } from "../_components/ui";
  * to an account by hand (admin_credit_sms_payment) or rejected
  * (admin_reject_sms_payment). Payments above the automatic credit limit
  * (Settings) are held here: only an admin can credit them (0012).
+ *
+ * 0017: payments held for other reasons (daily limits, a balance that does not
+ * add up) show why, every payment shows its balance check, and the SMS the
+ * server did not record as payments are listed below the payments, where a
+ * genuine one can be recorded and then credited by hand.
  */
 
 type SmsPaymentRow = {
@@ -32,8 +37,84 @@ type SmsPaymentRow = {
   matched_user_id: string | null;
   note: string | null;
   requires_admin: boolean | null;
+  // 0017; undefined until that migration has run.
+  review_reason?: string | null;
+  credited_via?: string | null;
+  suggested_user_id?: string | null;
+  balance_check?: string | null;
+  balance_after_cents?: number | null;
+  balance_expected_cents?: number | null;
   profiles: { phone: string | null; full_name: string | null } | null;
 };
+
+type SmsMessageRow = {
+  id: string;
+  received_at: string;
+  provider: string | null;
+  sms_sender: string | null;
+  kind: string;
+  reason: string;
+  transaction_id: string | null;
+  amount_cents: number | null;
+  balance_after_cents: number | null;
+  balance_check: string | null;
+  raw_body: string | null;
+  status: string;
+};
+
+const REVIEW_REASON_LABEL: Record<string, string> = {
+  above_single_cap: "Above the per-payment automatic limit",
+  daily_account_cap: "Account's daily automatic limit reached",
+  daily_site_cap: "Site-wide daily automatic limit reached",
+  balance_mismatch: "Balance does not add up",
+  frozen: "Matched account is frozen",
+  ambiguous: "Several possible accounts",
+  stale: "Nobody claimed it",
+  admin_recorded: "Recorded by hand from a refused SMS",
+};
+
+/** Held reasons that mean "check the operator account before crediting". */
+const RISK_REASONS: readonly string[] = ["above_single_cap", "daily_account_cap", "daily_site_cap", "balance_mismatch"];
+
+const MESSAGE_REASON_LABEL: Record<string, string> = {
+  unsupported_country: "Country has no SMS parser",
+  unknown_sender: "Unknown sender",
+  otp_code: "One-time code (digits hidden)",
+  refund_or_reversal: "Refund or reversal",
+  outgoing_transfer: "Money sent out",
+  withdrawal: "Cash-out",
+  airtime_or_bill: "Airtime or bill",
+  balance_notice: "Balance notice",
+  marketing: "Marketing",
+  not_successful: "Transfer failed",
+  self_transfer: "Transfer to itself",
+  unrecognised_format: "Format not recognised",
+  missing_amount: "No amount found",
+  missing_transaction_id: "No transaction ID found",
+  payer_is_a_merchant_number: "Sent from a merchant number (payout)",
+  provider_not_enabled: "Operator's deposits are off",
+  merchant_number_not_configured: "No merchant number set",
+  recipient_not_a_merchant_number: "Paid to a number that is not a merchant number",
+  recipient_not_in_merchant_allowlist: "Recipient not in MERCHANT_MSISDNS",
+};
+
+function balanceBadge(p: SmsPaymentRow): { className: string; text: string } | null {
+  switch (p.balance_check) {
+    case "match":
+      return { className: "badge-success", text: "Balance OK" };
+    case "mismatch":
+      return {
+        className: "badge-danger",
+        text: `Balance mismatch: expected ${formatMoney(p.balance_expected_cents ?? 0)}, SMS says ${formatMoney(p.balance_after_cents ?? 0)}`,
+      };
+    case "no_previous":
+      return { className: "badge-neutral", text: "First balance seen" };
+    case "no_balance":
+      return { className: "badge-warning", text: "Unverified balance (none in SMS)" };
+    default:
+      return null;
+  }
+}
 
 type HeartbeatRow = {
   device_id: string;
@@ -58,13 +139,14 @@ type Candidate = {
   name: string | null;
   phone: string | null;
   /** Why this account is offered. */
-  source: "payer" | "claim" | "lookup";
+  source: "payer" | "matched" | "claim" | "lookup";
   detail?: string;
 };
 
 type Dialog =
   | { kind: "credit"; payment: SmsPaymentRow }
-  | { kind: "reject"; payment: SmsPaymentRow };
+  | { kind: "reject"; payment: SmsPaymentRow }
+  | { kind: "record"; message: SmsMessageRow };
 
 /**
  * The phone sends a heartbeat every 15 minutes (Android's minimum, and
@@ -135,42 +217,62 @@ export default function AdminPaymentsPage() {
   const [dialogError, setDialogError] = useState("");
   const [notice, setNotice] = useState("");
 
+  const [messages, setMessages] = useState<SmsMessageRow[]>([]);
+  const [messagesError, setMessagesError] = useState("");
+  const [suggestedAccounts, setSuggestedAccounts] = useState<AccountRow[]>([]);
+  const [recordForm, setRecordForm] = useState({ provider: "", transactionId: "", amount: "", payer: "" });
+
   const load = useCallback(async () => {
     const supabase = createClient();
 
+    // "*" so a database without 0017's columns still loads.
     let query = supabase
       .from("sms_payments")
-      .select(
-        "id, provider, transaction_id, amount_cents, payer_msisdn, payer_name, occurred_at, received_at, status, matched_user_id, note, requires_admin, profiles(phone, full_name)"
-      )
+      .select("*, profiles(phone, full_name)")
       .order("received_at", { ascending: false })
       .limit(200);
 
     if (filter !== "all") query = query.eq("status", filter);
 
-    const [paymentsResult, heartbeatResult] = await Promise.all([
+    const [paymentsResult, heartbeatResult, messagesResult] = await Promise.all([
       query,
       supabase
         .from("sms_device_heartbeats")
         .select("device_id, last_seen_at, app_version, battery, queued_count")
         .order("last_seen_at", { ascending: false })
         .limit(20),
+      supabase
+        .from("sms_messages")
+        .select("id, received_at, provider, sms_sender, kind, reason, transaction_id, amount_cents, balance_after_cents, balance_check, raw_body, status")
+        .eq("status", "new")
+        .order("received_at", { ascending: false })
+        .limit(100),
     ]);
 
     const rows = (paymentsResult.data ?? []) as unknown as SmsPaymentRow[];
     setLoadError(paymentsResult.error ? paymentsResult.error.message : "");
     setPayments(rows);
     setDevices((heartbeatResult.data ?? []) as HeartbeatRow[]);
+    setMessages((messagesResult.data ?? []) as unknown as SmsMessageRow[]);
+    setMessagesError(messagesResult.error ? messagesResult.error.message : "");
 
     // Who could this waiting money belong to? The account registered on the
-    // payer number, and anyone who typed the transaction id.
+    // payer number, the account it was matched to before being held, and
+    // anyone who typed the transaction id.
     const waiting = rows.filter(isWaiting);
     const txnIds = Array.from(new Set(waiting.map((p: SmsPaymentRow) => p.transaction_id)));
     const payerNumbers = Array.from(
       new Set(waiting.map((p: SmsPaymentRow) => p.payer_msisdn).filter((n: string | null): n is string => !!n))
     );
+    const suggestedIds = Array.from(
+      new Set(
+        waiting
+          .map((p: SmsPaymentRow) => p.suggested_user_id ?? null)
+          .filter((n: string | null): n is string => !!n)
+      )
+    );
 
-    const [claimsResult, accountsResult] = await Promise.all([
+    const [claimsResult, accountsResult, suggestedResult] = await Promise.all([
       txnIds.length > 0
         ? supabase
             .from("sms_claims")
@@ -181,10 +283,14 @@ export default function AdminPaymentsPage() {
       payerNumbers.length > 0
         ? supabase.from("profiles").select("id, phone, full_name, frozen").in("phone", payerNumbers)
         : Promise.resolve({ data: [] as unknown[], error: null }),
+      suggestedIds.length > 0
+        ? supabase.from("profiles").select("id, phone, full_name, frozen").in("id", suggestedIds)
+        : Promise.resolve({ data: [] as unknown[], error: null }),
     ]);
 
     setClaims((claimsResult.data ?? []) as unknown as ClaimRow[]);
     setPayerAccounts((accountsResult.data ?? []) as unknown as AccountRow[]);
+    setSuggestedAccounts((suggestedResult.data ?? []) as unknown as AccountRow[]);
     setLoading(false);
   }, [filter]);
 
@@ -220,6 +326,18 @@ export default function AdminPaymentsPage() {
         phone: owner.phone,
         source: "payer",
         detail: owner.frozen ? "Paid from this account's registered number · account frozen" : "Paid from this account's registered number",
+      });
+    }
+    const matched = payment.suggested_user_id
+      ? suggestedAccounts.find((a: AccountRow) => a.id === payment.suggested_user_id) ?? null
+      : null;
+    if (matched && !out.some((c: Candidate) => c.userId === matched.id)) {
+      out.push({
+        userId: matched.id,
+        name: matched.full_name,
+        phone: matched.phone,
+        source: "matched",
+        detail: matched.frozen ? "Matched automatically, then held · account frozen" : "Matched automatically, then held",
       });
     }
     for (const claim of claimsFor(payment)) {
@@ -328,6 +446,60 @@ export default function AdminPaymentsPage() {
     load();
   }
 
+  function openRecord(message: SmsMessageRow) {
+    setDialog({ kind: "record", message });
+    setRecordForm({
+      provider: message.provider ?? "",
+      transactionId: message.transaction_id ?? "",
+      amount: message.amount_cents ? String(Math.floor(message.amount_cents / 100)) : "",
+      payer: "",
+    });
+    setDialogError("");
+  }
+
+  async function confirmRecord(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!dialog || dialog.kind !== "record") return;
+    const amount = Number(recordForm.amount.replace(/[\s  .,]/g, ""));
+    if (!recordForm.provider || recordForm.transactionId.trim() === "" || !Number.isSafeInteger(amount) || amount <= 0) {
+      setDialogError("Choose the operator and enter the transaction ID and the amount (whole FCFA) printed in the SMS.");
+      return;
+    }
+    const payer = recordForm.payer.trim() === "" ? null : lookupNumber(recordForm.payer);
+    if (recordForm.payer.trim() !== "" && !payer) {
+      setDialogError("Enter the payer number, e.g. 6 90 00 00 01 or +225 07 00 00 00 01, or leave it empty.");
+      return;
+    }
+    setBusy(true);
+    setDialogError("");
+    const supabase = createClient();
+    const { error } = await supabase.rpc("admin_record_sms_message_as_payment", {
+      p_message_id: dialog.message.id,
+      p_provider: recordForm.provider,
+      p_transaction_id: recordForm.transactionId.trim(),
+      p_amount_fcfa: amount,
+      p_payer_msisdn: payer,
+    });
+    setBusy(false);
+    if (error) {
+      setDialogError(error.message);
+      return;
+    }
+    setNotice(`Recorded transaction ${recordForm.transactionId.trim()}. It is now in the list, held: credit it to the right account.`);
+    setDialog(null);
+    load();
+  }
+
+  async function dismissMessage(message: SmsMessageRow) {
+    const supabase = createClient();
+    const { error } = await supabase.rpc("admin_dismiss_sms_message", { p_message_id: message.id, p_reason: null });
+    if (error) {
+      setNotice(`Could not dismiss: ${error.message}`);
+      return;
+    }
+    setMessages((prev: SmsMessageRow[]) => prev.filter((m: SmsMessageRow) => m.id !== message.id));
+  }
+
   // Newest first, so devices[0] is the phone that checked in most recently.
   const heartbeat: HeartbeatRow | null = devices[0] ?? null;
   const staleMinutes = heartbeat ? minutesSince(heartbeat.last_seen_at) : null;
@@ -336,6 +508,16 @@ export default function AdminPaymentsPage() {
     (device: HeartbeatRow) => minutesSince(device.last_seen_at) >= STALE_MINUTES
   );
   const held = payments.filter((p: SmsPaymentRow) => isWaiting(p) && p.requires_admin);
+  const heldReasons = Array.from(
+    new Set(
+      held
+        .map((p: SmsPaymentRow) => p.review_reason ?? "above_single_cap")
+        .filter((r: string) => RISK_REASONS.indexOf(r) >= 0 || r === "admin_recorded")
+    )
+  );
+  const providerOptions = Array.from(
+    new Set([...Object.keys(PROVIDER_LABEL), ...payments.map((p: SmsPaymentRow) => p.provider)])
+  );
 
   const dialogCandidates = dialog && dialog.kind === "credit" ? candidatesFor(dialog.payment) : [];
   const dialogOwner = dialog && dialog.kind === "credit" ? payerAccount(dialog.payment) : null;
@@ -438,8 +620,13 @@ export default function AdminPaymentsPage() {
       {held.length > 0 && (
         <div role="status" className="card mb-6 border border-amber-200 bg-amber-50/60">
           <p className="text-sm font-semibold text-amber-900">
-            {held.length === 1 ? "1 payment is" : `${held.length} payments are`} above the automatic credit limit
+            {held.length === 1 ? "1 payment waits" : `${held.length} payments wait`} for you before any credit
           </p>
+          {heldReasons.length > 0 && (
+            <p className="mt-1 text-xs font-medium text-amber-900">
+              {heldReasons.map((r: string) => REVIEW_REASON_LABEL[r] ?? r).join(" · ")}
+            </p>
+          )}
           <p className="mt-1 text-xs text-amber-900/90">
             Check each one on the operator account (statement or app) before crediting it. A payment SMS can be
             faked; a payment that is not on the statement should be rejected.
@@ -524,9 +711,26 @@ export default function AdminPaymentsPage() {
                     </td>
                     <td>
                       <span className={`${paymentBadge(payment.status)} capitalize`}>{payment.status}</span>
-                      {waiting && payment.requires_admin && (
-                        <div className="mt-1 text-xs font-medium text-amber-800">Above limit: admin only</div>
+                      {waiting && payment.review_reason && (
+                        <div
+                          className={`mt-1 text-xs font-medium ${
+                            RISK_REASONS.indexOf(payment.review_reason) >= 0 ? "text-red-800" : "text-amber-800"
+                          }`}
+                        >
+                          {REVIEW_REASON_LABEL[payment.review_reason] ?? payment.review_reason}
+                        </div>
                       )}
+                      {waiting && payment.requires_admin && (
+                        <div className="mt-1 text-xs font-medium text-amber-800">Admin only: claims cannot credit it</div>
+                      )}
+                      {(() => {
+                        const badge = balanceBadge(payment);
+                        return badge ? (
+                          <div className="mt-1">
+                            <span className={`${badge.className} text-xs`}>{badge.text}</span>
+                          </div>
+                        ) : null;
+                      })()}
                       {payment.note && <div className="mt-1 text-xs text-metal-500">{payment.note}</div>}
                     </td>
                     <td>
@@ -575,7 +779,166 @@ export default function AdminPaymentsPage() {
         </div>
       )}
 
-      {dialog && (
+      {/* SMS the server did not record as payments (0017) */}
+      <section aria-labelledby="sms-messages-title" className="mt-10">
+        <h2 id="sms-messages-title" className="text-base font-semibold text-metal-900">SMS not credited</h2>
+        <p className="mt-1 mb-4 text-sm text-metal-500">
+          Operator SMS the server refused: refunds, money sent out (payouts), one-time codes, unknown formats or senders,
+          payments to a number that is not a merchant number. If one is really a customer&apos;s payment, check it on the
+          operator account, record it, then credit it from the list above.
+        </p>
+        {messagesError ? (
+          <div role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">
+            Could not load them: {messagesError}
+          </div>
+        ) : messages.length === 0 ? (
+          <EmptyState>No refused SMS waiting for a look.</EmptyState>
+        ) : (
+          <div className="card p-0! table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>Received</th>
+                  <th>Sender</th>
+                  <th>Why</th>
+                  <th className="text-right">Amount</th>
+                  <th>SMS</th>
+                  <th className="text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {messages.map((m: SmsMessageRow) => (
+                  <tr key={m.id}>
+                    <td className="whitespace-nowrap text-metal-600">{formatDateTime(m.received_at)}</td>
+                    <td className="whitespace-nowrap">
+                      {(m.provider && PROVIDER_LABEL[m.provider]) || m.provider || m.sms_sender || "—"}
+                    </td>
+                    <td>
+                      <div className="text-sm text-metal-900">{MESSAGE_REASON_LABEL[m.reason] ?? m.reason}</div>
+                      <div className="text-xs text-metal-500 capitalize">{m.kind}</div>
+                      {m.balance_check === "mismatch" && (
+                        <span className="badge-danger mt-1 inline-flex text-xs">Balance does not add up</span>
+                      )}
+                    </td>
+                    <td className="text-right whitespace-nowrap tabular-nums">
+                      {m.amount_cents ? formatMoney(m.amount_cents) : "—"}
+                      {m.balance_after_cents !== null && (
+                        <div className="text-xs text-metal-500">balance {formatMoney(m.balance_after_cents)}</div>
+                      )}
+                    </td>
+                    <td className="max-w-md">
+                      <details>
+                        <summary className="cursor-pointer text-xs text-metal-600">
+                          {m.transaction_id ? <span className="font-mono">{m.transaction_id}</span> : "Show text"}
+                        </summary>
+                        <p className="mt-1 whitespace-pre-wrap break-words text-xs text-metal-700">{m.raw_body || "—"}</p>
+                      </details>
+                    </td>
+                    <td className="text-right">
+                      <div className="flex justify-end gap-2">
+                        <button type="button" onClick={() => openRecord(m)} className={rowBtn("approve")}>
+                          Record as payment…
+                        </button>
+                        <button type="button" onClick={() => dismissMessage(m)} className={rowBtn("danger")}>
+                          Dismiss
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {dialog && dialog.kind === "record" && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-metal-900/40 p-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="record-dialog-title" className="card w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-xl">
+            <h2 id="record-dialog-title" className="text-base font-semibold text-metal-900">Record this SMS as a payment</h2>
+            <p className="mt-1 text-sm text-metal-600">
+              Refused as &quot;{MESSAGE_REASON_LABEL[dialog.message.reason] ?? dialog.message.reason}&quot;. Only record it
+              if the money is on the operator account. It is then held in the list above for you to credit.
+            </p>
+            <p className="mt-2 max-h-32 overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-metal-50 p-2 text-xs text-metal-700">
+              {dialog.message.raw_body || "—"}
+            </p>
+            <form onSubmit={confirmRecord} className="mt-4 space-y-3" noValidate>
+              <div>
+                <label htmlFor="record-provider" className="label">Operator</label>
+                <select
+                  id="record-provider"
+                  value={recordForm.provider}
+                  onChange={(e: ChangeEvent<HTMLSelectElement>) => setRecordForm({ ...recordForm, provider: e.target.value })}
+                  className="input-field text-sm"
+                  disabled={busy}
+                >
+                  <option value="">Choose…</option>
+                  {providerOptions.map((code: string) => (
+                    <option key={code} value={code}>
+                      {PROVIDER_LABEL[code] ?? code}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="record-txn" className="label">Transaction ID</label>
+                <input
+                  id="record-txn"
+                  type="text"
+                  autoComplete="off"
+                  value={recordForm.transactionId}
+                  onChange={(e: ChangeEvent<HTMLInputElement>) => setRecordForm({ ...recordForm, transactionId: e.target.value })}
+                  className="input-field text-sm font-mono"
+                  disabled={busy}
+                />
+              </div>
+              <div>
+                <label htmlFor="record-amount" className="label">Amount (FCFA)</label>
+                <input
+                  id="record-amount"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={recordForm.amount}
+                  onChange={(e: ChangeEvent<HTMLInputElement>) => setRecordForm({ ...recordForm, amount: e.target.value })}
+                  className="input-field text-sm tabular-nums"
+                  disabled={busy}
+                />
+              </div>
+              <div>
+                <label htmlFor="record-payer" className="label">Payer number (optional)</label>
+                <input
+                  id="record-payer"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="off"
+                  value={recordForm.payer}
+                  onChange={(e: ChangeEvent<HTMLInputElement>) => setRecordForm({ ...recordForm, payer: e.target.value })}
+                  className="input-field text-sm tabular-nums"
+                  placeholder="6 90 00 00 01"
+                  disabled={busy}
+                />
+              </div>
+              {dialogError && (
+                <div role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">
+                  {dialogError}
+                </div>
+              )}
+              <div className="flex gap-2">
+                <button type="submit" disabled={busy} className="btn-primary flex-1 text-sm py-2.5!">
+                  {busy ? "Recording…" : "Record payment"}
+                </button>
+                <button type="button" onClick={() => setDialog(null)} disabled={busy} className="btn-secondary flex-1 text-sm py-2.5!">
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {dialog && dialog.kind !== "record" && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-metal-900/40 p-4">
           <div
             role="dialog"

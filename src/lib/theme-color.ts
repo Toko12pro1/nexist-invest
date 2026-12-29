@@ -6,7 +6,9 @@ export const THEME_COLOR = { light: "#F7F8FA", dark: "#0E1217" } as const;
 
 /** Public pages (landing, sign-in, sign-up, legal, markets) follow the visitor's light or
  *  dark system setting before any script runs; ThemeToggle then follows an explicit choice.
- *  The logged-in app and the admin panel stay light (root layout). */
+ *  The root layout's default is light (admin panel, light only). The logged-in app is a
+ *  client layout that cannot export a viewport: its sidebar ThemeToggle sets the colour
+ *  for the theme shown as soon as it hydrates. */
 export const PUBLIC_VIEWPORT: Viewport = {
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: THEME_COLOR.light },

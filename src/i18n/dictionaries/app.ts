@@ -22,6 +22,20 @@ export const app: Namespace = {
       tabMore: "More",
     },
 
+    // Announcement ticker (components/announcements/AnnouncementTicker.tsx).
+    ticker: {
+      label: "Announcements",
+      pause: "Pause the announcements",
+      play: "Play the announcements",
+      previous: "Previous announcement",
+      next: "Next announcement",
+      counter: "{current} of {total}",
+      dismiss: "Hide the announcements for this session",
+      published: "Published {date}",
+      until: "Until {date}",
+      kind: { info: "Info", update: "Update", maintenance: "Maintenance", festive: "Celebration", promo: "Offer" },
+    },
+
     // Statuses that `common.status` does not cover.
     status: {
       requested: "Requested",
@@ -299,6 +313,19 @@ export const app: Namespace = {
       investor: "Investisseur",
       tabHome: "Accueil",
       tabMore: "Plus",
+    },
+
+    ticker: {
+      label: "Annonces",
+      pause: "Mettre les annonces en pause",
+      play: "Relancer les annonces",
+      previous: "Annonce précédente",
+      next: "Annonce suivante",
+      counter: "{current} sur {total}",
+      dismiss: "Masquer les annonces pour cette session",
+      published: "Publiée le {date}",
+      until: "Jusqu'au {date}",
+      kind: { info: "Info", update: "Nouveauté", maintenance: "Maintenance", festive: "Fête", promo: "Offre" },
     },
 
     status: {
@@ -592,6 +619,19 @@ export const app: Namespace = {
       tabMore: "Más",
     },
 
+    ticker: {
+      label: "Anuncios",
+      pause: "Pausar los anuncios",
+      play: "Reanudar los anuncios",
+      previous: "Anuncio anterior",
+      next: "Anuncio siguiente",
+      counter: "{current} de {total}",
+      dismiss: "Ocultar los anuncios durante esta sesión",
+      published: "Publicado el {date}",
+      until: "Hasta el {date}",
+      kind: { info: "Info", update: "Novedad", maintenance: "Mantenimiento", festive: "Celebración", promo: "Oferta" },
+    },
+
     status: {
       requested: "Solicitado",
       cancelled: "Cancelado",
@@ -876,6 +916,19 @@ export const app: Namespace = {
       investor: "Anleger",
       tabHome: "Start",
       tabMore: "Mehr",
+    },
+
+    ticker: {
+      label: "Mitteilungen",
+      pause: "Mitteilungen anhalten",
+      play: "Mitteilungen fortsetzen",
+      previous: "Vorherige Mitteilung",
+      next: "Nächste Mitteilung",
+      counter: "{current} von {total}",
+      dismiss: "Mitteilungen für diese Sitzung ausblenden",
+      published: "Veröffentlicht am {date}",
+      until: "Bis {date}",
+      kind: { info: "Info", update: "Neuigkeit", maintenance: "Wartung", festive: "Feiertag", promo: "Angebot" },
     },
 
     status: {
@@ -1163,6 +1216,19 @@ export const app: Namespace = {
       investor: "Investitore",
       tabHome: "Home",
       tabMore: "Altro",
+    },
+
+    ticker: {
+      label: "Avvisi",
+      pause: "Metti in pausa gli avvisi",
+      play: "Riprendi gli avvisi",
+      previous: "Avviso precedente",
+      next: "Avviso successivo",
+      counter: "{current} di {total}",
+      dismiss: "Nascondi gli avvisi per questa sessione",
+      published: "Pubblicato il {date}",
+      until: "Fino al {date}",
+      kind: { info: "Info", update: "Novità", maintenance: "Manutenzione", festive: "Festività", promo: "Offerta" },
     },
 
     status: {

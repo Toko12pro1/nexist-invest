@@ -10,6 +10,8 @@ type Tone = "light" | "dark";
 const MENU_WIDTH = 192;
 const ITEM_HEIGHT = 44;
 const GAP = 8;
+/** Root classes that decide the theme (globals.css); copied onto the portalled menu. */
+const SCOPE_CLASSES: string[] = ["theme-light", "theme-public", "theme-app"];
 
 type Placement = { style: CSSProperties; scopeClass: string };
 
@@ -38,9 +40,12 @@ export default function LanguageSwitcher({ tone = "light", className = "" }: { t
     const spaceAbove = rect.top - GAP;
     const openUp = spaceBelow < menuHeight && spaceAbove > spaceBelow;
     const maxHeight = Math.max(ITEM_HEIGHT * 2, (openUp ? spaceAbove : spaceBelow) - GAP);
-    // Keep the theme scope (light app / public light-dark) so the portalled menu matches the page.
-    const scope = containerRef.current?.closest(".theme-public, .theme-light");
-    const scopeClass = scope ? (scope.classList.contains("theme-public") ? "theme-public" : "theme-light") : "";
+    // Copy the theme scope classes (public pages, logged-in app, light-only admin) so the
+    // portalled menu follows the page's light or dark palette.
+    const scope = containerRef.current?.closest(".theme-public, .theme-app, .theme-light");
+    const scopeClass = scope
+      ? SCOPE_CLASSES.filter((name: string) => scope.classList.contains(name)).join(" ")
+      : "";
     const style: CSSProperties = {
       position: "fixed",
       left,
@@ -113,7 +118,7 @@ export default function LanguageSwitcher({ tone = "light", className = "" }: { t
               role="listbox"
               aria-label={t("common.language.label")}
               style={{ maxHeight: placement.style.maxHeight }}
-              className="overflow-y-auto overscroll-contain rounded-xl border border-metal-200 bg-white py-1 shadow-[0_12px_32px_-12px_rgba(27,33,40,0.3)]"
+              className="nx-popover overflow-y-auto overscroll-contain rounded-xl border border-metal-200 bg-white py-1 shadow-[0_12px_32px_-12px_rgba(27,33,40,0.3)]"
             >
               {LOCALES.map((code: Locale) => (
                 <li key={code}>

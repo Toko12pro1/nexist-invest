@@ -1,0 +1,384 @@
+/*
+ * Money Wheel: vivid segments inside a gold rim of bulbs. The disc is turned by
+ * the page script (transform only); the bulbs are three static layers whose
+ * opacity animates (idle twinkle, chase while spinning, flash on a win).
+ */
+
+.layout {
+  display: grid;
+  gap: 0.75rem;
+}
+@media (min-width: 640px) {
+  .layout {
+    gap: 1rem;
+  }
+}
+@media (min-width: 1024px) {
+  .layout {
+    gap: 1.25rem;
+    grid-template-columns: minmax(0, 1fr) 20rem;
+  }
+}
+
+.stageInner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.875rem 0.75rem 1.125rem;
+}
+@media (min-width: 640px) {
+  .stageInner {
+    padding: 1.25rem 1.5rem 1.5rem;
+  }
+}
+
+/* Recent multipliers. */
+.recent {
+  display: flex;
+  max-width: 100%;
+  gap: 0.375rem;
+  overflow-x: auto;
+  padding: 0.125rem;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent);
+  mask-image: linear-gradient(90deg, #000 85%, transparent);
+}
+.recent::-webkit-scrollbar {
+  display: none;
+}
+.recentPill {
+  display: inline-flex;
+  min-width: 2.75rem;
+  height: 1.75rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  padding: 0 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), inset 0 -2px 3px rgb(0 0 0 / 0.2);
+}
+.recentLatest {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 0 0 2px var(--gold);
+}
+
+.wheelBox {
+  position: relative;
+  width: min(100%, 19.5rem);
+  aspect-ratio: 1 / 1;
+  flex-shrink: 0;
+}
+@media (min-width: 640px) {
+  .wheelBox {
+    width: 22rem;
+  }
+}
+@media (min-width: 1280px) {
+  .wheelBox {
+    width: 24rem;
+  }
+}
+/* Violet light pool behind the wheel. */
+.wheelBox::before {
+  content: "";
+  position: absolute;
+  inset: -8%;
+  border-radius: 9999px;
+  background: radial-gradient(closest-side, rgb(139 92 246 / 0.35), rgb(139 92 246 / 0.08) 70%, transparent);
+  pointer-events: none;
+}
+.layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.disc {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+
+/* Bulb layers: each holds every third bulb. */
+.bulbs {
+  opacity: 0.3;
+  pointer-events: none;
+}
+[data-state="idle"] .bulbs {
+  animation: wh-twinkle 2.4s ease-in-out infinite;
+  animation-delay: calc(var(--k) * -0.8s);
+}
+@keyframes wh-twinkle {
+  0%, 100% { opacity: 0.22; }
+  50% { opacity: 1; }
+}
+[data-state="spin"] .bulbs {
+  animation: wh-chase 0.36s linear infinite;
+  animation-delay: calc(var(--k) * 0.12s);
+}
+@keyframes wh-chase {
+  0%, 32% { opacity: 1; }
+  36%, 100% { opacity: 0.08; }
+}
+[data-state="win"] .bulbs {
+  animation: wh-flash 0.44s steps(1, end) 4, wh-twinkle 2.4s ease-in-out 1.8s infinite;
+}
+@keyframes wh-flash {
+  0% { opacity: 1; }
+  50% { opacity: 0.1; }
+}
+
+.pointer {
+  position: absolute;
+  left: 50%;
+  top: -3.5%;
+  z-index: 3;
+  width: 13%;
+  margin-left: -6.5%;
+  transform-origin: 50% 28%;
+  filter: drop-shadow(0 3px 4px rgb(0 0 0 / 0.55));
+  pointer-events: none;
+}
+
+/* Landed segment glow (static overlay over the segment under the pointer). */
+.winGlow {
+  opacity: 0;
+  animation: wh-win-glow 1.6s ease-out 0.05s both;
+}
+@keyframes wh-win-glow {
+  0% { opacity: 0; }
+  20% { opacity: 1; }
+  45% { opacity: 0.4; }
+  70% { opacity: 1; }
+  100% { opacity: 0.8; }
+}
+
+/* Result under the wheel. */
+.result {
+  display: flex;
+  min-height: 4.75rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  text-align: center;
+}
+.resultMult {
+  display: inline-flex;
+  min-width: 5rem;
+  height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.875rem;
+  padding: 0 1rem;
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), inset 0 -3px 0 rgb(0 0 0 / 0.18), 0 10px 28px -10px var(--glow);
+}
+.resultPop {
+  animation: wh-pop 0.35s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+@keyframes wh-pop {
+  0% { opacity: 0; transform: scale(0.6); }
+  60% { opacity: 1; transform: scale(1.15); }
+  100% { opacity: 1; transform: none; }
+}
+.partial {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 9999px;
+  padding: 0.5rem 1rem;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: #fef3c7;
+  background: rgb(245 197 90 / 0.14);
+  box-shadow: inset 0 0 0 1px rgb(245 197 90 / 0.45);
+}
+.note {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.prompt {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+/* ---------- Panel ---------- */
+/* Stake chips: real casino chips in the wheel's colours. */
+.chips {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+  justify-items: center;
+}
+.chipBtn {
+  position: relative;
+  display: inline-flex;
+  width: 3.5rem;
+  height: 3.5rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  cursor: pointer;
+  background:
+    radial-gradient(circle, var(--chip-face) 0 52%, transparent 53%),
+    repeating-conic-gradient(var(--chip) 0 30deg, #ffffff 30deg 40deg, var(--chip) 40deg 60deg);
+  box-shadow:
+    inset 0 0 0 2px rgb(0 0 0 / 0.12),
+    inset 0 2px 0 rgb(255 255 255 / 0.35),
+    0 4px 0 var(--chip-edge),
+    0 8px 14px -6px rgb(0 0 0 / 0.8);
+  transition: transform 0.14s ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+.chipBtn::after {
+  content: "";
+  position: absolute;
+  inset: 22%;
+  border-radius: 9999px;
+  border: 1.5px dashed rgb(255 255 255 / 0.55);
+  pointer-events: none;
+}
+.chipText {
+  position: relative;
+  z-index: 1;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--chip-ink);
+  font-variant-numeric: tabular-nums;
+}
+@media (hover: hover) and (pointer: fine) {
+  .chipBtn:hover {
+    transform: translateY(-4px);
+    box-shadow:
+      inset 0 0 0 2px rgb(0 0 0 / 0.12),
+      inset 0 2px 0 rgb(255 255 255 / 0.35),
+      0 7px 0 var(--chip-edge),
+      0 14px 20px -8px rgb(0 0 0 / 0.85);
+  }
+}
+.chipBtn:active {
+  transform: translateY(2px);
+  box-shadow: inset 0 0 0 2px rgb(0 0 0 / 0.12), 0 2px 0 var(--chip-edge), 0 4px 8px -4px rgb(0 0 0 / 0.8);
+}
+.chipBtn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+.chipOn {
+  transform: translateY(-4px);
+  box-shadow:
+    inset 0 0 0 2px rgb(0 0 0 / 0.12),
+    inset 0 2px 0 rgb(255 255 255 / 0.35),
+    0 7px 0 var(--chip-edge),
+    0 0 0 3px rgb(255 255 255 / 0.85),
+    0 0 22px 2px var(--chip);
+}
+
+/* Multiplier legend, colour-matched to the segments. */
+.legend {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.375rem;
+}
+.legendItem {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.125rem;
+  border-radius: 0.75rem;
+  padding: 0.375rem 0.25rem 0.4375rem;
+  background: var(--ink-1);
+  border: 1px solid rgb(255 255 255 / 0.06);
+}
+/* Landed multiplier: gold ring, one pulse. */
+.legendItemOn {
+  box-shadow: 0 0 0 2px var(--gold), 0 0 16px -2px rgb(245 197 90 / 0.6);
+  animation: wh-legend 0.5s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+@keyframes wh-legend {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.1); }
+  100% { transform: scale(1); }
+}
+
+/* Loss: one short rose flash over the stage. */
+.lossFlash {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  background: radial-gradient(70% 60% at 50% 45%, rgb(244 63 94 / 0.3), transparent 72%);
+  opacity: 0;
+  pointer-events: none;
+  animation: wh-loss 0.45s ease-out both;
+}
+@keyframes wh-loss {
+  0% { opacity: 0; }
+  25% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.betRow {
+  display: flex;
+  gap: 0.5rem;
+}
+.betRow > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.betScale {
+  min-width: 3rem;
+  min-height: 3rem;
+  padding: 0 0.5rem;
+}
+.legendMult {
+  display: inline-flex;
+  width: 100%;
+  min-height: 1.5rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3);
+}
+.legendPay {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: #c9d3dd;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-state] .bulbs {
+    animation: none !important;
+    opacity: 0.6;
+  }
+  .winGlow,
+  .resultPop,
+  .legendItemOn {
+    animation: none !important;
+  }
+  .lossFlash {
+    display: none;
+  }
+  .winGlow {
+    opacity: 0.8;
+  }
+  .chipBtn {
+    transition: none !important;
+  }
+}

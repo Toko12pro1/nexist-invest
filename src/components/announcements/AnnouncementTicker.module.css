@@ -1,0 +1,516 @@
+/* Announcement ticker: a slim strip under the phone header / at the top of the main
+   column. Surfaces use the app's palette variables (var(--color-white), metal-*), which
+   (app)/layout's .theme-app root remaps in dark mode; the kind hues are set here for
+   both themes. Motion is transform/opacity only (the scroll itself is a Web Animation
+   on .track, started in AnnouncementTicker.tsx). */
+
+/* ---------- Kind palette: .k + data-kind on any element that wears a kind ---------- */
+.k[data-kind="info"] {
+  --tk-fg: #047857;
+  --tk-bg: #ECFDF5;
+  --tk-ring: rgb(5 150 105 / 0.2);
+  --tk-solid: #059669;
+  --tk-on-solid: #FFFFFF;
+  --tk-tint: rgb(16 185 129 / 0.07);
+}
+.k[data-kind="update"] {
+  --tk-fg: #0369A1;
+  --tk-bg: #F0F9FF;
+  --tk-ring: rgb(2 132 199 / 0.2);
+  --tk-solid: #0284C7;
+  --tk-on-solid: #FFFFFF;
+  --tk-tint: rgb(14 165 233 / 0.07);
+}
+.k[data-kind="maintenance"] {
+  --tk-fg: #B45309;
+  --tk-bg: #FFFBEB;
+  --tk-ring: rgb(217 119 6 / 0.25);
+  --tk-solid: #F59E0B;
+  --tk-on-solid: #3B2503;
+  --tk-tint: rgb(245 158 11 / 0.08);
+}
+.k[data-kind="festive"] {
+  --tk-fg: #8A5A0B;
+  --tk-bg: #FEF6E0;
+  --tk-ring: rgb(212 152 43 / 0.3);
+  --tk-solid: linear-gradient(135deg, #FBDA8B 0%, #F5B93A 45%, #D4982B 100%);
+  --tk-on-solid: #3A2705;
+  --tk-tint: rgb(245 185 58 / 0.1);
+  --tk-shine: rgb(255 255 255 / 0.75);
+}
+.k[data-kind="promo"] {
+  --tk-fg: #6D28D9;
+  --tk-bg: #F5F3FF;
+  --tk-ring: rgb(124 58 237 / 0.2);
+  --tk-solid: #7C3AED;
+  --tk-on-solid: #FFFFFF;
+  --tk-tint: rgb(139 92 246 / 0.07);
+}
+
+:global(html[data-theme="dark"]) .k[data-kind="info"] {
+  --tk-fg: #6EE7B7;
+  --tk-bg: rgb(16 185 129 / 0.14);
+  --tk-ring: rgb(110 231 183 / 0.22);
+  --tk-solid: #10B981;
+  --tk-on-solid: #04241A;
+  --tk-tint: rgb(16 185 129 / 0.09);
+}
+:global(html[data-theme="dark"]) .k[data-kind="update"] {
+  --tk-fg: #7DD3FC;
+  --tk-bg: rgb(56 189 248 / 0.14);
+  --tk-ring: rgb(125 211 252 / 0.22);
+  --tk-solid: #38BDF8;
+  --tk-on-solid: #04223A;
+  --tk-tint: rgb(56 189 248 / 0.08);
+}
+:global(html[data-theme="dark"]) .k[data-kind="maintenance"] {
+  --tk-fg: #FCD34D;
+  --tk-bg: rgb(245 158 11 / 0.15);
+  --tk-ring: rgb(252 211 77 / 0.22);
+  --tk-solid: #FBBF24;
+  --tk-on-solid: #2E1D02;
+  --tk-tint: rgb(245 158 11 / 0.09);
+}
+:global(html[data-theme="dark"]) .k[data-kind="festive"] {
+  --tk-fg: #F7C85A;
+  --tk-bg: rgb(245 185 58 / 0.15);
+  --tk-ring: rgb(247 200 90 / 0.28);
+  --tk-solid: linear-gradient(135deg, #FBDA8B 0%, #F5B93A 45%, #D4982B 100%);
+  --tk-on-solid: #2E1F04;
+  --tk-tint: rgb(245 185 58 / 0.1);
+  --tk-shine: rgb(255 236 190 / 0.4);
+}
+:global(html[data-theme="dark"]) .k[data-kind="promo"] {
+  --tk-fg: #C4B5FD;
+  --tk-bg: rgb(139 92 246 / 0.17);
+  --tk-ring: rgb(196 181 253 / 0.22);
+  --tk-solid: #8B5CF6;
+  --tk-on-solid: #FFFFFF;
+  --tk-tint: rgb(139 92 246 / 0.09);
+}
+
+/* ---------- The strip ---------- */
+.bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding-left: 8px;
+  background-color: var(--color-white, #FFFFFF);
+  background-image: linear-gradient(90deg, var(--tk-tint) 0, transparent 180px);
+  border-bottom: 1px solid var(--color-metal-100, #E6EAEE);
+  color: var(--color-metal-800, #2A323C);
+  animation: tk-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  user-select: none;
+  -webkit-user-select: none;
+}
+@media (min-width: 1024px) {
+  .bar {
+    padding-left: 24px;
+    padding-right: 16px;
+  }
+}
+
+/* Left: megaphone in the leading item's colour, label from sm up. */
+.badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding-right: 8px;
+}
+.badgeIcon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: var(--tk-solid);
+  color: var(--tk-on-solid);
+  box-shadow: 0 0 0 3px var(--tk-bg);
+}
+.badgeIcon svg {
+  width: 15px;
+  height: 15px;
+}
+.badgeLabel {
+  display: none;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-metal-600, #4B5664);
+  white-space: nowrap;
+}
+.badgeDivider {
+  display: none;
+  width: 1px;
+  height: 20px;
+  margin-left: 4px;
+  background-color: var(--color-metal-200, #CDD3DA);
+}
+@media (min-width: 640px) {
+  .badgeLabel,
+  .badgeDivider {
+    display: block;
+  }
+}
+
+/* Middle: the moving window, faded at both edges. */
+.viewport {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  touch-action: pan-y;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);
+}
+.dragging,
+.dragging .item {
+  cursor: grabbing;
+}
+.track {
+  position: relative;
+  display: flex;
+  width: max-content;
+  height: 100%;
+  will-change: transform;
+}
+.copy,
+.set {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 100%;
+}
+.cell {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 100%;
+}
+
+.item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  border-radius: 8px;
+  -webkit-tap-highlight-color: transparent;
+}
+.item:focus-visible {
+  outline: 2px solid var(--color-emerald-600, #059669);
+  outline-offset: -6px;
+}
+.title {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--color-metal-800, #2A323C);
+  transition: color 0.15s ease-out;
+}
+@media (hover: hover) and (pointer: fine) {
+  .item:hover .title {
+    color: var(--color-metal-900, #1B2128);
+    text-decoration: underline;
+    text-decoration-color: var(--tk-ring);
+    text-underline-offset: 3px;
+  }
+}
+.sep {
+  flex: none;
+  width: 4px;
+  height: 4px;
+  margin: 0 18px;
+  border-radius: 1px;
+  background-color: var(--color-metal-300, #A9B2BC);
+  transform: rotate(45deg);
+}
+
+/* Kind chip in front of each title. */
+.chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: 20px;
+  padding: 0 8px;
+  overflow: hidden;
+  border-radius: 9999px;
+  background-color: var(--tk-bg);
+  box-shadow: inset 0 0 0 1px var(--tk-ring);
+  color: var(--tk-fg);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+.chipDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--tk-solid);
+}
+/* Festive: a soft light sweeps across the chip and the star twinkles. */
+.sparkle {
+  width: 10px;
+  height: 10px;
+  color: var(--tk-fg);
+  animation: tk-twinkle 2.4s ease-in-out infinite;
+}
+.k[data-kind="festive"].chip::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 25%, var(--tk-shine) 50%, transparent 75%);
+  transform: translateX(-130%);
+  animation: tk-shimmer 3.6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* Right: pause / play, previous / next, dismiss. 44px targets. */
+.controls {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+.ctrl {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--color-metal-500, #5F6B78);
+  cursor: pointer;
+  transition: color 0.15s ease-out, background-color 0.15s ease-out, transform 0.1s ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+.ctrl svg {
+  width: 16px;
+  height: 16px;
+}
+.ctrl:hover {
+  color: var(--color-metal-900, #1B2128);
+  background-color: var(--color-metal-50, #F4F6F8);
+}
+.ctrl:active {
+  transform: scale(0.94);
+}
+.ctrl:focus-visible {
+  outline: 2px solid var(--color-emerald-600, #059669);
+  outline-offset: -4px;
+}
+
+/* Reduced motion: one announcement at a time. */
+.single {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  align-items: center;
+}
+.single .item {
+  max-width: 100%;
+  min-width: 0;
+}
+.single .title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.counter {
+  display: none;
+  padding: 0 4px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-metal-500, #5F6B78);
+  white-space: nowrap;
+}
+@media (min-width: 640px) {
+  .counter {
+    display: block;
+  }
+}
+
+/* ---------- Full announcement: bottom sheet on phones, dialog from sm up ---------- */
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background-color: rgb(27 33 40 / 0.45);
+  animation: tk-fade 0.2s ease-out both;
+}
+:global(html[data-theme="dark"]) .scrim {
+  background-color: rgb(4 6 9 / 0.66);
+}
+.sheet {
+  position: relative;
+  width: 100%;
+  max-height: 86vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: env(safe-area-inset-bottom);
+  border-radius: 22px 22px 0 0;
+  background-color: var(--color-white, #FFFFFF);
+  color: var(--color-metal-900, #1B2128);
+  box-shadow: 0 -16px 48px -16px rgb(0 0 0 / 0.35);
+  animation: tk-sheet 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+  outline: none;
+}
+:global(html[data-theme="dark"]) .sheet {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 -16px 48px -12px rgb(0 0 0 / 0.8);
+}
+@media (min-width: 640px) {
+  .scrim {
+    align-items: center;
+    padding: 16px;
+  }
+  .sheet {
+    max-width: 30rem;
+    max-height: 80vh;
+    padding-bottom: 0;
+    border-radius: 22px;
+    box-shadow: 0 30px 70px -20px rgb(0 0 0 / 0.45);
+    animation-name: tk-pop;
+  }
+}
+/* A band of the kind's colour across the top edge. */
+.sheet::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 4px;
+  background: var(--tk-solid);
+}
+.grabber {
+  display: block;
+  width: 36px;
+  height: 4px;
+  margin: 10px auto 0;
+  border-radius: 9999px;
+  background-color: var(--color-metal-200, #CDD3DA);
+}
+@media (min-width: 640px) {
+  .grabber {
+    display: none;
+  }
+}
+.sheetHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 8px 0 20px;
+}
+@media (min-width: 640px) {
+  .sheetHead {
+    padding-top: 20px;
+  }
+}
+.sheetIcon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  background: var(--tk-solid);
+  color: var(--tk-on-solid);
+  box-shadow: 0 0 0 4px var(--tk-bg);
+}
+.sheetIcon svg {
+  width: 20px;
+  height: 20px;
+}
+.sheetMetaWrap {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.sheetMeta {
+  font-size: 12px;
+  color: var(--color-metal-500, #5F6B78);
+}
+.sheetTitle {
+  margin: 0;
+  padding: 16px 20px 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--color-metal-900, #1B2128);
+  overflow-wrap: anywhere;
+}
+.sheetBody {
+  margin: 0;
+  padding: 10px 20px 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--color-metal-700, #3A4450);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.sheetFoot {
+  padding: 20px;
+}
+
+@keyframes tk-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes tk-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes tk-sheet {
+  from { transform: translateY(100%); }
+  to { transform: none; }
+}
+@keyframes tk-pop {
+  from { opacity: 0; transform: translateY(12px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes tk-shimmer {
+  0%, 35% { transform: translateX(-130%); }
+  75%, 100% { transform: translateX(130%); }
+}
+@keyframes tk-twinkle {
+  0%, 100% { opacity: 1; transform: scale(1) rotate(0deg); }
+  50% { opacity: 0.55; transform: scale(0.78) rotate(20deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar,
+  .scrim,
+  .sheet,
+  .sparkle,
+  .k[data-kind="festive"].chip::after {
+    animation: none;
+  }
+  .k[data-kind="festive"].chip::after {
+    display: none;
+  }
+}

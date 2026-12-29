@@ -1,0 +1,503 @@
+/* New Year 2027 ribbon above the public header (NewYearRibbon.tsx).
+   Dark graphite + emerald in both themes, gold accents. Every animation moves only
+   transform and opacity, so it stays on the compositor on low-end phones.
+   Seasonal: delete this file, NewYearRibbon.tsx, its line in Header.tsx and the
+   landing.newYear keys once the season is over (it hides itself after 15 Jan 2027). */
+
+.ribbon {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  height: 44px;
+  color: #e6ebf0;
+  font-size: 0.8125rem;
+  line-height: 1;
+  background:
+    radial-gradient(70% 160% at 10% 0%, rgb(16 185 129 / 0.22), transparent 60%),
+    radial-gradient(60% 180% at 95% 100%, rgb(245 185 58 / 0.12), transparent 62%),
+    linear-gradient(100deg, #0b1014 0%, #0f1f1a 48%, #0b1014 100%);
+  transition:
+    opacity 0.18s ease-out,
+    transform 0.18s ease-out;
+}
+
+/* Gold hairline along the bottom edge. */
+.ribbon::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 2;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    rgb(245 185 58 / 0) 0%,
+    rgb(245 185 58 / 0.55) 22%,
+    rgb(251 218 139 / 0.85) 50%,
+    rgb(245 185 58 / 0.55) 78%,
+    rgb(245 185 58 / 0) 100%
+  );
+}
+
+.ribbon[data-closing] {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+
+/* Set before first paint by the gate script when the visitor already closed the ribbon
+   this session, or outside the season, so it never flashes or shifts the page. */
+:global(html[data-nx-newyear-off]) .ribbon {
+  display: none;
+}
+
+.inner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 100%;
+  max-width: 80rem;
+  margin-inline: auto;
+  padding-left: 16px;
+  padding-right: 2px;
+}
+
+@media (min-width: 640px) {
+  .inner {
+    gap: 14px;
+    padding-left: 24px;
+    padding-right: 10px;
+  }
+  .ribbon {
+    font-size: 0.875rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .inner {
+    padding-left: 32px;
+    padding-right: 18px;
+  }
+}
+
+/* ---------- "2027" chip with a gold glint ---------- */
+
+.year {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid rgb(245 185 58 / 0.4);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgb(245 185 58 / 0.12), rgb(245 185 58 / 0.02));
+  box-shadow: inset 0 1px 0 rgb(251 218 139 / 0.18);
+}
+
+/* Holds the gold year and, on top of it, the glint (a sibling, so the glint's moving
+   copy never joins the gradient's text clip). */
+.yearInner {
+  position: relative;
+  display: inline-block;
+  font-family: var(--font-cinzel), "Trajan Pro", Georgia, serif;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.yearText {
+  display: inline-block;
+  color: #f5b93a;
+  background: linear-gradient(180deg, #fde7b0 0%, #f5b93a 55%, #c98e22 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* The glint: a soft window (masked band) slides across the year while the bright copy
+   inside slides the other way, so the copy stays put and only the light travels. */
+.glint {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(100deg, transparent 0 32%, #000 50%, transparent 68% 100%);
+  mask-image: linear-gradient(100deg, transparent 0 32%, #000 50%, transparent 68% 100%);
+  transform: translateX(-100%);
+  animation: nyGlintWindow 6.5s 1.2s ease-in-out infinite;
+}
+
+.glintText {
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: #fff7df;
+  transform: translateX(100%);
+  animation: nyGlintCopy 6.5s 1.2s ease-in-out infinite;
+}
+
+@keyframes nyGlintWindow {
+  0% {
+    transform: translateX(-100%);
+  }
+  24%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes nyGlintCopy {
+  0% {
+    transform: translateX(100%);
+  }
+  24%,
+  100% {
+    transform: translateX(-100%);
+  }
+}
+
+/* ---------- Messages: seamless marquee ---------- */
+
+.marquee {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  container-type: inline-size;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 20px, #000 calc(100% - 20px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 20px, #000 calc(100% - 20px), transparent 100%);
+}
+
+.track {
+  display: flex;
+  width: max-content;
+  animation: nyMarquee var(--nx-ny-duration, 26s) linear infinite;
+}
+
+/* Each copy is at least as wide as the visible window, so the loop never shows a gap. */
+.group {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  min-width: 100vw;
+  min-width: 100cqw;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.message {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding-inline: 16px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.accent {
+  font-weight: 600;
+  color: #fbda8b;
+}
+
+.star {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  color: #f5b93a;
+}
+
+@keyframes nyMarquee {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+/* Reduced motion: one still line instead of the marquee. */
+.still {
+  display: none;
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-weight: 600;
+  color: #fbda8b;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.stillLong {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .stillShort {
+    display: none;
+  }
+  .stillLong {
+    display: inline;
+  }
+}
+
+/* ---------- Call to action and close ---------- */
+
+.cta {
+  display: none;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid rgb(245 185 58 / 0.45);
+  border-radius: 999px;
+  color: #fbda8b;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+  transition:
+    background-color 0.2s ease-out,
+    border-color 0.2s ease-out,
+    color 0.2s ease-out;
+}
+
+.cta:hover {
+  background-color: rgb(245 185 58 / 0.14);
+  border-color: rgb(251 218 139 / 0.8);
+  color: #fde7b0;
+}
+
+.cta:focus-visible {
+  outline: 2px solid #fbda8b;
+  outline-offset: 2px;
+}
+
+.ctaArrow {
+  width: 14px;
+  height: 14px;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cta:hover .ctaArrow {
+  transform: translateX(2px);
+}
+
+@media (min-width: 640px) {
+  .cta {
+    display: inline-flex;
+  }
+}
+
+.close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #a9b2bc;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease-out,
+    color 0.2s ease-out;
+}
+
+.close:hover {
+  background-color: rgb(255 255 255 / 0.08);
+  color: #ffffff;
+}
+
+.close:focus-visible {
+  outline: 2px solid #fbda8b;
+  outline-offset: -4px;
+}
+
+.closeIcon {
+  width: 16px;
+  height: 16px;
+}
+
+/* ---------- Sky: firework bursts, twinkles and rising embers ---------- */
+
+.sky {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  /* Dimmer behind the scrolling text, brighter at the ends. */
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, rgb(0 0 0 / 0.6) 28%, rgb(0 0 0 / 0.6) 72%, #000 100%);
+  mask-image: linear-gradient(90deg, #000 0%, rgb(0 0 0 / 0.6) 28%, rgb(0 0 0 / 0.6) 72%, #000 100%);
+}
+
+.burst {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.burstShape {
+  position: absolute;
+  left: -16px;
+  top: -16px;
+  width: 32px;
+  height: 32px;
+  color: var(--nx-ny-color, #f7c85a);
+  opacity: 0;
+  transform: scale(0.2);
+  animation: nyBurst 7.5s var(--nx-ny-delay, 0s) infinite;
+}
+
+.rocket {
+  position: absolute;
+  left: -0.75px;
+  top: -3px;
+  width: 1.5px;
+  height: 7px;
+  border-radius: 1px;
+  background: linear-gradient(180deg, var(--nx-ny-color, #f7c85a), rgb(255 255 255 / 0));
+  opacity: 0;
+  animation: nyRocket 7.5s var(--nx-ny-delay, 0s) infinite;
+}
+
+@keyframes nyRocket {
+  0% {
+    opacity: 0;
+    transform: translateY(28px);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.35, 1);
+  }
+  3% {
+    opacity: 0.9;
+  }
+  14% {
+    opacity: 0.9;
+    transform: translateY(0);
+  }
+  16%,
+  100% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+}
+
+@keyframes nyBurst {
+  0%,
+  14% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  16% {
+    opacity: 1;
+    transform: scale(0.35);
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  40% {
+    opacity: 0;
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.08);
+  }
+}
+
+.twinkle {
+  position: absolute;
+  width: var(--nx-ny-size, 6px);
+  height: var(--nx-ny-size, 6px);
+  background: #fbda8b;
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+  opacity: 0;
+  animation: nyTwinkle var(--nx-ny-duration, 4s) var(--nx-ny-delay, 0s) ease-in-out infinite;
+}
+
+@keyframes nyTwinkle {
+  0% {
+    opacity: 0;
+    transform: scale(0.4) rotate(0deg);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1) rotate(45deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.4) rotate(90deg);
+  }
+}
+
+.ember {
+  position: absolute;
+  bottom: 2px;
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: #f7c85a;
+  box-shadow: 0 0 3px rgb(247 200 90 / 0.8);
+  opacity: 0;
+  animation: nyEmber 6s var(--nx-ny-delay, 0s) ease-out infinite;
+}
+
+@keyframes nyEmber {
+  0% {
+    opacity: 0;
+    transform: translate(0, 8px);
+  }
+  25% {
+    opacity: 0.75;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(6px, -30px);
+  }
+}
+
+/* Narrow screens: fewer effects, and nothing under the close button. */
+.wideOnly {
+  display: none;
+}
+
+@media (min-width: 480px) {
+  .wideOnly {
+    display: block;
+  }
+}
+
+/* Pause everything while the visitor reads (hover or keyboard focus) and while the
+   ribbon is scrolled out of view. */
+.ribbon:hover :is(.track, .glint, .glintText, .burstShape, .rocket, .twinkle, .ember),
+.ribbon:focus-within :is(.track, .glint, .glintText, .burstShape, .rocket, .twinkle, .ember),
+.ribbon[data-idle] :is(.track, .glint, .glintText, .burstShape, .rocket, .twinkle, .ember) {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sky,
+  .glint,
+  .marquee {
+    display: none;
+  }
+  .still {
+    display: block;
+  }
+  .ribbon,
+  .ctaArrow {
+    transition: none;
+  }
+}

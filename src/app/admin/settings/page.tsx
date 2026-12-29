@@ -32,6 +32,18 @@ function parseCapFcfa(raw: string): number | null {
   return value <= AUTO_CREDIT_MAX_FCFA ? value : null;
 }
 
+/** Same bounds as admin_set_sms_daily_caps() (0017), in whole francs. */
+const DAILY_ACCOUNT_CAP_MAX_FCFA = 10_000_000;
+const DAILY_SITE_CAP_MAX_FCFA = 1_000_000_000;
+
+/** Whole francs between 0 and `max`, or null. */
+function parseFcfa(raw: string, max: number): number | null {
+  const digits = raw.replace(/[\s  .,]/g, "");
+  if (!/^\d{1,10}$/.test(digits)) return null;
+  const value = Number(digits);
+  return value <= max ? value : null;
+}
+
 /** Same rule as the payment_methods code check (0001). */
 const METHOD_CODE_PATTERN = /^[a-z0-9_]{2,40}$/;
 
@@ -272,13 +284,61 @@ export default function AdminSettingsPage() {
   const [savingCap, setSavingCap] = useState(false);
   const [capFeedback, setCapFeedback] = useState<Feedback | null>(null);
 
+  // Daily automatic credit caps (payment_settings, 0017). null = not loaded.
+  const [dailyAccountInput, setDailyAccountInput] = useState("");
+  const [dailySiteInput, setDailySiteInput] = useState("");
+  const [savedDaily, setSavedDaily] = useState<{ account: number; site: number } | null>(null);
+  const [dailyLoadError, setDailyLoadError] = useState("");
+  const [savingDaily, setSavingDaily] = useState(false);
+  const [dailyFeedback, setDailyFeedback] = useState<Feedback | null>(null);
+
   useEffect(() => {
     load();
     loadCountries();
     loadMethods();
     loadSupportContact();
     loadCap();
+    loadDailyCaps();
   }, []);
+
+  async function loadDailyCaps() {
+    const supabase = createClient();
+    // "*" so a database without 0017 still loads (the columns are then missing).
+    const { data, error } = await supabase.from("payment_settings").select("*").maybeSingle();
+    const row = data as { sms_daily_account_cap_cents?: number; sms_daily_site_cap_cents?: number } | null;
+    if (error || !row || typeof row.sms_daily_account_cap_cents !== "number" || typeof row.sms_daily_site_cap_cents !== "number") {
+      setDailyLoadError(error?.message || "No daily limits found. Has migration 0017 been applied?");
+      return;
+    }
+    setDailyLoadError("");
+    setSavedDaily({ account: row.sms_daily_account_cap_cents, site: row.sms_daily_site_cap_cents });
+    setDailyAccountInput(String(Math.floor(row.sms_daily_account_cap_cents / 100)));
+    setDailySiteInput(String(Math.floor(row.sms_daily_site_cap_cents / 100)));
+  }
+
+  async function saveDailyCaps(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setDailyFeedback(null);
+    const account = parseFcfa(dailyAccountInput, DAILY_ACCOUNT_CAP_MAX_FCFA);
+    const site = parseFcfa(dailySiteInput, DAILY_SITE_CAP_MAX_FCFA);
+    if (account === null || site === null) {
+      setDailyFeedback({
+        kind: "error",
+        message: `Enter whole FCFA: per account 0 to ${formatMoney(DAILY_ACCOUNT_CAP_MAX_FCFA * 100)}, site-wide 0 to ${formatMoney(DAILY_SITE_CAP_MAX_FCFA * 100)}.`,
+      });
+      return;
+    }
+    setSavingDaily(true);
+    const supabase = createClient();
+    const { error } = await supabase.rpc("admin_set_sms_daily_caps", { p_account_fcfa: account, p_site_fcfa: site });
+    setSavingDaily(false);
+    if (error) {
+      setDailyFeedback({ kind: "error", message: error.message });
+      return;
+    }
+    setSavedDaily({ account: account * 100, site: site * 100 });
+    setDailyFeedback({ kind: "success", message: "Saved. Automatic credits above these limits now wait for you in Payments." });
+  }
 
   useEffect(() => {
     if (!pendingDelete) return;
@@ -998,6 +1058,70 @@ export default function AdminSettingsPage() {
                 {savingCap ? "Saving…" : "Save limit"}
               </button>
               <div aria-live="polite">{capFeedback && <FeedbackText feedback={capFeedback} />}</div>
+            </div>
+          </form>
+
+          <form onSubmit={saveDailyCaps} className="card mt-4 space-y-3" noValidate aria-labelledby="daily-caps-title">
+            <h3 id="daily-caps-title" className="text-sm font-semibold text-metal-900">Daily automatic credit limits</h3>
+            <p className="text-sm text-metal-500">
+              Totals of automatic SMS credits (deposit requests and transaction-ID claims) over any 24 hours. Many small
+              faked SMS could otherwise add up. A payment that would pass a limit is not credited: it waits in Payments
+              for you. Payments you credit by hand do not count. Customers see nothing different.
+            </p>
+            {dailyLoadError && (
+              <div role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">
+                Could not load the daily limits: {dailyLoadError}
+              </div>
+            )}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="daily-account-cap" className="label">Per account, 24 hours (FCFA)</label>
+                <input
+                  id="daily-account-cap"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={dailyAccountInput}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                    setDailyAccountInput(e.target.value);
+                    setDailyFeedback(null);
+                  }}
+                  disabled={savedDaily === null}
+                  className="input-field text-sm tabular-nums"
+                  aria-describedby="daily-account-cap-hint"
+                />
+                <FieldHint id="daily-account-cap-hint">
+                  0 to {formatMoney(DAILY_ACCOUNT_CAP_MAX_FCFA * 100)}.
+                  {savedDaily && <> Current: {formatMoney(savedDaily.account)}.</>}
+                </FieldHint>
+              </div>
+              <div>
+                <label htmlFor="daily-site-cap" className="label">Whole site, 24 hours (FCFA)</label>
+                <input
+                  id="daily-site-cap"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={dailySiteInput}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                    setDailySiteInput(e.target.value);
+                    setDailyFeedback(null);
+                  }}
+                  disabled={savedDaily === null}
+                  className="input-field text-sm tabular-nums"
+                  aria-describedby="daily-site-cap-hint"
+                />
+                <FieldHint id="daily-site-cap-hint">
+                  0 to {formatMoney(DAILY_SITE_CAP_MAX_FCFA * 100)}.
+                  {savedDaily && <> Current: {formatMoney(savedDaily.site)}.</>}
+                </FieldHint>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="submit" disabled={savingDaily || savedDaily === null} className="btn-primary">
+                {savingDaily ? "Saving…" : "Save daily limits"}
+              </button>
+              <div aria-live="polite">{dailyFeedback && <FeedbackText feedback={dailyFeedback} />}</div>
             </div>
           </form>
         </section>

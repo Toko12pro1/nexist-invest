@@ -17,22 +17,27 @@
   letter-spacing: 9px;
 }
 
-/* --- Dark mode (public pages): a graphite logo turns silver, and the metal catches a
-   soft light. CSS stop-color overrides the stop's presentation attribute. --- */
-:global(html[data-theme="dark"] .theme-public) .logo[data-tone="graphite"] .stopTop {
+/* --- Dark mode (public pages and the logged-in app): a graphite logo turns silver, and
+   the metal catches a soft light. CSS stop-color overrides the stop's presentation attribute. --- */
+:global(html[data-theme="dark"] .theme-public) .logo[data-tone="graphite"] .stopTop,
+:global(html[data-theme="dark"] .theme-app) .logo[data-tone="graphite"] .stopTop {
   stop-color: #FFFFFF;
 }
-:global(html[data-theme="dark"] .theme-public) .logo[data-tone="graphite"] .stopMid {
+:global(html[data-theme="dark"] .theme-public) .logo[data-tone="graphite"] .stopMid,
+:global(html[data-theme="dark"] .theme-app) .logo[data-tone="graphite"] .stopMid {
   stop-color: #CDD3DA;
 }
-:global(html[data-theme="dark"] .theme-public) .logo[data-tone="graphite"] .stopBottom {
+:global(html[data-theme="dark"] .theme-public) .logo[data-tone="graphite"] .stopBottom,
+:global(html[data-theme="dark"] .theme-app) .logo[data-tone="graphite"] .stopBottom {
   stop-color: #97A2AD;
 }
-:global(html[data-theme="dark"] .theme-public) .logo {
+:global(html[data-theme="dark"] .theme-public) .logo,
+:global(html[data-theme="dark"] .theme-app) .logo {
   filter: drop-shadow(0 0 14px rgb(205 211 218 / 0.14));
 }
 /* The sheen picks up a pale emerald tint so it reads as light on silver. */
-:global(html[data-theme="dark"] .theme-public) .sheenStop {
+:global(html[data-theme="dark"] .theme-public) .sheenStop,
+:global(html[data-theme="dark"] .theme-app) .sheenStop {
   stop-color: #DFFFF2;
   stop-opacity: 1;
 }

@@ -1,0 +1,382 @@
+/*
+ * Game artwork (GameArt.tsx).
+ *
+ * Every moving piece sits on its own small HTML layer (div > svg), so the browser moves a
+ * ready-made texture with transform/opacity instead of repainting SVG each frame: cheap on
+ * low-end Android. Idle loops carry data-boost; while `active`, GameArt speeds them up with
+ * the Web Animations API, which keeps them continuous (changing animation-duration would
+ * make a spinning wheel jump). Active-only effects (glow, light sweep, dice tumble) live here.
+ * Off-screen art is paused (data-paused). With reduced motion nothing moves and the static
+ * composition (every element's base style) is the finished picture.
+ */
+
+.root {
+  overflow: hidden;
+  isolation: isolate;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  background: var(--ga-base);
+  --ga-base: #0b0f14;
+  --ga-glow: rgb(255 255 255 / 0.3);
+}
+.root[data-game="dice"] {
+  --ga-base: #032720;
+  --ga-glow: rgb(110 231 183 / 0.5);
+}
+.root[data-game="coinflip"] {
+  --ga-base: #1f0d03;
+  --ga-glow: rgb(253 224 138 / 0.55);
+}
+.root[data-game="mines"] {
+  --ga-base: #050b1d;
+  --ga-glow: rgb(56 189 248 / 0.5);
+}
+.root[data-game="roulette"] {
+  --ga-base: #0e0206;
+  --ga-glow: rgb(251 113 133 / 0.45);
+}
+.root[data-game="wheel"] {
+  --ga-base: #13052c;
+  --ga-glow: rgb(196 181 253 / 0.55);
+}
+
+/* The poster keeps its proportions and covers whatever box it is given (like object-fit: cover).
+   A parent may set --ga-fx / --ga-fy (like object-position) to choose which part survives the
+   crop, e.g. --ga-fx: 80% keeps the right-hand side of a poster in a narrow box. */
+.stage {
+  position: absolute;
+  left: var(--ga-fx, 50%);
+  top: var(--ga-fy, 50%);
+  min-width: 100%;
+  min-height: 100%;
+  aspect-ratio: 3 / 4;
+  transform: translate(calc(var(--ga-fx, 50%) * -1), calc(var(--ga-fy, 50%) * -1));
+}
+.square {
+  aspect-ratio: 1 / 1;
+}
+
+.bg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.layer {
+  position: absolute;
+}
+.layer > svg,
+.fill > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.fill {
+  position: absolute;
+  inset: 0;
+}
+
+/* Soft accent light behind the hero object: brighter while active. */
+.glow {
+  position: absolute;
+  inset: 0;
+  opacity: 0.55;
+  background: radial-gradient(closest-side, var(--ga-glow), transparent);
+  transition: opacity 0.5s ease-out, transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.root[data-active] .glow {
+  opacity: 1;
+  transform: scale(1.08);
+}
+
+/* Hairline edge and top highlight, so the art reads as a crisp object on any page colour. */
+.edge {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.1),
+    inset 0 1px 0 rgb(255 255 255 / 0.18);
+}
+
+/* One diagonal light sweep each time the art becomes active. */
+.sweep {
+  position: absolute;
+  inset: -10% -40%;
+  opacity: 0;
+  background: linear-gradient(105deg, transparent 38%, rgb(255 255 255 / 0.22) 50%, transparent 62%);
+  transform: translateX(-70%);
+}
+.root[data-active] .sweep {
+  animation: ga-sweep 0.75s cubic-bezier(0.45, 0, 0.2, 1) both;
+}
+@keyframes ga-sweep {
+  0% { opacity: 1; transform: translateX(-70%); }
+  90% { opacity: 1; }
+  100% { opacity: 0; transform: translateX(70%); }
+}
+
+/* ---------- Shared idle loops ---------- */
+.float {
+  animation: ga-float 6s ease-in-out infinite;
+}
+.floatSlow {
+  animation: ga-float-tilt 8s ease-in-out infinite;
+}
+@keyframes ga-float {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-4.5%) rotate(-2deg); }
+}
+@keyframes ga-float-tilt {
+  0%, 100% { transform: translateY(0) rotate(-5deg); }
+  50% { transform: translateY(-6%) rotate(6deg); }
+}
+
+/* Straight up-and-down hover for a group of layers (the coin). */
+.bob {
+  animation: ga-bob 6s ease-in-out infinite;
+}
+@keyframes ga-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3%); }
+}
+
+/* Floor shadow under a floating object: shrinks and fades as it rises. */
+.shadow {
+  animation: ga-shadow 6s ease-in-out infinite;
+}
+.shadowSlow {
+  animation: ga-shadow 8s ease-in-out infinite;
+}
+@keyframes ga-shadow {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(0.84); opacity: 0.62; }
+}
+
+/* Each game starts its hover loops at a different phase, so tiles side by side never bob
+   in step. Objects and their floor shadows share the phase. */
+.root[data-game="coinflip"] {
+  --ga-phase: -1.7s;
+}
+.root[data-game="mines"] {
+  --ga-phase: -3.4s;
+}
+.float,
+.floatSlow,
+.bob,
+.shadow,
+.shadowSlow {
+  animation-delay: var(--ga-phase, 0s);
+}
+.floatDelay {
+  animation-delay: calc(var(--ga-phase, 0s) - 2.6s);
+}
+
+.spin {
+  animation: ga-spin 36s linear infinite;
+}
+.spinSlow {
+  animation: ga-spin 70s linear infinite;
+}
+.orbit {
+  animation: ga-spin-rev 9s linear infinite;
+}
+@keyframes ga-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes ga-spin-rev {
+  to { transform: rotate(-360deg); }
+}
+
+/* Star glints: scale up, flash, rest. */
+.twinkle {
+  opacity: 0.85;
+  animation: ga-twinkle 5.4s ease-in-out infinite;
+}
+.twinkle2 {
+  animation-delay: -1.8s;
+}
+.twinkle3 {
+  animation-delay: -3.6s;
+}
+@keyframes ga-twinkle {
+  0%, 100% { opacity: 0; transform: scale(0.3) rotate(0deg); }
+  18% { opacity: 1; transform: scale(1) rotate(45deg); }
+  36%, 99% { opacity: 0; transform: scale(0.3) rotate(90deg); }
+}
+
+/* A light that breathes (mine glow). */
+.pulse {
+  animation: ga-pulse 2.8s ease-in-out infinite;
+}
+@keyframes ga-pulse {
+  0%, 100% { opacity: 0.55; transform: scale(0.92); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+
+/* ---------- Dice ---------- */
+/* Extra tumble for the airborne die, only while active. Paused (not removed) when idle, so it
+   never snaps back mid-turn. */
+.tumble {
+  animation: ga-spin 1.6s linear infinite;
+  animation-play-state: paused;
+}
+.root[data-active] .tumble {
+  animation-play-state: running;
+}
+
+/* ---------- Coin: a coin turning about its vertical axis ----------
+   Four pieces drawn from the same turn angle (sampled every 22.5 degrees): the far face's rim,
+   the reeded edge band, and the two faces. Base styles are the face-on state. */
+.coinTurn {
+  animation-duration: 8s;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+.coinHeads {
+  animation-name: ga-coin-heads;
+}
+.coinTails {
+  transform: scaleX(0);
+  animation-name: ga-coin-tails;
+}
+.coinHidden {
+  animation-name: ga-coin-hidden;
+}
+.coinBand {
+  transform: scaleX(0);
+  animation-name: ga-coin-band;
+}
+.coinShade {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 30% 35%, rgb(60 30 0 / 0.55), rgb(30 12 0 / 0.95));
+  opacity: 0;
+  animation-name: ga-coin-shade;
+}
+@keyframes ga-coin-heads {
+  0% { transform: translateX(0%) scaleX(1); }
+  6.25% { transform: translateX(1.626%) scaleX(0.924); }
+  12.5% { transform: translateX(3.005%) scaleX(0.707); }
+  18.75% { transform: translateX(3.926%) scaleX(0.383); }
+  25% { transform: translateX(4.25%) scaleX(0); }
+  75% { transform: translateX(-4.25%) scaleX(0); }
+  81.25% { transform: translateX(-3.926%) scaleX(0.383); }
+  87.5% { transform: translateX(-3.005%) scaleX(0.707); }
+  93.75% { transform: translateX(-1.626%) scaleX(0.924); }
+  100% { transform: translateX(0%) scaleX(1); }
+}
+@keyframes ga-coin-tails {
+  0% { transform: translateX(0%) scaleX(0); }
+  25% { transform: translateX(-4.25%) scaleX(0); }
+  31.25% { transform: translateX(-3.926%) scaleX(0.383); }
+  37.5% { transform: translateX(-3.005%) scaleX(0.707); }
+  43.75% { transform: translateX(-1.626%) scaleX(0.924); }
+  50% { transform: translateX(0%) scaleX(1); }
+  56.25% { transform: translateX(1.626%) scaleX(0.924); }
+  62.5% { transform: translateX(3.005%) scaleX(0.707); }
+  68.75% { transform: translateX(3.926%) scaleX(0.383); }
+  75% { transform: translateX(4.25%) scaleX(0); }
+  100% { transform: translateX(0%) scaleX(0); }
+}
+@keyframes ga-coin-hidden {
+  0% { transform: translateX(0%) scaleX(1); }
+  6.25% { transform: translateX(-1.626%) scaleX(0.924); }
+  12.5% { transform: translateX(-3.005%) scaleX(0.707); }
+  18.75% { transform: translateX(-3.926%) scaleX(0.383); }
+  25% { transform: translateX(-4.25%) scaleX(0); }
+  25.01% { transform: translateX(4.25%) scaleX(0); }
+  31.25% { transform: translateX(3.926%) scaleX(0.383); }
+  37.5% { transform: translateX(3.005%) scaleX(0.707); }
+  43.75% { transform: translateX(1.626%) scaleX(0.924); }
+  50% { transform: translateX(0%) scaleX(1); }
+  56.25% { transform: translateX(-1.626%) scaleX(0.924); }
+  62.5% { transform: translateX(-3.005%) scaleX(0.707); }
+  68.75% { transform: translateX(-3.926%) scaleX(0.383); }
+  75% { transform: translateX(-4.25%) scaleX(0); }
+  75.01% { transform: translateX(4.25%) scaleX(0); }
+  81.25% { transform: translateX(3.926%) scaleX(0.383); }
+  87.5% { transform: translateX(3.005%) scaleX(0.707); }
+  93.75% { transform: translateX(1.626%) scaleX(0.924); }
+  100% { transform: translateX(0%) scaleX(1); }
+}
+@keyframes ga-coin-band {
+  0% { transform: scaleX(0); }
+  6.25% { transform: scaleX(0.383); }
+  12.5% { transform: scaleX(0.707); }
+  18.75% { transform: scaleX(0.924); }
+  25% { transform: scaleX(1); }
+  31.25% { transform: scaleX(0.924); }
+  37.5% { transform: scaleX(0.707); }
+  43.75% { transform: scaleX(0.383); }
+  50% { transform: scaleX(0); }
+  56.25% { transform: scaleX(0.383); }
+  62.5% { transform: scaleX(0.707); }
+  68.75% { transform: scaleX(0.924); }
+  75% { transform: scaleX(1); }
+  81.25% { transform: scaleX(0.924); }
+  87.5% { transform: scaleX(0.707); }
+  93.75% { transform: scaleX(0.383); }
+  100% { transform: scaleX(0); }
+}
+@keyframes ga-coin-shade {
+  0% { opacity: 0; }
+  6.25% { opacity: 0.042; }
+  12.5% { opacity: 0.161; }
+  18.75% { opacity: 0.34; }
+  25% { opacity: 0.55; }
+  31.25% { opacity: 0.34; }
+  37.5% { opacity: 0.161; }
+  43.75% { opacity: 0.042; }
+  50% { opacity: 0; }
+  56.25% { opacity: 0.042; }
+  62.5% { opacity: 0.161; }
+  68.75% { opacity: 0.34; }
+  75% { opacity: 0.55; }
+  81.25% { opacity: 0.34; }
+  87.5% { opacity: 0.161; }
+  93.75% { opacity: 0.042; }
+  100% { opacity: 0; }
+}
+
+/* ---------- Money wheel: rim bulbs chase in three groups ----------
+   A soft swell from dim to lit and back (no hard blinking); faster while active. */
+.bulbs {
+  opacity: 0.3;
+  animation: ga-bulbs 4.2s ease-in-out infinite;
+}
+.bulbs2 {
+  animation-delay: -1.4s;
+}
+.bulbs3 {
+  animation-delay: -2.8s;
+}
+@keyframes ga-bulbs {
+  0%, 100% { opacity: 0.3; }
+  20% { opacity: 1; }
+  45% { opacity: 0.3; }
+}
+
+/* Off screen: hold still (saves battery; resumes where it stopped). */
+.root[data-paused] *,
+.root[data-paused] *::before,
+.root[data-paused] *::after {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root *,
+  .root *::before,
+  .root *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .bulbs {
+    opacity: 1;
+  }
+}

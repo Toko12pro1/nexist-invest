@@ -9,6 +9,8 @@ import { formatPhone } from "@/lib/phone";
 import NexisLogo from "@/components/brand/NexisLogo";
 import { prefersReducedMotion, useIsoLayoutEffect } from "@/components/motion/env";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
+import ThemeToggle from "@/components/ThemeToggle";
+import AnnouncementTicker from "@/components/announcements/AnnouncementTicker";
 import { useT } from "@/i18n/LanguageProvider";
 
 type SidebarUser = { email?: string; phone?: string | null; full_name?: string; role?: string };
@@ -160,11 +162,13 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="theme-light min-h-screen flex">
+    // theme-light: the app's light skin. theme-app: opts the app into dark mode too
+    // (html[data-theme="dark"], globals.css); the admin panel has no theme-app and stays light.
+    <div className="theme-light theme-app min-h-screen flex">
       {/* Mobile overlay */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 bg-metal-900/40 backdrop-blur-[2px] z-40 lg:hidden animate-nx-fade"
+          className="nx-scrim fixed inset-0 bg-metal-900/40 backdrop-blur-[2px] z-40 lg:hidden animate-nx-fade"
           onClick={() => setSidebarOpen(false)}
         />
       )}
@@ -248,18 +252,21 @@ export default function AppLayout({ children }: { children: ReactNode }) {
               <div className="text-xs text-metal-500 truncate tabular-nums">{user ? contactLine(user) : ""}</div>
             </div>
           </div>
+          {/* Display preferences side by side; on phones this footer is the drawer's, so both
+              stay one tap behind "More" without crowding the header. */}
           <div className="flex items-center gap-2">
-            <button
-              onClick={handleLogout}
-              className="flex-1 min-w-0 flex items-center gap-2 text-left text-sm font-medium text-metal-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors px-2 py-1.5"
-            >
-              <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3 0l3-3m0 0l-3-3m3 3H9" />
-              </svg>
-              <span className="truncate">{t("common.action.signOut")}</span>
-            </button>
             <LanguageSwitcher className="shrink-0" />
+            <ThemeToggle />
           </div>
+          <button
+            onClick={handleLogout}
+            className="mt-2 w-full min-h-10 flex items-center gap-2 text-left text-sm font-medium text-metal-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors px-2 py-1.5"
+          >
+            <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3 0l3-3m0 0l-3-3m3 3H9" />
+            </svg>
+            <span className="truncate">{t("common.action.signOut")}</span>
+          </button>
         </div>
       </aside>
 
@@ -291,6 +298,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             )}
           </Link>
         </header>
+        <AnnouncementTicker />
 
         <main className="flex-1 px-4 pt-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-8 sm:pb-[calc(6rem+env(safe-area-inset-bottom))] lg:px-10 lg:pt-10 lg:pb-[calc(2.5rem+env(safe-area-inset-bottom))]">
           <div ref={contentRef} className="mx-auto w-full max-w-6xl">

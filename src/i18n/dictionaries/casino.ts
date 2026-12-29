@@ -44,6 +44,12 @@ export const casino: Namespace = {
         title: "Play responsibly.",
         body: "Play only with money you can afford to lose. Results are random and verifiable.",
       },
+      allGames: "All games",
+      comingSoon: "Coming soon",
+      comingSoonNote: "This game is not open yet.",
+      rtp: "RTP {value}",
+      betRange: "Bets {range}",
+      rtpNote: "RTP (return to player) is a long-run average over a very large number of rounds. It does not predict a session: you can lose your whole stake.",
     },
 
     common: {
@@ -78,6 +84,12 @@ export const casino: Namespace = {
       recent: "Recent bets",
       empty: "No bets yet. Your rounds will appear here.",
       rollLabel: "Roll: {value}",
+      lastResults: "Latest results",
+      target: "Target",
+      targetDown: "Lower the target by 1",
+      targetUp: "Raise the target by 1",
+      halve: "Halve the bet",
+      double: "Double the bet",
     },
 
     coinflip: {
@@ -93,6 +105,9 @@ export const casino: Namespace = {
       flipButton: "Flip coin",
       recent: "Recent flips",
       empty: "No flips yet. Your rounds will appear here.",
+      lastResults: "Latest results",
+      halve: "Halve the bet",
+      double: "Double the bet",
     },
 
     mines: {
@@ -126,6 +141,16 @@ export const casino: Namespace = {
       mineMany: "{count} mines",
       tilesSafeOne: "{count} tile safe",
       tilesSafeMany: "{count} tiles safe",
+      boardLabel: "Mines board",
+      pickHint: "Pick a tile to reveal it.",
+      keepGoing: "Keep going, or cash out to lock in your winnings.",
+      setupHint: "Choose your bet and the number of mines, then start.",
+      fewer: "Fewer mines",
+      more: "More mines",
+      stake: "Stake",
+      gemsLeft: "Gems left",
+      half: "Halve the bet",
+      double: "Double the bet",
     },
 
     roulette: {
@@ -162,6 +187,16 @@ export const casino: Namespace = {
         green: "Green (0)",
         exact: "Exact number",
       },
+      board: "Betting table",
+      pays: "Pays {payout}",
+      betAria: "{bet}, pays {payout}",
+      numberAria: "Number {number}, {color}, pays {payout}",
+      straightUp: "Pick a number",
+      lastResult: "Last result",
+      recentNumbers: "Recent numbers",
+      yourBet: "Your bet",
+      half: "Halve the bet",
+      double: "Double the bet",
     },
 
     fair: {
@@ -199,6 +234,10 @@ export const casino: Namespace = {
           "roll = n mod 10000; add up the segment weights from 0× to 10×; the first segment whose running total is above the roll is the result",
       },
       errorClientSeed: "Use up to 64 letters, digits, dots, dashes or underscores.",
+      activeTitle: "Active seed pair",
+      changeTitle: "Change seeds",
+      copy: "Copy",
+      copied: "Copied",
     },
 
     wheel: {
@@ -223,6 +262,11 @@ export const casino: Namespace = {
       noMaxWin: "There is no maximum win per spin.",
       rtpAtStake: "At this stake the maximum win lowers the return to {rtp}.",
       dailyCapError: "The wheel has reached its payout limit for today. Please try again later.",
+      chips: "Stake chips",
+      legend: "What this stake pays (FCFA)",
+      legendOdds: "Multipliers and chances",
+      half: "Halve the bet",
+      double: "Double the bet",
       recent: "Recent spins",
       empty: "No spins yet. Your rounds will appear here.",
     },
@@ -267,6 +311,12 @@ export const casino: Namespace = {
         title: "Jouez de manière responsable.",
         body: "Ne jouez qu’avec de l’argent que vous pouvez vous permettre de perdre. Les résultats sont aléatoires et vérifiables.",
       },
+      allGames: "Tous les jeux",
+      comingSoon: "Bientôt disponible",
+      comingSoonNote: "Ce jeu n’est pas encore ouvert.",
+      rtp: "TRJ {value}",
+      betRange: "Mises {range}",
+      rtpNote: "Le TRJ (taux de retour au joueur) est une moyenne sur un très grand nombre de parties. Il ne prédit pas une session : vous pouvez perdre toute votre mise.",
     },
 
     common: {
@@ -301,6 +351,12 @@ export const casino: Namespace = {
       recent: "Mises récentes",
       empty: "Aucune mise pour l’instant. Vos parties s’afficheront ici.",
       rollLabel: "Lancer\u00a0: {value}",
+      lastResults: "Derniers r\u00e9sultats",
+      target: "Cible",
+      targetDown: "Baisser la cible de 1",
+      targetUp: "Augmenter la cible de 1",
+      halve: "Diviser la mise par deux",
+      double: "Doubler la mise",
     },
 
     coinflip: {
@@ -316,6 +372,9 @@ export const casino: Namespace = {
       flipButton: "Lancer la pièce",
       recent: "Lancers récents",
       empty: "Aucun lancer pour l’instant. Vos parties s’afficheront ici.",
+      lastResults: "Derniers résultats",
+      halve: "Diviser la mise par deux",
+      double: "Doubler la mise",
     },
 
     mines: {
@@ -349,6 +408,16 @@ export const casino: Namespace = {
       mineMany: "{count} mines",
       tilesSafeOne: "{count} case sûre",
       tilesSafeMany: "{count} cases sûres",
+      boardLabel: "Grille de Mines",
+      pickHint: "Choisissez une case pour la révéler.",
+      keepGoing: "Continuez, ou encaissez pour sécuriser vos gains.",
+      setupHint: "Choisissez votre mise et le nombre de mines, puis lancez la partie.",
+      fewer: "Moins de mines",
+      more: "Plus de mines",
+      stake: "Mise",
+      gemsLeft: "Gemmes restantes",
+      half: "Diviser la mise par deux",
+      double: "Doubler la mise",
     },
 
     roulette: {
@@ -385,6 +454,16 @@ export const casino: Namespace = {
         green: "Vert (0)",
         exact: "Numéro exact",
       },
+      board: "Table de mise",
+      pays: "Paie {payout}",
+      betAria: "{bet}, paie {payout}",
+      numberAria: "Numéro {number}, {color}, paie {payout}",
+      straightUp: "Choisir un numéro",
+      lastResult: "Dernier résultat",
+      recentNumbers: "Derniers numéros",
+      yourBet: "Votre mise",
+      half: "Diviser la mise par deux",
+      double: "Doubler la mise",
     },
 
     fair: {
@@ -422,6 +501,10 @@ export const casino: Namespace = {
           "tirage = n mod 10000 ; additionnez les poids des segments de 0× à 10× ; le premier segment dont le total cumulé dépasse le tirage est le résultat",
       },
       errorClientSeed: "Utilisez jusqu’à 64 lettres, chiffres, points, tirets ou tirets bas.",
+      activeTitle: "Paire de graines active",
+      changeTitle: "Changer de graines",
+      copy: "Copier",
+      copied: "Copié",
     },
 
     wheel: {
@@ -446,6 +529,11 @@ export const casino: Namespace = {
       noMaxWin: "Il n’y a pas de gain maximal par tour.",
       rtpAtStake: "À cette mise, le gain maximal ramène le taux de retour à {rtp}.",
       dailyCapError: "La roue a atteint sa limite de gains pour aujourd’hui. Veuillez réessayer plus tard.",
+      chips: "Jetons de mise",
+      legend: "Gains pour cette mise (FCFA)",
+      legendOdds: "Multiplicateurs et probabilités",
+      half: "Diviser la mise par deux",
+      double: "Doubler la mise",
       recent: "Tours récents",
       empty: "Aucun tour pour l’instant. Vos parties s’afficheront ici.",
     },
@@ -490,6 +578,12 @@ export const casino: Namespace = {
         title: "Juegue con responsabilidad.",
         body: "Juegue únicamente con dinero que pueda permitirse perder. Los resultados son aleatorios y verificables.",
       },
+      allGames: "Todos los juegos",
+      comingSoon: "Próximamente",
+      comingSoonNote: "Este juego aún no está abierto.",
+      rtp: "RTP {value}",
+      betRange: "Apuestas {range}",
+      rtpNote: "El RTP (retorno al jugador) es una media a largo plazo sobre un número muy grande de rondas. No predice una sesión: puede perder toda su apuesta.",
     },
 
     common: {
@@ -524,6 +618,12 @@ export const casino: Namespace = {
       recent: "Apuestas recientes",
       empty: "Todavía no hay apuestas. Sus partidas aparecerán aquí.",
       rollLabel: "Tirada: {value}",
+      lastResults: "Últimos resultados",
+      target: "Objetivo",
+      targetDown: "Bajar el objetivo en 1",
+      targetUp: "Subir el objetivo en 1",
+      halve: "Reducir la apuesta a la mitad",
+      double: "Duplicar la apuesta",
     },
 
     coinflip: {
@@ -539,6 +639,9 @@ export const casino: Namespace = {
       flipButton: "Lanzar la moneda",
       recent: "Lanzamientos recientes",
       empty: "Todavía no hay lanzamientos. Sus partidas aparecerán aquí.",
+      lastResults: "Últimos resultados",
+      halve: "Reducir la apuesta a la mitad",
+      double: "Duplicar la apuesta",
     },
 
     mines: {
@@ -572,6 +675,16 @@ export const casino: Namespace = {
       mineMany: "{count} minas",
       tilesSafeOne: "{count} casilla segura",
       tilesSafeMany: "{count} casillas seguras",
+      boardLabel: "Tablero de Minas",
+      pickHint: "Elija una casilla para descubrirla.",
+      keepGoing: "Siga jugando, o cobre para asegurar sus ganancias.",
+      setupHint: "Elija su apuesta y el número de minas, y empiece.",
+      fewer: "Menos minas",
+      more: "Más minas",
+      stake: "Apuesta",
+      gemsLeft: "Gemas restantes",
+      half: "Reducir la apuesta a la mitad",
+      double: "Duplicar la apuesta",
     },
 
     roulette: {
@@ -608,6 +721,16 @@ export const casino: Namespace = {
         green: "Verde (0)",
         exact: "Número exacto",
       },
+      board: "Mesa de apuestas",
+      pays: "Paga {payout}",
+      betAria: "{bet}, paga {payout}",
+      numberAria: "Número {number}, {color}, paga {payout}",
+      straightUp: "Elegir un número",
+      lastResult: "Último resultado",
+      recentNumbers: "Últimos números",
+      yourBet: "Su apuesta",
+      half: "Reducir la apuesta a la mitad",
+      double: "Duplicar la apuesta",
     },
 
     fair: {
@@ -645,6 +768,10 @@ export const casino: Namespace = {
           "tirada = n mod 10000; sume los pesos de los segmentos de 0× a 10×; el primer segmento cuyo total acumulado supera la tirada es el resultado",
       },
       errorClientSeed: "Use hasta 64 letras, cifras, puntos, guiones o guiones bajos.",
+      activeTitle: "Par de semillas activo",
+      changeTitle: "Cambiar las semillas",
+      copy: "Copiar",
+      copied: "Copiado",
     },
 
     wheel: {
@@ -669,6 +796,11 @@ export const casino: Namespace = {
       noMaxWin: "No hay ganancia máxima por giro.",
       rtpAtStake: "Con esta apuesta, la ganancia máxima reduce el retorno al {rtp}.",
       dailyCapError: "La rueda ha alcanzado su límite de pagos de hoy. Vuelva a intentarlo más tarde.",
+      chips: "Fichas de apuesta",
+      legend: "Pagos con esta apuesta (FCFA)",
+      legendOdds: "Multiplicadores y probabilidades",
+      half: "Reducir la apuesta a la mitad",
+      double: "Duplicar la apuesta",
       recent: "Giros recientes",
       empty: "Todavía no hay giros. Sus partidas aparecerán aquí.",
     },
@@ -713,6 +845,12 @@ export const casino: Namespace = {
         title: "Spielen Sie verantwortungsbewusst.",
         body: "Spielen Sie nur mit Geld, dessen Verlust Sie sich leisten können. Die Ergebnisse sind zufällig und überprüfbar.",
       },
+      allGames: "Alle Spiele",
+      comingSoon: "Demnächst",
+      comingSoonNote: "Dieses Spiel ist noch nicht geöffnet.",
+      rtp: "RTP {value}",
+      betRange: "Einsätze {range}",
+      rtpNote: "Der RTP (Auszahlungsquote) ist ein langfristiger Durchschnitt über sehr viele Runden. Er sagt keine einzelne Sitzung voraus: Sie können Ihren gesamten Einsatz verlieren.",
     },
 
     common: {
@@ -747,6 +885,12 @@ export const casino: Namespace = {
       recent: "Letzte Einsätze",
       empty: "Noch keine Einsätze. Ihre Runden erscheinen hier.",
       rollLabel: "Wurf: {value}",
+      lastResults: "Letzte Ergebnisse",
+      target: "Zielzahl",
+      targetDown: "Zielzahl um 1 senken",
+      targetUp: "Zielzahl um 1 erhöhen",
+      halve: "Einsatz halbieren",
+      double: "Einsatz verdoppeln",
     },
 
     coinflip: {
@@ -762,6 +906,9 @@ export const casino: Namespace = {
       flipButton: "Münze werfen",
       recent: "Letzte Würfe",
       empty: "Noch keine Würfe. Ihre Runden erscheinen hier.",
+      lastResults: "Letzte Ergebnisse",
+      halve: "Einsatz halbieren",
+      double: "Einsatz verdoppeln",
     },
 
     mines: {
@@ -795,6 +942,16 @@ export const casino: Namespace = {
       mineMany: "{count} Minen",
       tilesSafeOne: "{count} sicheres Feld",
       tilesSafeMany: "{count} sichere Felder",
+      boardLabel: "Minenfeld",
+      pickHint: "Wählen Sie ein Feld, um es aufzudecken.",
+      keepGoing: "Spielen Sie weiter oder kassieren Sie, um Ihren Gewinn zu sichern.",
+      setupHint: "Wählen Sie Einsatz und Anzahl der Minen, dann starten Sie.",
+      fewer: "Weniger Minen",
+      more: "Mehr Minen",
+      stake: "Einsatz",
+      gemsLeft: "Verbleibende Edelsteine",
+      half: "Einsatz halbieren",
+      double: "Einsatz verdoppeln",
     },
 
     roulette: {
@@ -831,6 +988,16 @@ export const casino: Namespace = {
         green: "Grün (0)",
         exact: "Exakte Zahl",
       },
+      board: "Spieltisch",
+      pays: "Zahlt {payout}",
+      betAria: "{bet}, zahlt {payout}",
+      numberAria: "Zahl {number}, {color}, zahlt {payout}",
+      straightUp: "Zahl wählen",
+      lastResult: "Letztes Ergebnis",
+      recentNumbers: "Letzte Zahlen",
+      yourBet: "Ihr Einsatz",
+      half: "Einsatz halbieren",
+      double: "Einsatz verdoppeln",
     },
 
     fair: {
@@ -868,6 +1035,10 @@ export const casino: Namespace = {
           "Wurf = n mod 10000; addieren Sie die Segmentgewichte von 0× bis 10×; das erste Segment, dessen laufende Summe über dem Wurf liegt, ist das Ergebnis",
       },
       errorClientSeed: "Verwenden Sie bis zu 64 Buchstaben, Ziffern, Punkte, Binde- oder Unterstriche.",
+      activeTitle: "Aktives Seed-Paar",
+      changeTitle: "Seeds wechseln",
+      copy: "Kopieren",
+      copied: "Kopiert",
     },
 
     wheel: {
@@ -892,6 +1063,11 @@ export const casino: Namespace = {
       noMaxWin: "Es gibt keinen Höchstgewinn pro Drehung.",
       rtpAtStake: "Bei diesem Einsatz senkt der Höchstgewinn die Auszahlungsquote auf {rtp}.",
       dailyCapError: "Das Rad hat sein Auszahlungslimit für heute erreicht. Bitte versuchen Sie es später erneut.",
+      chips: "Einsatz-Chips",
+      legend: "Auszahlung für diesen Einsatz (FCFA)",
+      legendOdds: "Multiplikatoren und Chancen",
+      half: "Einsatz halbieren",
+      double: "Einsatz verdoppeln",
       recent: "Letzte Drehungen",
       empty: "Noch keine Drehungen. Ihre Runden erscheinen hier.",
     },
@@ -936,6 +1112,12 @@ export const casino: Namespace = {
         title: "Giochi in modo responsabile.",
         body: "Giochi solo con denaro che può permettersi di perdere. I risultati sono casuali e verificabili.",
       },
+      allGames: "Tutti i giochi",
+      comingSoon: "Prossimamente",
+      comingSoonNote: "Questo gioco non è ancora aperto.",
+      rtp: "RTP {value}",
+      betRange: "Puntate {range}",
+      rtpNote: "L’RTP (ritorno al giocatore) è una media di lungo periodo su un numero molto elevato di partite. Non prevede una sessione: può perdere l’intera puntata.",
     },
 
     common: {
@@ -970,6 +1152,12 @@ export const casino: Namespace = {
       recent: "Puntate recenti",
       empty: "Nessuna puntata per ora. Le sue partite compariranno qui.",
       rollLabel: "Lancio: {value}",
+      lastResults: "Ultimi risultati",
+      target: "Obiettivo",
+      targetDown: "Abbassare l’obiettivo di 1",
+      targetUp: "Alzare l’obiettivo di 1",
+      halve: "Dimezzare la puntata",
+      double: "Raddoppiare la puntata",
     },
 
     coinflip: {
@@ -985,6 +1173,9 @@ export const casino: Namespace = {
       flipButton: "Lanci la moneta",
       recent: "Lanci recenti",
       empty: "Nessun lancio per ora. Le sue partite compariranno qui.",
+      lastResults: "Ultimi risultati",
+      halve: "Dimezzare la puntata",
+      double: "Raddoppiare la puntata",
     },
 
     mines: {
@@ -1018,6 +1209,16 @@ export const casino: Namespace = {
       mineMany: "{count} mine",
       tilesSafeOne: "{count} casella sicura",
       tilesSafeMany: "{count} caselle sicure",
+      boardLabel: "Griglia delle mine",
+      pickHint: "Scelga una casella per scoprirla.",
+      keepGoing: "Continui, oppure incassi per mettere al sicuro la vincita.",
+      setupHint: "Scelga la puntata e il numero di mine, poi inizi.",
+      fewer: "Meno mine",
+      more: "Più mine",
+      stake: "Puntata",
+      gemsLeft: "Gemme rimaste",
+      half: "Dimezzare la puntata",
+      double: "Raddoppiare la puntata",
     },
 
     roulette: {
@@ -1054,6 +1255,16 @@ export const casino: Namespace = {
         green: "Verde (0)",
         exact: "Numero esatto",
       },
+      board: "Tavolo delle puntate",
+      pays: "Paga {payout}",
+      betAria: "{bet}, paga {payout}",
+      numberAria: "Numero {number}, {color}, paga {payout}",
+      straightUp: "Scegliere un numero",
+      lastResult: "Ultimo risultato",
+      recentNumbers: "Ultimi numeri",
+      yourBet: "La sua puntata",
+      half: "Dimezzare la puntata",
+      double: "Raddoppiare la puntata",
     },
 
     fair: {
@@ -1091,6 +1302,10 @@ export const casino: Namespace = {
           "estrazione = n mod 10000; sommi i pesi dei segmenti da 0× a 10×; il primo segmento il cui totale progressivo supera l’estrazione è il risultato",
       },
       errorClientSeed: "Usi fino a 64 lettere, cifre, punti, trattini o trattini bassi.",
+      activeTitle: "Coppia di seed attiva",
+      changeTitle: "Cambiare i seed",
+      copy: "Copiare",
+      copied: "Copiato",
     },
 
     wheel: {
@@ -1115,6 +1330,11 @@ export const casino: Namespace = {
       noMaxWin: "Non c’è una vincita massima per giro.",
       rtpAtStake: "Con questa puntata la vincita massima abbassa il ritorno al {rtp}.",
       dailyCapError: "La ruota ha raggiunto il limite di pagamenti di oggi. Riprovi più tardi.",
+      chips: "Fiches di puntata",
+      legend: "Vincite con questa puntata (FCFA)",
+      legendOdds: "Moltiplicatori e probabilità",
+      half: "Dimezzare la puntata",
+      double: "Raddoppiare la puntata",
       recent: "Giri recenti",
       empty: "Nessun giro per ora. Le sue partite compariranno qui.",
     },

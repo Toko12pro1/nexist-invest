@@ -17,7 +17,8 @@ Investment platform for the franc-CFA countries (Cameroon first). Users invest i
 - `0004_sms_payments.sql` Mobile Money SMS verification, `0005_responsible_gambling.sql` casino daily loss limit + self-exclusion (enforced in `casino_preflight`, which every game calls; user page `/limits`, linked from the games lobby, not the main menu).
 - `supabase/setup_all.sql` = 0001…0005 concatenated for one paste into the SQL Editor on an empty project. Regenerate it after adding a migration.
 - `supabase/seed_demo.sql` = demo accounts, machines, games, tasks. **Gitignored (contains passwords).** Remove demo accounts before real-money launch.
-- After the first deploy, schema changes go in a new numbered migration, next `0006_*.sql` (never edit applied migrations).
+- Later migrations: 0006 USSD, 0007 machine categories, 0008 site settings, 0009 API grants, 0010 countries, 0011 withdrawal country, 0012 payment security, 0013 video watch time, 0014 casino seed commitment + money wheel, 0015 announcement ticker, 0016 flyers (+ Storage bucket), 0017 payment hardening (daily auto-credit caps, SMS balance chain, withdrawal days/hours in Africa/Douala, forward-only money states), 0018 automatic daily payouts (pg_cron 05:05 UTC, admin switch in Admin → Payouts).
+- Schema changes go in a new numbered migration, next `0019_*.sql` (never edit applied migrations), then regenerate `setup_all.sql`.
 
 ## Payments (Mobile Money)
 Deposits arrive by **MTN MoMo** and **Orange Money**. Two paths:
@@ -48,7 +49,8 @@ Five languages: **fr (default), en, es, de, it**. French first — the franc-CFA
 ## Design
 - Brand comes from the logo: silver/graphite metal (`metal-50…900`) + emerald accent. Fonts: IBM Plex Sans (`font-sans`), Cinzel (`font-display`, logo-style serif).
 - Public pages (landing, login, register) use the light theme: root `theme-light`, classes `l-btn-primary`, `l-btn-ink`, `l-btn-ghost`, `l-card`, `l-input`, `l-label`, `l-eyebrow`.
-- The logged-in app still uses the older dark navy classes (`card`, `btn-primary`, `input-field`, `label`, `badge-*`) — to be migrated to the light system.
+- Dark mode (`<html data-theme>`, `ThemeToggle`) covers public roots (`theme-public`) and the logged-in app (root `theme-light theme-app`) by remapping the Tailwind palette in `globals.css` (metal scale inverts, `bg-white` = card surface). Admin stays light. `.nx-ink` and `[data-game]` keep the light palette for surfaces that are dark in both themes. The app classes (`card`, `btn-primary`, `input-field`, `label`, `badge-*`) are re-skinned under `.theme-light` with dark rules.
+- Casino: every game sits in the always-dark console of `src/app/(app)/casino/stage.module.css` (`data-game` sets the accent), with `GameHeader.tsx` and the animated SVG art of `GameArt.tsx`. Machine sectors: colours in `src/lib/machine-visuals.ts`, art in `src/components/machines/`. Dashboard carousel: `src/components/home/PromoCarousel.tsx` (admin flyers first, then `HomeSlides.tsx`, max 5).
 - `src/components/brand/NexisLogo.tsx`: vector logo, `animate` plays the intro. `src/components/motion/Reveal.tsx`: scroll reveal. Motion utilities `animate-nx-*` in `globals.css`; reduced motion handled globally.
 - Design research: the `ui-ux-pro-max` skill in `C:\Users\User\Desktop\school start\.claude\skills\ui-ux-pro-max` (`python scripts/search.py "<query>" --design-system`).
 - Photos live in `public/images/` (free-licence sources only); credits in `src/lib/photo-credits.ts`.

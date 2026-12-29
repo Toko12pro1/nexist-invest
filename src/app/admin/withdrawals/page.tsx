@@ -7,12 +7,37 @@ import { formatPhone } from "@/lib/phone";
 import { EmptyState, FilterTabs, rowBtn } from "../_components/ui";
 import { PaymentMethodTag } from "../_components/PaymentMethodTag";
 
+/**
+ * Phone numbers are never verified (anyone can sign up with any number), so a
+ * payout number deserves a second look when it is not the account's own, when
+ * several accounts use it, or when it is registered to another account.
+ */
+type PayoutFlags = {
+  /** payout number -> accounts that asked for a payout to it (any status). */
+  accountsByNumber: Record<string, string[]>;
+  /** payout number -> account whose registered phone it is. */
+  ownerByNumber: Record<string, string>;
+};
+
+function payoutWarnings(w: any, flags: PayoutFlags): string[] {
+  const out: string[] = [];
+  const number: string | null = w.payout_account ?? null;
+  if (!number) return out;
+  if (w.profiles?.phone && number !== w.profiles.phone) out.push("Not the account's phone");
+  const owner = flags.ownerByNumber[number];
+  if (owner && owner !== w.user_id) out.push("Registered to another account");
+  const users = flags.accountsByNumber[number] ?? [];
+  if (users.length > 1) out.push(`Used by ${users.length} accounts`);
+  return out;
+}
+
 export default function AdminWithdrawalsPage() {
   const [withdrawals, setWithdrawals] = useState<any[]>([]);
   const [filter, setFilter] = useState("requested");
   const [processing, setProcessing] = useState<string | null>(null);
   const [rules, setRules] = useState<any>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [flags, setFlags] = useState<PayoutFlags>({ accountsByNumber: {}, ownerByNumber: {} });
 
   useEffect(() => { load(); }, [filter]);
 
@@ -24,8 +49,31 @@ export default function AdminWithdrawalsPage() {
       query,
       supabase.from("withdrawal_rules").select("*").single(),
     ]);
-    setWithdrawals(wRes.data || []);
+    const rows: any[] = wRes.data || [];
+    setWithdrawals(rows);
     setRules(rulesRes.data);
+
+    const numbers = Array.from(
+      new Set(rows.map((w: any) => w.payout_account).filter((n: unknown): n is string => typeof n === "string" && n !== ""))
+    );
+    if (numbers.length === 0) {
+      setFlags({ accountsByNumber: {}, ownerByNumber: {} });
+      return;
+    }
+    const [usesRes, ownersRes] = await Promise.all([
+      supabase.from("withdrawals").select("payout_account, user_id").in("payout_account", numbers),
+      supabase.from("profiles").select("id, phone").in("phone", numbers),
+    ]);
+    const accountsByNumber: Record<string, string[]> = {};
+    for (const u of (usesRes.data ?? []) as { payout_account: string; user_id: string }[]) {
+      const list = (accountsByNumber[u.payout_account] ??= []);
+      if (list.indexOf(u.user_id) < 0) list.push(u.user_id);
+    }
+    const ownerByNumber: Record<string, string> = {};
+    for (const p of (ownersRes.data ?? []) as { id: string; phone: string | null }[]) {
+      if (p.phone) ownerByNumber[p.phone] = p.id;
+    }
+    setFlags({ accountsByNumber, ownerByNumber });
   }
 
   async function reviewWithdrawal(id: string, status: "approved" | "rejected" | "paid") {
@@ -135,6 +183,11 @@ export default function AdminWithdrawalsPage() {
                     ) : (
                       <PaymentMethodTag code={w.payout_method} />
                     )}
+                    {payoutWarnings(w, flags).map((warning: string) => (
+                      <span key={warning} className="badge-warning mt-1 mr-1 inline-flex text-xs" title="Check this number before paying">
+                        {warning}
+                      </span>
+                    ))}
                   </td>
                   <td className="text-right whitespace-nowrap tabular-nums font-semibold text-metal-900">{formatMoney(w.amount_cents)}</td>
                   <td className="text-right whitespace-nowrap tabular-nums text-red-700">{formatMoney(w.fee_cents)}</td>

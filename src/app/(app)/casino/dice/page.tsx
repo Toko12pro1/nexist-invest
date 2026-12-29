@@ -1,16 +1,118 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
-import Link from "next/link";
+import { useEffect, useMemo, useState, useCallback, type CSSProperties } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney } from "@/lib/utils";
 import { useLanguage } from "@/i18n/LanguageProvider";
 import { casinoError } from "../errors";
 import FairnessPanel from "../FairnessPanel";
+import GameHeader from "../GameHeader";
 import { formatMultiplier, formatPercent } from "../format";
-import styles from "../casino.module.css";
+import stage from "../stage.module.css";
+import d from "./dice.module.css";
 
 const QUICK_AMOUNTS = [500, 1000, 5000, 25000];
+
+/** Display only: the shortest time the die tumbles, so an instant server reply still reads as a roll. */
+const MIN_ROLL_MS = 650;
+
+type DiceRound = {
+  id: string;
+  stake_cents: number;
+  payout_cents: number;
+  created_at: string;
+  result: { roll?: number; target?: number; bet_over?: boolean; multiplier?: number } | null;
+};
+
+/** Pip positions (row, column) on a 3×3 grid for each face value. */
+const PIPS: Record<number, [number, number][]> = {
+  2: [[1, 1], [3, 3]],
+  3: [[1, 1], [2, 2], [3, 3]],
+  4: [[1, 1], [1, 3], [3, 1], [3, 3]],
+  5: [[1, 1], [1, 3], [2, 2], [3, 1], [3, 3]],
+  6: [[1, 1], [1, 3], [2, 1], [2, 3], [3, 1], [3, 3]],
+};
+
+/** Win burst: angle, distance, delay and colour of each spark. */
+const SPARKS = Array.from({ length: 12 }, (_: unknown, i: number) => ({
+  a: `${i * 30 + (i % 2 ? 9 : 0)}deg`,
+  r: `${i % 3 === 0 ? 6.25 : i % 3 === 1 ? 5 : 4.25}rem`,
+  d: `${(i % 4) * 0.025}s`,
+  c: i % 3 === 2 ? "#fcd34d" : i % 2 ? "#a7f3d0" : "#34d399",
+}));
+
+function prefersReducedMotion(): boolean {
+  return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+/** Display only: counts a win up from 0 over ~600 ms (instant with reduced motion). */
+function useCountUp(target: number, run: boolean, key: number): number {
+  const [value, setValue] = useState(target);
+  useEffect(() => {
+    if (!run || prefersReducedMotion()) { setValue(target); return; }
+    let frame = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - start) / 600);
+      setValue(Math.round(target * (1 - Math.pow(1 - p, 3))));
+      if (p < 1) frame = window.requestAnimationFrame(tick);
+    };
+    frame = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(frame);
+  }, [target, run, key]);
+  return value;
+}
+
+/** A short buzz on a win, where the phone supports it. */
+function buzz() {
+  try {
+    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") navigator.vibrate(30);
+  } catch {
+    // Not supported: nothing to do.
+  }
+}
+
+/** Whole francs without the currency suffix, for the quick-amount chips ("1 000"). */
+function francs(value: number): string {
+  return formatMoney(value * 100).replace(/\s*FCFA$/, "");
+}
+
+function DieFace({ value, className }: { value: number; className: string }) {
+  return (
+    <span className={`${d.face} ${className}`}>
+      {value === 1 ? (
+        <span className={d.mono}>N</span>
+      ) : (
+        PIPS[value].map(([row, col]: [number, number]) => (
+          <span key={`${row}-${col}`} className={d.pip} style={{ gridArea: `${row} / ${col}` }} />
+        ))
+      )}
+    </span>
+  );
+}
+
+/** Decorative 3D die: tumbles while the server decides, then springs back to rest. */
+function Die({ phase, dim }: { phase: "idle" | "rolling" | "landed"; dim: boolean }) {
+  return (
+    <div className={`${d.dieScene} ${dim ? d.dieDim : ""}`} aria-hidden="true">
+      <div className={d.diePool} />
+      <div className={`${d.dieShadow} ${phase === "rolling" ? d.shadowHop : ""}`} />
+      <div className={`${d.dieHop} ${phase === "rolling" ? d.hop : phase === "landed" ? d.drop : ""}`}>
+        <div className={`${d.die} ${phase === "rolling" ? d.tumble : phase === "landed" ? d.settle : ""}`}>
+          <span className={d.core} />
+          <span className={`${d.core} ${d.coreX}`} />
+          <span className={`${d.core} ${d.coreY}`} />
+          <DieFace value={1} className={d.front} />
+          <DieFace value={6} className={d.back} />
+          <DieFace value={2} className={d.top} />
+          <DieFace value={5} className={d.bottom} />
+          <DieFace value={3} className={d.left} />
+          <DieFace value={4} className={d.right} />
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function DicePage() {
   const { t, locale } = useLanguage();
@@ -25,10 +127,14 @@ export default function DicePage() {
   const [betOver, setBetOver] = useState(true);
   const [playing, setPlaying] = useState(false);
   const [result, setResult] = useState<{ roll: number; won: boolean; payout: number } | null>(null);
-  const [history, setHistory] = useState<any[]>([]);
+  const [history, setHistory] = useState<DiceRound[]>([]);
   const [error, setError] = useState("");
   // Display only: a scrambling number shown while the server call is in flight.
   const [scramble, setScramble] = useState(50);
+  // Display only: counts settled rounds so the landing animations replay each time.
+  const [round, setRound] = useState(0);
+  // Display only: the multiplier the settled bet was placed at (the slider may move afterwards).
+  const [resultMult, setResultMult] = useState(0);
   // Bumped after each bet so the fairness panel shows the next nonce.
   const [fairKey, setFairKey] = useState(0);
 
@@ -78,6 +184,7 @@ export default function DicePage() {
     if (cents > balance) { setError(t("casino.common.insufficientBalance")); return; }
 
     setPlaying(true);
+    const startedAt = Date.now();
     const supabase = createClient();
     // Outcomes come from the committed seed pair (FairnessPanel); the server
     // only validates this argument, which older clients still send.
@@ -94,226 +201,357 @@ export default function DicePage() {
 
     if (rpcError) { setError(casinoError(t, rpcError)); setPlaying(false); return; }
 
+    // Display only: let the die tumble a moment even when the server answers at once.
+    const hold = prefersReducedMotion() ? 0 : MIN_ROLL_MS - (Date.now() - startedAt);
+    if (hold > 0) await new Promise<void>((resolve) => window.setTimeout(resolve, hold));
+
     setResult({ roll: data.roll, won: data.won, payout: data.payout });
+    setResultMult(multiplier);
+    setRound((n: number) => n + 1);
     setPlaying(false);
     setFairKey((k: number) => k + 1);
+    if (data.won) buzz();
 
     const walletRes = await supabase.from("wallets").select("balance_cents").eq("user_id", userId).single();
     if (walletRes.data) setBalance(walletRes.data.balance_cents);
 
     const historyRes = await supabase.from("casino_rounds").select("*").eq("user_id", userId).eq("result->>game_type", "dice").order("created_at", { ascending: false }).limit(20);
     setHistory(historyRes.data || []);
-  }, [gameId, userId, betAmount, target, betOver, balance, minBet, maxBet, t]);
+  }, [gameId, userId, betAmount, target, betOver, balance, minBet, maxBet, t, multiplier]);
+
+  /** ½ and ×2: adjust the typed stake, kept inside the game's bet range. */
+  function scaleBet(factor: number) {
+    const current = Math.floor(parseFloat(betAmount)) || 0;
+    const min = Math.ceil(minBet / 100);
+    const max = Math.floor(maxBet / 100);
+    const next = current <= 0 ? min : Math.min(max, Math.max(min, Math.floor(current * factor)));
+    setBetAmount(String(next));
+  }
+
+  function nudgeTarget(delta: number) {
+    setTarget((v: number) => Math.min(98, Math.max(2, v + delta)));
+  }
+
+  const timeFormat = useMemo(() => new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }), [locale]);
 
   // Visual track: where the winning zone sits and where the marker points.
-  const zoneLeft = betOver ? target : 0;
-  const zoneWidth = betOver ? 100 - target : target;
   const markerRaw = playing ? scramble : result ? Number(result.roll) : null;
   const markerPos = markerRaw === null || isNaN(markerRaw) ? null : Math.min(100, Math.max(0, markerRaw));
 
+  const phase: "idle" | "rolling" | "landed" = playing ? "rolling" : result ? "landed" : "idle";
+  const won = phase === "landed" && !!result?.won;
+  const lost = phase === "landed" && !!result && !result.won;
+  const potentialWin = Math.floor((parseFloat(betAmount) || 0) * 100 * multiplier);
+
+  const caption = playing
+    ? t("casino.dice.rolling")
+    : result
+      ? t("casino.dice.youRolled")
+      : t(betOver ? "casino.dice.promptOver" : "casino.dice.promptUnder", { target });
+  const resultText = result ? (result.won ? t("casino.dice.win", { amount: formatMoney(result.payout) }) : t("casino.dice.lose")) : "";
+  const countedPayout = useCountUp(result?.payout ?? 0, won, round);
+  const announcement = playing ? t("casino.dice.rolling") : result ? `${t("casino.dice.youRolled")} ${result.roll}. ${resultText}` : "";
+
+  const strip = history.slice(0, 8);
+
   return (
-    <div>
-      <div className="mb-6 flex flex-wrap items-center gap-3 sm:gap-4">
-        <Link
-          href="/casino"
-          aria-label={t("casino.common.backToCasino")}
-          className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-metal-200 bg-white text-metal-600 shadow-sm transition hover:border-metal-300 hover:text-metal-900 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-600/20"
-        >
-          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" /></svg>
-        </Link>
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/15">
-          <svg className={`h-6 w-6 ${playing ? styles.dieShake : ""}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} aria-hidden="true">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" />
-          </svg>
-        </div>
-        <div className="min-w-0 flex-1">
-          <h1 className="font-heading text-xl font-semibold tracking-tight text-metal-900">{t("casino.dice.title")}</h1>
-          <p className="text-sm text-metal-500">{t("casino.dice.subtitle")}</p>
-        </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-600/15">
-          <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" aria-hidden="true" />
-          {t("casino.common.provablyFair")}
-        </span>
-      </div>
+    <div className="@container">
+      <GameHeader game="dice" title={t("casino.dice.title")} subtitle={t("casino.dice.subtitle")} playing={playing} />
 
       {!gameId ? (
         <div className="card max-w-lg"><p className="py-8 text-center text-sm text-metal-500">{t("casino.common.unavailable")}</p></div>
       ) : (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:gap-8">
-          <div className="lg:col-span-2">
-            <div className="card">
-              <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-                <h2 className="font-heading text-lg font-semibold text-metal-900">{t("casino.common.placeBet")}</h2>
-                <div className="rounded-full border border-metal-100 bg-metal-50 px-3 py-1.5 text-sm text-metal-500">
-                  {t("common.money.balance")} <span className="ml-1 font-semibold tabular-nums text-metal-900">{formatMoney(balance)}</span>
+        <>
+          <div className={stage.console} data-game="dice">
+            <div className={`${d.grid} @4xl:grid-cols-[minmax(0,1fr)_22rem]`}>
+              {/* ---------- Stage ---------- */}
+              <section className={`${stage.stage} ${d.stage}`} aria-label={t("casino.dice.title")}>
+                <div className={d.ambient} aria-hidden="true" />
+                {won && <div key={`flash-${round}`} className={d.flash} aria-hidden="true" />}
+                {lost && <div key={`lflash-${round}`} className={d.loseFlash} aria-hidden="true" />}
+
+                <p className="sr-only" aria-live="polite">{announcement}</p>
+
+                <div className={d.topRow}>
+                  <ol className={d.strip} aria-label={t("casino.dice.lastResults")}>
+                    {strip.map((r: DiceRound, i: number) => {
+                      const rowWon = r.payout_cents > 0;
+                      const roll = r.result?.roll ?? "—";
+                      return (
+                        <li
+                          key={r.id}
+                          className={`${d.pill} ${rowWon ? d.pillWin : d.pillLose} ${i === 0 && round > 0 ? d.pillNew : ""}`}
+                        >
+                          <span aria-hidden="true">{roll}</span>
+                          <span className="sr-only">{t("casino.dice.rollLabel", { value: roll })}</span>
+                        </li>
+                      );
+                    })}
+                    {Array.from({ length: Math.max(0, 8 - strip.length) }, (_: unknown, i: number) => (
+                      <li key={`ghost-${i}`} className={`${d.pill} ${d.pillGhost}`} aria-hidden="true" />
+                    ))}
+                  </ol>
                 </div>
-              </div>
 
-              {error && <div role="alert" className={`mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700 ${styles.pop}`}>{error}</div>}
-
-              {/* Stage */}
-              <div className="mb-6 rounded-2xl border border-metal-100 bg-linear-to-b from-metal-50 to-white px-5 pb-6 pt-7 sm:px-8">
-                <div className="flex flex-col items-center text-center" aria-live="polite">
-                  <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-metal-500">
-                    {playing
-                      ? t("casino.dice.rolling")
-                      : result
-                        ? t("casino.dice.youRolled")
-                        : t(betOver ? "casino.dice.promptOver" : "casino.dice.promptUnder", { target })}
-                  </div>
-                  <div className="mt-1 flex h-20 items-center justify-center font-heading text-6xl font-semibold tabular-nums tracking-tight">
-                    {playing ? (
-                      <span className="text-metal-400" aria-hidden="true">{scramble}</span>
-                    ) : result ? (
-                      <span className={`${styles.rollLand} ${result.won ? "text-emerald-700" : "text-red-700"}`}>{result.roll}</span>
-                    ) : (
-                      <span className="text-metal-200" aria-hidden="true">00</span>
-                    )}
-                  </div>
-                  {result && !playing && (
-                    <div
-                      className={`mt-2 inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-semibold ring-1 ring-inset ${styles.pop} ${
-                        result.won ? "bg-emerald-50 text-emerald-800 ring-emerald-600/20" : "bg-red-50 text-red-700 ring-red-600/15"
-                      }`}
+                <div className={d.hero}>
+                  <Die phase={phase} dim={lost} />
+                  <div className={d.readout} aria-hidden="true">
+                    <span className={d.captionRow}>
+                      <span className={d.caption}>{caption}</span>
+                      {won && <span key={`mult-${round}`} className={d.multPop}>{formatMultiplier(locale, resultMult)}</span>}
+                    </span>
+                    <span
+                      key={`num-${round}`}
+                      className={`${d.number} ${playing ? d.numRolling : won ? d.numWon : lost ? d.numLost : ""}`}
                     >
-                      {result.won ? t("casino.dice.win", { amount: formatMoney(result.payout) }) : t("casino.dice.lose")}
-                    </div>
+                      <span className={d.numGlow} />
+                      <span className={`${d.digits} ${phase === "landed" ? d.land : ""}`}>
+                        {playing ? scramble : result ? result.roll : "00"}
+                      </span>
+                      {won && (
+                        <span className={d.burst}>
+                          <span className={d.ring} />
+                          {SPARKS.map((s: { a: string; r: string; d: string; c: string }, i: number) => (
+                            <span key={i} className={d.spark} style={{ "--a": s.a, "--r": s.r, "--d": s.d, "--c": s.c } as CSSProperties} />
+                          ))}
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                </div>
+
+                <div className={d.resultRow} aria-hidden="true">
+                  {result && !playing ? (
+                    <span key={`res-${round}`} className={`${result.won ? stage.win : stage.lose} ${d.pop}`}>
+                      {result.won ? (
+                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}><path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>
+                      ) : null}
+                      {result.won ? t("casino.dice.win", { amount: formatMoney(countedPayout) }) : resultText}
+                    </span>
+                  ) : (
+                    <span className={`${d.info} ${playing ? d.infoDim : ""}`}>
+                      <span className={d.infoGold}>{formatMultiplier(locale, multiplier, 4)}</span>
+                      <span className={d.infoDot} />
+                      <span>{formatPercent(locale, winChance)}</span>
+                    </span>
                   )}
                 </div>
 
-                {/* Track */}
-                <div className="relative mt-11" aria-hidden="true">
-                  <div className="relative h-2.5 overflow-hidden rounded-full bg-red-100">
-                    <div
-                      className="absolute inset-y-0 bg-emerald-500 transition-all duration-300"
-                      style={{ left: `${zoneLeft}%`, width: `${zoneWidth}%` }}
-                    />
-                  </div>
-                  <div className="absolute -top-1 h-4.5 w-0.5 -translate-x-1/2 rounded-full bg-metal-900/70 transition-all duration-300" style={{ left: `${target}%` }} />
-                  {markerPos !== null && (
-                    <div
-                      className={`absolute -top-9 -translate-x-1/2 ${playing ? styles.markerLive : styles.marker}`}
-                      style={{ left: `${markerPos}%` }}
-                    >
+                {/* Track + the target slider */}
+                <div className={`${d.trackArea} ${betOver ? "" : d.under}`}>
+                  <div className={d.track}>
+                    <div className={d.groove} aria-hidden="true" />
+                    <div className={d.rail} aria-hidden="true">
+                      <div className={d.winZone} style={{ "--win": (betOver ? 100 - target : target) / 100 } as CSSProperties} />
+                    </div>
+                    {markerPos !== null && (
                       <div
-                        className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-white shadow-sm ${
-                          playing ? "bg-metal-700" : result?.won ? "bg-emerald-700" : "bg-red-700"
-                        }`}
+                        className={`${d.pinLayer} ${playing ? d.pinLive : d.pinLanded} ${!playing && result ? (result.won ? d.pinWin : d.pinLose) : ""}`}
+                        style={{ "--roll": markerPos } as CSSProperties}
+                        aria-hidden="true"
                       >
-                        {playing ? scramble : result?.roll}
+                        <div className={d.pin}>
+                          <span key={`pin-${round}`} className={d.pinTag}>{playing ? scramble : result?.roll}</span>
+                          <span className={d.pinTip} />
+                        </div>
                       </div>
-                      <div
-                        className={`mx-auto h-0 w-0 border-x-4 border-t-4 border-x-transparent ${
-                          playing ? "border-t-metal-700" : result?.won ? "border-t-emerald-700" : "border-t-red-700"
-                        }`}
-                      />
+                    )}
+                    <label htmlFor="dice-target" className="sr-only">{t(betOver ? "casino.dice.rollOver" : "casino.dice.rollUnder")}</label>
+                    <input
+                      id="dice-target"
+                      type="range"
+                      min="2"
+                      max="98"
+                      value={target}
+                      disabled={playing}
+                      onChange={(e) => setTarget(Number(e.target.value))}
+                      className={d.range}
+                    />
+                    <div className={d.thumbLayer} style={{ "--pos": target } as CSSProperties} aria-hidden="true">
+                      <span className={d.thumb}>{target}</span>
                     </div>
-                  )}
-                  <div className="mt-2 flex justify-between text-[11px] font-medium tabular-nums text-metal-500"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
-                </div>
-              </div>
-
-              <div className="space-y-6">
-                <div>
-                  <label htmlFor="dice-bet" className="label">{t("casino.common.betAmount")}</label>
-                  <div className="relative">
-                    <input id="dice-bet" type="number" inputMode="numeric" min="100" step="100" value={betAmount} onChange={(e) => setBetAmount(e.target.value)} className="input-field min-h-12 pr-16 tabular-nums" placeholder="0" />
-                    <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-sm font-medium text-metal-500">FCFA</span>
                   </div>
-                  <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                    {QUICK_AMOUNTS.map((v) => (
+                  <div className={d.ticks} aria-hidden="true">
+                    {[0, 25, 50, 75, 100].map((v: number) => (
+                      <span key={v} className={d.tick} style={{ left: `${v}%` }}>{v}</span>
+                    ))}
+                  </div>
+                </div>
+              </section>
+
+              {/* ---------- Controls ---------- */}
+              <div className={`${stage.panel} ${d.controls}`}>
+                {error && <div role="alert" className={`${stage.error} ${d.pop}`}>{error}</div>}
+
+                <div>
+                  <div className={d.labelRow}>
+                    <label htmlFor="dice-bet" className={d.lbl}>{t("casino.common.betAmount")}</label>
+                    <span className={d.balance}>
+                      <span className={d.balanceDot} aria-hidden="true" />
+                      {t("common.money.balance")} <strong>{formatMoney(balance)}</strong>
+                    </span>
+                  </div>
+                  <div className={d.betField}>
+                    <input
+                      id="dice-bet"
+                      type="number"
+                      inputMode="numeric"
+                      min="100"
+                      step="100"
+                      value={betAmount}
+                      onChange={(e) => setBetAmount(e.target.value)}
+                      className={`${stage.field} ${d.betInput}`}
+                      placeholder="0"
+                    />
+                    <span className={d.suffix} aria-hidden="true">FCFA</span>
+                    <div className={d.adjust}>
+                      <button type="button" className={d.adjustBtn} onClick={() => scaleBet(0.5)} disabled={playing} aria-label={t("casino.dice.halve")}>½</button>
+                      <button type="button" className={d.adjustBtn} onClick={() => scaleBet(2)} disabled={playing} aria-label={t("casino.dice.double")}>×2</button>
+                    </div>
+                  </div>
+                  <div className={d.chips}>
+                    {QUICK_AMOUNTS.map((v: number) => (
                       <button
                         key={v}
                         type="button"
                         onClick={() => setBetAmount(String(v))}
-                        className={`min-h-11 cursor-pointer rounded-lg border px-3 text-sm font-medium tabular-nums transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-600/20 ${
-                          betAmount === String(v)
-                            ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-                            : "border-metal-200 bg-white text-metal-700 hover:border-metal-300 hover:bg-metal-50"
-                        }`}
+                        disabled={playing}
+                        aria-label={formatMoney(v * 100)}
+                        aria-pressed={betAmount === String(v)}
+                        className={`${stage.chip} ${betAmount === String(v) ? stage.chipActive : ""}`}
                       >
-                        {formatMoney(v * 100)}
+                        {francs(v)}
                       </button>
                     ))}
                   </div>
                 </div>
 
                 <div>
-                  <div className="flex items-baseline justify-between">
-                    <label htmlFor="dice-target" className="label">{t(betOver ? "casino.dice.rollOver" : "casino.dice.rollUnder")}</label>
-                    <span className="font-heading text-lg font-semibold tabular-nums text-metal-900">{target}</span>
+                  <div className={d.labelRow}>
+                    <span className={d.lbl} id="dice-direction">{t("casino.dice.direction")}</span>
+                    <span className={d.lbl} id="dice-target-label">{t("casino.dice.target")}</span>
                   </div>
-                  <input id="dice-target" type="range" min="2" max="98" value={target} onChange={(e) => setTarget(Number(e.target.value))} className="h-11 w-full cursor-pointer accent-emerald-700" />
-                  <div className="flex justify-between text-xs text-metal-500"><span>2</span><span>50</span><span>98</span></div>
+                  <div className={d.dirRow}>
+                    <div role="group" aria-labelledby="dice-direction" className={stage.segmented}>
+                      <button
+                        type="button"
+                        aria-pressed={betOver}
+                        disabled={playing}
+                        onClick={() => setBetOver(true)}
+                        className={`${stage.segment} ${betOver ? stage.segmentActive : ""}`}
+                      >
+                        <span className={d.segInner}>
+                          <svg className={d.segIcon} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4} aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M4.5 15.75l7.5-7.5 7.5 7.5" /></svg>
+                          {t("casino.dice.rollOver")}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={!betOver}
+                        disabled={playing}
+                        onClick={() => setBetOver(false)}
+                        className={`${stage.segment} ${!betOver ? stage.segmentActive : ""}`}
+                      >
+                        <span className={d.segInner}>
+                          <svg className={d.segIcon} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4} aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" /></svg>
+                          {t("casino.dice.rollUnder")}
+                        </span>
+                      </button>
+                    </div>
+                    <div role="group" aria-labelledby="dice-target-label" className={d.stepper}>
+                      <button type="button" className={d.stepBtn} onClick={() => nudgeTarget(-1)} disabled={playing || target <= 2} aria-label={t("casino.dice.targetDown")}>
+                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.6} aria-hidden="true"><path strokeLinecap="round" d="M5 12h14" /></svg>
+                      </button>
+                      <button type="button" className={d.stepBtn} onClick={() => nudgeTarget(1)} disabled={playing || target >= 98} aria-label={t("casino.dice.targetUp")}>
+                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.6} aria-hidden="true"><path strokeLinecap="round" d="M12 5v14M5 12h14" /></svg>
+                      </button>
+                    </div>
+                  </div>
                 </div>
 
-                <div role="group" aria-label={t("casino.dice.direction")} className="grid grid-cols-2 gap-1 rounded-xl bg-metal-100 p-1">
-                  <button
-                    type="button"
-                    aria-pressed={betOver}
-                    onClick={() => setBetOver(true)}
-                    className={`min-h-11 cursor-pointer rounded-lg text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40 ${betOver ? "bg-white text-emerald-800 shadow-sm ring-1 ring-emerald-600/15" : "text-metal-600 hover:text-metal-900"}`}
-                  >
-                    {t("casino.dice.rollOver")}
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={!betOver}
-                    onClick={() => setBetOver(false)}
-                    className={`min-h-11 cursor-pointer rounded-lg text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40 ${!betOver ? "bg-white text-emerald-800 shadow-sm ring-1 ring-emerald-600/15" : "text-metal-600 hover:text-metal-900"}`}
-                  >
-                    {t("casino.dice.rollUnder")}
-                  </button>
+                <div className={stage.stats}>
+                  <div className={stage.stat}>
+                    <div className={stage.statLabel}>{t("casino.common.winChance")}</div>
+                    <div className={stage.statValue}>{formatPercent(locale, winChance)}</div>
+                  </div>
+                  <div className={stage.stat}>
+                    <div className={stage.statLabel}>{t("casino.common.multiplier")}</div>
+                    <div className={`${stage.statValue} ${d.statGold}`}>{formatMultiplier(locale, multiplier, 4)}</div>
+                  </div>
+                  <div className={stage.stat}>
+                    <div className={stage.statLabel}>{t("casino.common.potentialWin")}</div>
+                    <div className={`${stage.statValue} ${d.statAccent}`}>{formatMoney(potentialWin)}</div>
+                  </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-px overflow-hidden rounded-xl border border-metal-100 bg-metal-100">
-                  <div className="bg-metal-50 px-2 py-3 text-center"><div className="mb-1 text-xs text-metal-500">{t("casino.common.winChance")}</div><div className="text-sm font-semibold tabular-nums text-metal-900">{formatPercent(locale, winChance)}</div></div>
-                  <div className="bg-metal-50 px-2 py-3 text-center"><div className="mb-1 text-xs text-metal-500">{t("casino.common.multiplier")}</div><div className="text-sm font-semibold tabular-nums text-amber-700">{formatMultiplier(locale, multiplier, 4)}</div></div>
-                  <div className="bg-metal-50 px-2 py-3 text-center"><div className="mb-1 text-xs text-metal-500">{t("casino.common.potentialWin")}</div><div className="text-sm font-semibold tabular-nums text-emerald-700">{formatMoney(Math.floor((parseFloat(betAmount) || 0) * 100 * multiplier))}</div></div>
-                </div>
-
-                <button onClick={placeBet} disabled={playing} className="btn-primary min-h-12 w-full text-base focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-600/25">
+                <button type="button" onClick={placeBet} disabled={playing} className={stage.play}>
+                  {playing ? (
+                    <span className={d.spinner} aria-hidden="true" />
+                  ) : (
+                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.9} aria-hidden="true">
+                      <rect x="3.75" y="3.75" width="16.5" height="16.5" rx="4" />
+                      <circle cx="8.5" cy="8.5" r="1.1" fill="currentColor" stroke="none" />
+                      <circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none" />
+                      <circle cx="15.5" cy="15.5" r="1.1" fill="currentColor" stroke="none" />
+                    </svg>
+                  )}
                   {playing ? t("casino.dice.rollingButton") : t("casino.dice.rollButton")}
                 </button>
               </div>
             </div>
           </div>
 
-          <div className="space-y-4">
-            <div className="card overflow-hidden p-0!">
-              <div className="flex items-center justify-between border-b border-metal-100 px-5 py-4">
-                <h2 className="text-sm font-semibold text-metal-900">{t("casino.dice.recent")}</h2>
+          <div className="mt-6 grid grid-cols-1 gap-6 @3xl:grid-cols-2 @3xl:items-start">
+            <section className="card overflow-hidden p-0!">
+              <div className="flex items-center justify-between gap-3 border-b border-metal-100 px-5 py-4">
+                <h2 className="font-heading text-sm font-semibold text-metal-900">{t("casino.dice.recent")}</h2>
+                <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-metal-50 px-2 text-xs font-semibold tabular-nums text-metal-600 ring-1 ring-inset ring-metal-100">{history.length}</span>
               </div>
               {history.length === 0 ? (
-                <p className="px-5 py-10 text-center text-sm text-metal-500">{t("casino.dice.empty")}</p>
+                <div className="flex flex-col items-center px-5 py-10 text-center">
+                  <span className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-metal-50 text-metal-400 ring-1 ring-inset ring-metal-100" aria-hidden="true">
+                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}><rect x="3.75" y="3.75" width="16.5" height="16.5" rx="4" /><circle cx="9" cy="9" r="1" fill="currentColor" stroke="none" /><circle cx="15" cy="15" r="1" fill="currentColor" stroke="none" /></svg>
+                  </span>
+                  <p className="max-w-xs text-sm text-metal-500">{t("casino.dice.empty")}</p>
+                </div>
               ) : (
-                <ul className="max-h-[36rem] divide-y divide-metal-100 overflow-y-auto">
-                  {history.map((r) => (
-                    <li key={r.id} className="flex items-center justify-between gap-3 px-5 py-3">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${r.payout_cents > 0 ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`} aria-hidden="true">
-                          {r.payout_cents > 0 ? (
-                            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}><path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>
-                          ) : (
-                            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}><path strokeLinecap="round" strokeLinejoin="round" d="M19.5 12h-15" /></svg>
-                          )}
+                <ul className="max-h-120 divide-y divide-metal-100 overflow-y-auto">
+                  {history.map((r: DiceRound) => {
+                    const rowWon = r.payout_cents > 0;
+                    const res: NonNullable<DiceRound["result"]> = r.result || {};
+                    const roll = res.roll ?? "—";
+                    return (
+                      <li key={r.id} className="flex items-center gap-3 px-5 py-3">
+                        <span
+                          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-bold tabular-nums ring-1 ring-inset ${
+                            rowWon ? "bg-emerald-50 text-emerald-700 ring-emerald-600/20" : "bg-red-50 text-red-700 ring-red-600/15"
+                          }`}
+                        >
+                          <span aria-hidden="true">{roll}</span>
+                          <span className="sr-only">{t("casino.dice.rollLabel", { value: roll })}</span>
                         </span>
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <div className="text-sm font-semibold tabular-nums text-metal-900">{formatMoney(r.stake_cents)}</div>
-                          <div className="text-xs text-metal-500">{t("casino.dice.rollLabel", { value: r.result?.roll || "—" })}</div>
+                          <div className="truncate text-xs text-metal-500">
+                            {typeof res.target === "number" ? t(res.bet_over ? "casino.dice.promptOver" : "casino.dice.promptUnder", { target: res.target }) : ""}
+                            {typeof res.multiplier === "number" ? ` · ${formatMultiplier(locale, Number(res.multiplier), 4)}` : ""}
+                          </div>
                         </div>
-                      </div>
-                      <span className={`shrink-0 text-sm font-semibold tabular-nums ${r.payout_cents > 0 ? "text-emerald-700" : "text-red-700"}`}>
-                        {r.payout_cents > 0 ? `+${formatMoney(r.payout_cents)}` : `-${formatMoney(r.stake_cents)}`}
-                      </span>
-                    </li>
-                  ))}
+                        <div className="shrink-0 text-right">
+                          <div className={`text-sm font-semibold tabular-nums ${rowWon ? "text-emerald-700" : "text-red-700"}`}>
+                            {rowWon ? `+${formatMoney(r.payout_cents)}` : `-${formatMoney(r.stake_cents)}`}
+                          </div>
+                          <div className="text-xs tabular-nums text-metal-500">{r.created_at ? timeFormat.format(new Date(r.created_at)) : ""}</div>
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
-            </div>
+            </section>
             <FairnessPanel userId={userId} game="dice" refreshKey={fairKey} />
           </div>
-        </div>
+        </>
       )}
     </div>
   );

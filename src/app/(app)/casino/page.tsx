@@ -1,109 +1,189 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney } from "@/lib/utils";
-import { useT } from "@/i18n/LanguageProvider";
+import { useLanguage, useT } from "@/i18n/LanguageProvider";
 import Reveal from "@/components/motion/Reveal";
-import styles from "./casino.module.css";
+import GameArt, { GAME_SLUGS, type GameSlug } from "./GameArt";
+import l from "./lobby.module.css";
 
-type Accent = "emerald" | "amber" | "red" | "violet" | "sky";
-
-/* Copy for each card lives in the casino dictionary; only the slug, accent and
-   icon are fixed here. */
-const GAME_META: Record<string, { accent: Accent; icon: ReactNode }> = {
-  dice: {
-    accent: "emerald",
-    icon: (
-      <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" />
-      </svg>
-    ),
-  },
-  coinflip: {
-    accent: "amber",
-    icon: (
-      <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v12m-3-2.818l.879.659c1.171.879 3.07.879 4.242 0 1.172-.879 1.172-2.303 0-3.182C13.536 12.219 12.768 12 12 12c-.725 0-1.45-.22-2.003-.659-1.106-.879-1.106-2.303 0-3.182s2.9-.879 4.006 0l.415.33M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-      </svg>
-    ),
-  },
-  mines: {
-    accent: "red",
-    icon: (
-      <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z" />
-      </svg>
-    ),
-  },
-  roulette: {
-    accent: "violet",
-    icon: (
-      <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" />
-      </svg>
-    ),
-  },
-  wheel: {
-    accent: "sky",
-    icon: (
-      <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
-        <circle cx="12" cy="12" r="9" />
-        <path strokeLinecap="round" d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4" />
-      </svg>
-    ),
-  },
+/** What a player may read about a game (RLS only returns enabled rows to players). */
+type GameRow = {
+  slug: string;
+  enabled: boolean;
+  house_edge_bps: number;
+  min_bet_cents: number;
+  max_bet_cents: number;
 };
+type Status = "loading" | "open" | "soon";
 
-/* Full class strings so Tailwind can see every one of them. */
-const ACCENTS: Record<Accent, { tile: string; chip: string; bar: string; link: string; hover: string; ring: string }> = {
-  emerald: {
-    tile: "bg-emerald-50 text-emerald-700 ring-emerald-600/15",
-    chip: "bg-emerald-50 text-emerald-800 ring-emerald-600/15",
-    bar: "bg-emerald-600",
-    link: "text-emerald-700",
-    hover: "hover:border-emerald-200",
-    ring: "focus-visible:ring-emerald-600/25",
-  },
-  amber: {
-    tile: "bg-amber-50 text-amber-700 ring-amber-600/20",
-    chip: "bg-amber-50 text-amber-800 ring-amber-600/20",
-    bar: "bg-amber-500",
-    link: "text-amber-800",
-    hover: "hover:border-amber-200",
-    ring: "focus-visible:ring-amber-600/25",
-  },
-  red: {
-    tile: "bg-red-50 text-red-700 ring-red-600/15",
-    chip: "bg-red-50 text-red-700 ring-red-600/15",
-    bar: "bg-red-600",
-    link: "text-red-700",
-    hover: "hover:border-red-200",
-    ring: "focus-visible:ring-red-600/25",
-  },
-  violet: {
-    tile: "bg-violet-50 text-violet-700 ring-violet-600/15",
-    chip: "bg-violet-50 text-violet-700 ring-violet-600/15",
-    bar: "bg-violet-600",
-    link: "text-violet-700",
-    hover: "hover:border-violet-200",
-    ring: "focus-visible:ring-violet-600/25",
-  },
-  sky: {
-    tile: "bg-sky-50 text-sky-700 ring-sky-600/15",
-    chip: "bg-sky-50 text-sky-800 ring-sky-600/15",
-    bar: "bg-sky-600",
-    link: "text-sky-700",
-    hover: "hover:border-sky-200",
-    ring: "focus-visible:ring-sky-600/25",
-  },
-};
+/** Francs without the currency, for the low end of a range ("100 – 10 000 FCFA"). */
+function francs(cents: number): string {
+  return formatMoney(cents).replace(/\s*FCFA$/, "");
+}
+
+function ShieldCheck({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
+    </svg>
+  );
+}
+
+function PlayIcon({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M8 5.6c0-.8.86-1.3 1.56-.9l9.3 5.4c.7.4.7 1.4 0 1.8l-9.3 5.4c-.7.4-1.56-.1-1.56-.9V5.6z" />
+    </svg>
+  );
+}
+
+/* Memoised: hovering one tile must not re-render the other four posters. */
+const GameTile = memo(function GameTile({
+  slug,
+  featured,
+  status,
+  rtp,
+  bets,
+  range,
+  active,
+  onActive,
+}: {
+  slug: GameSlug;
+  featured: boolean;
+  status: Status;
+  rtp: string | null;
+  bets: string | null;
+  range: string | null;
+  active: boolean;
+  onActive: (slug: GameSlug | null) => void;
+}) {
+  const t = useT();
+  const soon = status === "soon";
+  const title = t(`casino.hub.games.${slug}.title`);
+  const fact = t(`casino.hub.games.${slug}.fact`);
+  // Cinzel is wide: a long single word ("multiplicateurs") gets a smaller size instead of breaking.
+  const longWord = Math.max(...title.split(/\s+/).map((word) => word.length)) > 11;
+
+  const fair = (
+    <span className={l.fair} title={t("casino.common.provablyFair")}>
+      <ShieldCheck className="h-3.5 w-3.5" />
+      <span className="sr-only">{t("casino.common.provablyFair")}</span>
+    </span>
+  );
+  const soonChip = (
+    <span className={`${l.chip} ${l.chipSoon}`}>
+      <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6l4 2m5-2a9 9 0 11-18 0 9 9 0 0118 0z" />
+      </svg>
+      {t("casino.hub.comingSoon")}
+    </span>
+  );
+
+  const body = featured ? (
+    <>
+      <div className={l.art}>
+        <GameArt game={slug} active={active} className="absolute inset-0" />
+      </div>
+      <div className={l.scrim} aria-hidden="true" />
+      <div className={l.top}>
+        <span />
+        {fair}
+      </div>
+      <div className={l.content}>
+        <div>
+          {soon ? (
+            soonChip
+          ) : (
+            <span className={l.chip}>
+              <span className={l.chipDot} aria-hidden="true" />
+              {fact}
+            </span>
+          )}
+        </div>
+        <h3 className={`${l.ftitle} ${longWord ? l.ftitleLong : ""}`}>{title}</h3>
+        <p className={l.fdesc}>{t(`casino.hub.games.${slug}.desc`)}</p>
+        {(rtp || bets) && (
+          <div className={l.fmeta}>
+            {rtp && <span className={l.chip}>{rtp}</span>}
+            {bets && <span className={l.bets}>{bets}</span>}
+          </div>
+        )}
+        {soon ? (
+          <p className={l.soonNote}>{t("casino.hub.comingSoonNote")}</p>
+        ) : (
+          <span className={l.play}>
+            {t("casino.hub.playNow")}
+            <PlayIcon />
+          </span>
+        )}
+      </div>
+    </>
+  ) : (
+    <>
+      <div className={l.art}>
+        <GameArt game={slug} active={active} className="absolute inset-0" />
+      </div>
+      <div className={l.scrim} aria-hidden="true" />
+      <div className={l.top}>
+        {soon ? soonChip : rtp ? <span className={l.chip}>{rtp}</span> : <span />}
+        {fair}
+      </div>
+      <div className={l.content}>
+        <h3 className={`${l.title} ${longWord ? l.titleLong : ""}`}>{title}</h3>
+        <p className={l.fact}>{fact}</p>
+        {!soon && (
+          <div className={l.foot}>
+            {/* Narrow tile: the range alone shows; the "Bets" label stays for screen readers. */}
+            {bets && range && (
+              <span className={l.bets}>
+                <span className="sr-only">{bets.replace(range, "").trim()} </span>
+                {range}
+              </span>
+            )}
+            <span className={l.playDot} aria-hidden="true">
+              <PlayIcon className="h-3.5 w-3.5" />
+            </span>
+          </div>
+        )}
+      </div>
+    </>
+  );
+
+  const className = `${l.tile} ${featured ? l.featured : ""}`;
+  if (soon) {
+    // Not open yet: a plain card, not a link (the game page would only say it is unavailable).
+    return (
+      <div className={className} data-game={slug} data-soon="">
+        {body}
+      </div>
+    );
+  }
+  return (
+    <Link
+      href={`/casino/${slug}`}
+      className={className}
+      data-game={slug}
+      onMouseEnter={() => onActive(slug)}
+      onMouseLeave={() => onActive(null)}
+      onFocus={() => onActive(slug)}
+      onBlur={() => onActive(null)}
+    >
+      {body}
+    </Link>
+  );
+});
 
 export default function CasinoPage() {
   const t = useT();
+  const { locale } = useLanguage();
   const [balance, setBalance] = useState(0);
   const [stats, setStats] = useState({ totalBets: 0, totalWon: 0 });
+  // null while loading (or if the list could not be read): tiles stay plain links then.
+  const [games, setGames] = useState<Partial<Record<GameSlug, GameRow>> | null>(null);
+  const [active, setActive] = useState<GameSlug | null>(null);
 
   useEffect(() => {
     async function load() {
@@ -111,114 +191,146 @@ export default function CasinoPage() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
 
-      const [walletRes, roundsRes] = await Promise.all([
+      const [walletRes, roundsRes, gamesRes] = await Promise.all([
         supabase.from("wallets").select("balance_cents").eq("user_id", user.id).single(),
         supabase.from("casino_rounds").select("stake_cents, payout_cents").eq("user_id", user.id),
+        supabase.from("casino_games").select("slug, enabled, house_edge_bps, min_bet_cents, max_bet_cents"),
       ]);
 
       setBalance(walletRes.data?.balance_cents || 0);
       const rounds = roundsRes.data || [];
       setStats({
-        totalBets: rounds.reduce((s, r) => s + r.stake_cents, 0),
-        totalWon: rounds.reduce((s, r) => s + r.payout_cents, 0),
+        totalBets: rounds.reduce((sum, r) => sum + r.stake_cents, 0),
+        totalWon: rounds.reduce((sum, r) => sum + r.payout_cents, 0),
       });
+      if (!gamesRes.error) {
+        const map: Partial<Record<GameSlug, GameRow>> = {};
+        for (const row of (gamesRes.data || []) as GameRow[]) {
+          if ((GAME_SLUGS as string[]).includes(row.slug)) map[row.slug as GameSlug] = row;
+        }
+        setGames(map);
+      }
     }
     load();
   }, []);
 
-  const slugs = ["dice", "coinflip", "mines", "roulette", "wheel"];
+  const percent = useMemo(() => new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 }), [locale]);
+
+  const statusOf = (slug: GameSlug): Status => (games === null ? "loading" : games[slug]?.enabled ? "open" : "soon");
+  // Feature the first game that is open (dice while loading or when none is).
+  const featured: GameSlug = (games && GAME_SLUGS.find((slug) => games[slug]?.enabled)) || "dice";
+  const order: GameSlug[] = [featured, ...GAME_SLUGS.filter((slug) => slug !== featured)];
+  const anyOpen = GAME_SLUGS.some((slug) => statusOf(slug) === "open");
+
+  const facts = (slug: GameSlug) => {
+    const row = games?.[slug];
+    if (!row || !row.enabled) return { rtp: null, bets: null, range: null };
+    const range = `${francs(row.min_bet_cents)} – ${formatMoney(row.max_bet_cents)}`;
+    return {
+      range,
+      rtp: t("casino.hub.rtp", { value: percent.format((10000 - row.house_edge_bps) / 10000) }),
+      bets: t("casino.hub.betRange", { range }),
+    };
+  };
 
   // Show the honest bottom line (payouts minus stakes), not gross winnings next to a green colour.
   const net = stats.totalWon - stats.totalBets;
-  const statItems: { label: string; value: string; tone: string }[] = [
-    { label: t("casino.hub.stat.balance"), value: formatMoney(balance), tone: "text-metal-900" },
-    { label: t("casino.hub.stat.wagered"), value: formatMoney(stats.totalBets), tone: "text-metal-700" },
-    {
-      label: t("casino.hub.stat.net"),
-      value: `${net > 0 ? "+" : ""}${formatMoney(net)}`,
-      tone: net > 0 ? "text-emerald-700" : net < 0 ? "text-red-700" : "text-metal-700",
-    },
-  ];
+  const netTone = net > 0 ? "text-emerald-700" : net < 0 ? "text-red-700" : "text-metal-700";
 
   return (
     <div>
-      <div className="page-header">
+      {/* Header */}
+      <div className="mb-5 sm:mb-6">
         <span className="l-eyebrow">
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" aria-hidden="true" />
           {t("casino.hub.eyebrow")}
         </span>
-        <h1 className="mt-2">{t("casino.hub.title")}</h1>
-        <p>{t("casino.hub.subtitle")}</p>
-        <Link
-          href="/limits"
-          className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded text-sm font-medium text-emerald-700 hover:text-emerald-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-        >
-          {t("limits.nav")}
-          <span aria-hidden="true">→</span>
-        </Link>
+        <div className="mt-2 flex items-center justify-between gap-3">
+          <h1 className="font-heading text-2xl font-semibold tracking-tight text-metal-900 sm:text-3xl">{t("casino.hub.title")}</h1>
+          <Link
+            href="/limits"
+            className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-metal-200 bg-white px-4 text-sm font-semibold text-metal-700 shadow-[0_1px_2px_rgba(27,33,40,0.05)] transition-colors hover:border-emerald-600/40 hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-600/25"
+          >
+            <svg className="h-4 w-4 text-emerald-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-9.75 0h9.75" />
+            </svg>
+            {t("limits.nav")}
+          </Link>
+        </div>
+        <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-metal-500 sm:text-base">{t("casino.hub.subtitle")}</p>
       </div>
 
-      <div className="mb-8 grid grid-cols-1 gap-px overflow-hidden rounded-2xl border border-metal-100 bg-metal-100 shadow-[0_1px_2px_rgba(27,33,40,0.04),0_8px_24px_-16px_rgba(27,33,40,0.16)] sm:grid-cols-3">
-        {statItems.map((s) => (
-          <div key={s.label} className="bg-white px-6 py-5">
-            <div className="text-xs font-medium uppercase tracking-[0.14em] text-metal-500">{s.label}</div>
-            <div className={`mt-1.5 whitespace-nowrap font-heading text-2xl font-semibold tracking-tight tabular-nums ${s.tone}`}>{s.value}</div>
+      {/* Balance and the honest totals */}
+      <div className="mb-7 grid grid-cols-2 overflow-hidden rounded-2xl border border-metal-100 bg-white shadow-[0_1px_2px_rgba(27,33,40,0.04),0_8px_24px_-16px_rgba(27,33,40,0.16)] sm:grid-cols-3">
+        <div className="col-span-2 flex items-center gap-3 border-b border-metal-100 px-5 py-4 sm:col-span-1 sm:border-r sm:border-b-0">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/15" aria-hidden="true">
+            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.7}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M21 12a2.25 2.25 0 00-2.25-2.25H15a3 3 0 110-6h5.25A2.25 2.25 0 0121 6v6zm0 0v6a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 18V6a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 6m-19.5 6h19.5m-16.5 0h.008v.008H4.5V12z" />
+            </svg>
+          </span>
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-metal-500">{t("casino.hub.stat.balance")}</div>
+            <div className="mt-0.5 whitespace-nowrap font-heading text-xl font-semibold tracking-tight text-metal-900 tabular-nums sm:text-2xl">{formatMoney(balance)}</div>
           </div>
-        ))}
+        </div>
+        <div className="min-w-0 border-r border-metal-100 px-5 py-4">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-metal-500">{t("casino.hub.stat.wagered")}</div>
+          <div className="mt-0.5 whitespace-nowrap font-heading text-lg font-semibold tracking-tight text-metal-700 tabular-nums sm:text-2xl">{formatMoney(stats.totalBets)}</div>
+        </div>
+        <div className="min-w-0 px-5 py-4">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-metal-500">{t("casino.hub.stat.net")}</div>
+          <div className={`mt-0.5 whitespace-nowrap font-heading text-lg font-semibold tracking-tight tabular-nums sm:text-2xl ${netTone}`}>
+            {`${net > 0 ? "+" : ""}${formatMoney(net)}`}
+          </div>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-        {slugs.map((slug, i) => {
-          const meta = GAME_META[slug];
-          const a = ACCENTS[meta.accent];
-          return (
-            <Reveal key={slug} delay={i * 80} className="h-full">
-              <Link
-                href={`/casino/${slug}`}
-                className={`${styles.gameCard} group relative flex h-full cursor-pointer flex-col overflow-hidden rounded-2xl border border-metal-100 bg-white p-6 shadow-[0_1px_2px_rgba(27,33,40,0.04),0_8px_24px_-16px_rgba(27,33,40,0.16)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_2px_4px_rgba(27,33,40,0.05),0_20px_40px_-20px_rgba(27,33,40,0.28)] focus-visible:outline-none focus-visible:ring-4 ${a.hover} ${a.ring}`}
-              >
-                <span className={`absolute inset-x-0 top-0 h-0.75 ${a.bar} ${styles.accentBar}`} aria-hidden="true" />
-                <div className="flex items-start gap-4">
-                  <div className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl ring-1 ring-inset ${a.tile}`}>
-                    {meta.icon}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="font-heading text-lg font-semibold tracking-tight text-metal-900">{t(`casino.hub.games.${slug}.title`)}</h2>
-                      <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${a.chip}`}>
-                        <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
-                        </svg>
-                        {t("casino.common.provablyFair")}
-                      </span>
-                    </div>
-                    <p className="mt-1.5 text-sm leading-relaxed text-metal-600">{t(`casino.hub.games.${slug}.desc`)}</p>
-                  </div>
-                </div>
-                <div className="mt-6 flex items-center justify-between border-t border-metal-100 pt-4">
-                  <span className="text-xs font-medium text-metal-500">{t(`casino.hub.games.${slug}.fact`)}</span>
-                  <span className={`inline-flex items-center gap-1.5 text-sm font-semibold ${a.link}`}>
-                    {t("casino.hub.playNow")}
-                    <svg className={`h-4 w-4 ${styles.arrow}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
-                    </svg>
-                  </span>
-                </div>
-              </Link>
-            </Reveal>
-          );
-        })}
-      </div>
+      {/* Games */}
+      <section aria-labelledby="casino-games">
+        <h2 id="casino-games" className="mb-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-metal-500">
+          {t("casino.hub.allGames")}
+        </h2>
+        <ul className={l.grid}>
+          {order.map((slug, i) => {
+            const { rtp, bets, range } = facts(slug);
+            return (
+              <Reveal as="li" key={slug} delay={i * 50} className={i === 0 ? l.featuredItem : ""}>
+                <GameTile
+                  slug={slug}
+                  featured={i === 0}
+                  status={statusOf(slug)}
+                  rtp={rtp}
+                  bets={bets}
+                  range={range}
+                  active={active === slug}
+                  onActive={setActive}
+                />
+              </Reveal>
+            );
+          })}
+        </ul>
+      </section>
 
-      <Reveal delay={320} className="mt-8">
-        <div className="flex items-start gap-3 rounded-2xl border border-metal-100 bg-metal-50 px-5 py-4">
-          <svg className="mt-0.5 h-5 w-5 shrink-0 text-metal-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
-          </svg>
-          <p className="text-sm leading-relaxed text-metal-600">
-            <span className="font-semibold text-metal-800">{t("casino.hub.responsible.title")}</span>{" "}
-            {t("casino.hub.responsible.body")}
-          </p>
+      {/* Responsible play: limits are reachable from the games area (owner rule). */}
+      <Reveal delay={200} className="mt-7">
+        <div className="flex flex-col gap-4 rounded-2xl border border-metal-100 bg-white p-5 shadow-[0_1px_2px_rgba(27,33,40,0.04)] sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+          <div className="flex items-start gap-3.5">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/15" aria-hidden="true">
+              <ShieldCheck className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-metal-900">{t("casino.hub.responsible.title")}</p>
+              <p className="mt-0.5 text-sm leading-relaxed text-metal-600">{t("casino.hub.responsible.body")}</p>
+              {anyOpen && <p className="mt-2 text-xs leading-relaxed text-metal-500">{t("casino.hub.rtpNote")}</p>}
+            </div>
+          </div>
+          <Link
+            href="/limits"
+            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-metal-200 bg-white px-4 text-sm font-semibold text-metal-800 transition-colors hover:border-emerald-600/40 hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-600/25"
+          >
+            {t("limits.nav")}
+            <span aria-hidden="true">→</span>
+          </Link>
         </div>
       </Reveal>
     </div>

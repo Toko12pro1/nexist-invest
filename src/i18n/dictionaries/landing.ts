@@ -21,6 +21,19 @@ export const landing: Namespace = {
       closeMenu: "Close menu",
     },
 
+    /** Seasonal ribbon above the header (NewYearRibbon.tsx). True, generic lines only:
+        no returns, bonuses, codes or promises. Delete with the ribbon after the season. */
+    newYear: {
+      aria: "New Year 2027 message",
+      greeting: "Nexis Invest wishes you a happy New Year 2027",
+      deposits: "Deposits by MTN MoMo and Orange Money",
+      ledger: "Every franc dated and traced",
+      languages: "Available in 5 languages",
+      short: "Happy New Year!",
+      cta: "Create an account",
+      dismiss: "Close the New Year message",
+    },
+
     /** Cycle wording, shared by the machine cards and the payout example. */
     cycle: {
       daily: "every day",
@@ -312,6 +325,17 @@ export const landing: Namespace = {
       closeMenu: "Fermer le menu",
     },
 
+    newYear: {
+      aria: "Message du Nouvel An 2027",
+      greeting: "Nexis Invest vous souhaite une bonne et heureuse année 2027",
+      deposits: "Dépôts par MTN MoMo et Orange Money",
+      ledger: "Chaque franc daté et tracé",
+      languages: "Disponible en 5 langues",
+      short: "Bonne année !",
+      cta: "Créer un compte",
+      dismiss: "Fermer le message du Nouvel An",
+    },
+
     cycle: {
       daily: "chaque jour",
       every: "tous les {days} jours",
@@ -599,6 +623,17 @@ export const landing: Namespace = {
       navMobile: "Móvil",
       openMenu: "Abrir el menú",
       closeMenu: "Cerrar el menú",
+    },
+
+    newYear: {
+      aria: "Mensaje de Año Nuevo 2027",
+      greeting: "Nexis Invest le desea un feliz Año Nuevo 2027",
+      deposits: "Depósitos por MTN MoMo y Orange Money",
+      ledger: "Cada franco fechado y trazado",
+      languages: "Disponible en 5 idiomas",
+      short: "¡Feliz Año Nuevo!",
+      cta: "Crear una cuenta",
+      dismiss: "Cerrar el mensaje de Año Nuevo",
     },
 
     cycle: {
@@ -890,6 +925,17 @@ export const landing: Namespace = {
       closeMenu: "Menü schließen",
     },
 
+    newYear: {
+      aria: "Neujahrsgruß 2027",
+      greeting: "Nexis Invest wünscht Ihnen ein frohes neues Jahr 2027",
+      deposits: "Einzahlungen per MTN MoMo und Orange Money",
+      ledger: "Jeder Franc datiert und belegt",
+      languages: "In 5 Sprachen verfügbar",
+      short: "Frohes neues Jahr!",
+      cta: "Konto erstellen",
+      dismiss: "Neujahrsgruß schließen",
+    },
+
     cycle: {
       daily: "jeden Tag",
       every: "alle {days} Tage",
@@ -1177,6 +1223,17 @@ export const landing: Namespace = {
       navMobile: "Mobile",
       openMenu: "Apri il menu",
       closeMenu: "Chiudi il menu",
+    },
+
+    newYear: {
+      aria: "Messaggio di Capodanno 2027",
+      greeting: "Nexis Invest le augura un felice Anno Nuovo 2027",
+      deposits: "Depositi con MTN MoMo e Orange Money",
+      ledger: "Ogni franco datato e tracciato",
+      languages: "Disponibile in 5 lingue",
+      short: "Buon anno!",
+      cta: "Crea un conto",
+      dismiss: "Chiudi il messaggio di Capodanno",
     },
 
     cycle: {

@@ -64,8 +64,9 @@ export const metadata: Metadata = {
   },
 };
 
-// Light by default (the logged-in app and admin are light only). Public pages export
-// PUBLIC_VIEWPORT, which adds the dark value for visitors whose system is dark.
+// Light by default (the admin panel is light only). Public pages export PUBLIC_VIEWPORT,
+// which adds the dark value for visitors whose system is dark; in the logged-in app the
+// sidebar ThemeToggle sets the colour of the theme shown once it hydrates.
 export const viewport: Viewport = {
   themeColor: THEME_COLOR.light,
   // Lets content run under the iPhone notch/home-indicator safe areas so
@@ -76,7 +77,8 @@ export const viewport: Viewport = {
 /* Runs in <head> before first paint, so the page never flashes the wrong theme.
    Choice: localStorage "nexis.theme" = "light" | "dark" | "system" (default), resolved
    to <html data-theme="light|dark">. A ?theme=light|dark|system link saves that choice.
-   Dark styles only apply inside .theme-public (landing, auth, legal, markets). */
+   Dark styles only apply inside .theme-public (landing, auth, legal, markets) and
+   .theme-app (the logged-in app); the admin panel stays light. */
 const THEME_SCRIPT = `(function(){var d=document.documentElement;try{var k="nexis.theme",m=/[?&]theme=(light|dark|system)\\b/.exec(location.search),p=m?m[1]:localStorage.getItem(k);if(m){try{localStorage.setItem(k,p)}catch(e){}}if(p!=="light"&&p!=="dark"){p=window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}d.setAttribute("data-theme",p)}catch(e){d.setAttribute("data-theme","light")}})();`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {

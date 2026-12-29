@@ -1,19 +1,193 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
-import Link from "next/link";
+import { useEffect, useId, useMemo, useState, useCallback, type CSSProperties } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney } from "@/lib/utils";
 import { useLanguage } from "@/i18n/LanguageProvider";
 import { casinoError } from "../errors";
 import FairnessPanel from "../FairnessPanel";
-import { formatPercent } from "../format";
-import styles from "../casino.module.css";
+import GameHeader from "../GameHeader";
+import { formatMultiplier, formatPercent } from "../format";
+import stage from "../stage.module.css";
+import c from "./coinflip.module.css";
 
 const QUICK_AMOUNTS = [500, 1000, 5000, 25000];
 
+/** Display only: time the coin takes to land once the server has answered. */
+const LAND_MS = 1200;
+
+type Side = "heads" | "tails";
+
+type CoinRound = {
+  id: string;
+  stake_cents: number;
+  payout_cents: number;
+  created_at: string;
+  result: { side?: string; choice?: string; multiplier?: number } | null;
+};
+
+/** Win burst: angle, extra distance, delay and colour of each spark. */
+const SPARKS = Array.from({ length: 14 }, (_: unknown, i: number) => ({
+  a: `${i * (360 / 14) + (i % 2 ? 6 : 0)}deg`,
+  r: `${i % 3 === 0 ? 3 : i % 3 === 1 ? 2.25 : 1.75}rem`,
+  d: `${(i % 4) * 0.03}s`,
+  k: i % 3 === 2 ? "#6ee7b7" : i % 2 ? "#fff7d6" : "#fcd34d",
+}));
+
+function prefersReducedMotion(): boolean {
+  return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+/** Display only: counts a win up from 0 over ~600 ms (instant with reduced motion). */
+function useCountUp(target: number, run: boolean, key: number): number {
+  const [value, setValue] = useState(target);
+  useEffect(() => {
+    if (!run || prefersReducedMotion()) { setValue(target); return; }
+    let frame = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - start) / 600);
+      setValue(Math.round(target * (1 - Math.pow(1 - p, 3))));
+      if (p < 1) frame = window.requestAnimationFrame(tick);
+    };
+    frame = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(frame);
+  }, [target, run, key]);
+  return value;
+}
+
+/** A short buzz on a win, where the phone supports it. */
+function buzz() {
+  try {
+    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") navigator.vibrate(30);
+  } catch {
+    // Not supported: nothing to do.
+  }
+}
+
+/** Whole francs without the currency suffix, for the quick-amount chips ("1 000"). */
+function francs(value: number): string {
+  return formatMoney(value * 100).replace(/\s*FCFA$/, "");
+}
+
+const RIM_RINGS = (tone: { dark: string; light: string }) => (
+  <>
+    <circle cx="100" cy="100" r="97.6" fill="none" stroke={tone.dark} strokeWidth="4" strokeDasharray="1.4 2.25" />
+    <circle cx="100" cy="100" r="87.6" fill="none" stroke={tone.dark} strokeWidth="1.2" />
+    <circle cx="100" cy="100" r="86.4" fill="none" stroke={tone.light} strokeWidth="0.9" />
+    <circle cx="100.6" cy="100.6" r="79" fill="none" stroke={tone.dark} strokeWidth="3.6" strokeDasharray="0.01 8.263" strokeLinecap="round" />
+    <circle cx="99.6" cy="99.6" r="79" fill="none" stroke={tone.light} strokeWidth="2.2" strokeDasharray="0.01 8.263" strokeLinecap="round" />
+  </>
+);
+
+/** Heads: gold, embossed Nexis "N" monogram. */
+function HeadsArt({ id }: { id: string }) {
+  return (
+    <svg viewBox="0 0 200 200" aria-hidden="true">
+      <defs>
+        <linearGradient id={`${id}-hrim`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#fff3c4" />
+          <stop offset="0.45" stopColor="#e3ab3e" />
+          <stop offset="1" stopColor="#8a5c16" />
+        </linearGradient>
+        <linearGradient id={`${id}-hn`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#fffaea" />
+          <stop offset="0.5" stopColor="#f3c95f" />
+          <stop offset="1" stopColor="#a8741f" />
+        </linearGradient>
+        <path id={`${id}-htop`} d="M 36 100 A 64 64 0 0 1 164 100" />
+        <path id={`${id}-hbot`} d="M 29 100 A 71 71 0 0 0 171 100" />
+      </defs>
+      <circle cx="100" cy="100" r="92.6" fill="none" stroke={`url(#${id}-hrim)`} strokeWidth="10" />
+      {RIM_RINGS({ dark: "rgb(96 60 12 / 0.5)", light: "rgb(255 248 220 / 0.6)" })}
+      <text className="font-display" fontSize="13" fontWeight="700" letterSpacing="5" textAnchor="middle" fill="rgb(104 66 12 / 0.7)">
+        <textPath href={`#${id}-htop`} startOffset="50%">NEXIS</textPath>
+      </text>
+      <text className="font-display" fontSize="10" fontWeight="700" letterSpacing="4" textAnchor="middle" fill="rgb(104 66 12 / 0.6)">
+        <textPath href={`#${id}-hbot`} startOffset="50%">INVEST</textPath>
+      </text>
+      <g className="font-display" fontSize="88" fontWeight="700" textAnchor="middle">
+        <text x="102.4" y="133.4" fill="rgb(78 46 6 / 0.72)">N</text>
+        <text x="98.6" y="128.8" fill="rgb(255 251 236 / 0.95)">N</text>
+        <text x="100" y="130.2" fill={`url(#${id}-hn)`} stroke="rgb(150 100 25 / 0.35)" strokeWidth="0.6">N</text>
+      </g>
+    </svg>
+  );
+}
+
+/** Tails: silver, a radiant sun with an emerald heart (the platform's energy theme). */
+function TailsArt({ id }: { id: string }) {
+  const rays = Array.from({ length: 16 }, (_: unknown, i: number) => i);
+  const ray = (i: number) => (i % 2 === 0 ? "100,35 105.4,66 94.6,66" : "100,46 103.6,66 96.4,66");
+  return (
+    <svg viewBox="0 0 200 200" aria-hidden="true">
+      <defs>
+        <linearGradient id={`${id}-trim`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#ffffff" />
+          <stop offset="0.45" stopColor="#c3ccd5" />
+          <stop offset="1" stopColor="#56606c" />
+        </linearGradient>
+        <linearGradient id={`${id}-tray`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#ffffff" />
+          <stop offset="0.6" stopColor="#dde3e9" />
+          <stop offset="1" stopColor="#a3adb8" />
+        </linearGradient>
+        <radialGradient id={`${id}-gem`} cx="0.38" cy="0.32" r="0.75">
+          <stop offset="0" stopColor="#d1fae5" />
+          <stop offset="0.32" stopColor="#34d399" />
+          <stop offset="0.7" stopColor="#059669" />
+          <stop offset="1" stopColor="#064e3b" />
+        </radialGradient>
+      </defs>
+      <circle cx="100" cy="100" r="92.6" fill="none" stroke={`url(#${id}-trim)`} strokeWidth="10" />
+      {RIM_RINGS({ dark: "rgb(40 48 58 / 0.42)", light: "rgb(255 255 255 / 0.75)" })}
+      <g>
+        {rays.map((i: number) => (
+          <polygon key={`s${i}`} points={ray(i)} transform={`translate(1.2 1.6) rotate(${i * 22.5} 100 100)`} fill="rgb(30 38 48 / 0.45)" />
+        ))}
+        {rays.map((i: number) => (
+          <polygon key={`h${i}`} points={ray(i)} transform={`translate(-0.8 -0.8) rotate(${i * 22.5} 100 100)`} fill="rgb(255 255 255 / 0.85)" />
+        ))}
+        {rays.map((i: number) => (
+          <polygon key={`m${i}`} points={ray(i)} transform={`rotate(${i * 22.5} 100 100)`} fill={`url(#${id}-tray)`} />
+        ))}
+      </g>
+      <circle cx="101.2" cy="101.6" r="28" fill="rgb(30 38 48 / 0.4)" />
+      <circle cx="100" cy="100" r="28" fill={`url(#${id}-tray)`} stroke="rgb(255 255 255 / 0.8)" strokeWidth="1" />
+      <circle cx="100" cy="100" r="21.5" fill="rgb(20 28 36 / 0.35)" />
+      <circle cx="100" cy="100" r="20.5" fill={`url(#${id}-gem)`} />
+      <ellipse cx="93" cy="92" rx="8" ry="4.6" transform="rotate(-32 93 92)" fill="rgb(255 255 255 / 0.5)" />
+    </svg>
+  );
+}
+
+/** Small coin for picks, the results strip and the history list. Decorative. */
+function MiniCoin({ side, className = "", style }: { side: Side; className?: string; style?: CSSProperties }) {
+  return (
+    <span className={`${c.mini} ${side === "heads" ? c.miniHeads : c.miniTails} ${className}`} style={style} aria-hidden="true">
+      <svg viewBox="0 0 40 40">
+        {side === "heads" ? (
+          <g className="font-display" fontSize="21" fontWeight="700" textAnchor="middle">
+            <text x="20.7" y="28.4" fill="rgb(255 250 232 / 0.75)">N</text>
+            <text x="20" y="27.6" fill="#7a4d0c">N</text>
+          </g>
+        ) : (
+          <g>
+            {Array.from({ length: 8 }, (_: unknown, i: number) => (
+              <polygon key={i} points="20,5.5 22,12.5 18,12.5" transform={`rotate(${i * 45} 20 20)`} fill="#56616d" />
+            ))}
+            <circle cx="20" cy="20" r="6.6" fill="#10b981" stroke="#065f46" strokeWidth="0.9" />
+            <circle cx="18.2" cy="18.1" r="1.9" fill="rgb(255 255 255 / 0.55)" />
+          </g>
+        )}
+      </svg>
+    </span>
+  );
+}
+
 export default function CoinFlipPage() {
   const { t, locale } = useLanguage();
+  const artId = useId().replace(/:/g, "");
   const [balance, setBalance] = useState(0);
   const [userId, setUserId] = useState("");
   const [gameId, setGameId] = useState("");
@@ -21,12 +195,17 @@ export default function CoinFlipPage() {
   const [maxBet, setMaxBet] = useState(10000);
   const [houseEdgeBps, setHouseEdgeBps] = useState(200);
   const [betAmount, setBetAmount] = useState("");
-  const [choice, setChoice] = useState<"heads" | "tails">("heads");
+  const [choice, setChoice] = useState<Side>("heads");
   const [playing, setPlaying] = useState(false);
   const [result, setResult] = useState<{ side: string; won: boolean; payout: number } | null>(null);
-  const [history, setHistory] = useState<any[]>([]);
+  const [history, setHistory] = useState<CoinRound[]>([]);
   const [error, setError] = useState("");
   const [animating, setAnimating] = useState(false);
+  // Display only: the side the server returned, so the coin can start landing on it
+  // while the result text waits for the landing to finish.
+  const [landing, setLanding] = useState<Side | null>(null);
+  // Display only: counts settled rounds so the win effects replay each time.
+  const [round, setRound] = useState(0);
   // Bumped after each bet so the fairness panel shows the next nonce.
   const [fairKey, setFairKey] = useState(0);
 
@@ -67,6 +246,7 @@ export default function CoinFlipPage() {
 
     setPlaying(true);
     setAnimating(true);
+    setLanding(null);
     const supabase = createClient();
     // Outcomes come from the committed seed pair (FairnessPanel); the server
     // only validates this argument, which older clients still send.
@@ -83,11 +263,14 @@ export default function CoinFlipPage() {
     if (rpcError) { setError(casinoError(t, rpcError)); setPlaying(false); setAnimating(false); return; }
     setFairKey((k: number) => k + 1);
 
-    setTimeout(() => {
-      setAnimating(false);
-      setResult({ side: data.side, won: data.won, payout: data.payout });
-      setPlaying(false);
-    }, 1200);
+    // The coin lands on the server's side, then the result (and the new balance) shows.
+    setLanding(data.side === "tails" ? "tails" : "heads");
+    await new Promise<void>((resolve) => window.setTimeout(resolve, prefersReducedMotion() ? 0 : LAND_MS));
+    setAnimating(false);
+    setResult({ side: data.side, won: data.won, payout: data.payout });
+    setRound((n: number) => n + 1);
+    setPlaying(false);
+    if (data.won) buzz();
 
     const walletRes = await supabase.from("wallets").select("balance_cents").eq("user_id", userId).single();
     if (walletRes.data) setBalance(walletRes.data.balance_cents);
@@ -99,204 +282,274 @@ export default function CoinFlipPage() {
   // Same formula as play_coinflip: 2 × (1 − house edge).
   const coinMultiplier = 2 * ((10000 - houseEdgeBps) / 10000);
 
-  // Visual state of the 3D coin: spinning while waiting, then settling on the server's side.
-  const coinMotion = animating
-    ? styles.coinSpin
-    : result
-      ? result.side === "heads" ? styles.coinLandHeads : styles.coinLandTails
-      : choice === "tails" ? styles.coinShowTails : "";
-  const liftMotion = animating ? styles.coinLift : result ? styles.coinDrop : "";
+  /** ½ and ×2: adjust the typed stake, kept inside the game's bet range. */
+  function scaleBet(factor: number) {
+    const current = Math.floor(parseFloat(betAmount)) || 0;
+    const min = Math.ceil(minBet / 100);
+    const max = Math.floor(maxBet / 100);
+    const next = current <= 0 ? min : Math.min(max, Math.max(min, Math.floor(current * factor)));
+    setBetAmount(String(next));
+  }
+
+  const timeFormat = useMemo(() => new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }), [locale]);
+
+  // Visual state of the 3D coin: tossed while waiting, landing on the server's side, resting.
+  const finalSide: Side | null = landing ?? (result ? (result.side === "tails" ? "tails" : "heads") : null);
+  const phase: "idle" | "toss" | "land" = animating ? (landing ? "land" : "toss") : result ? "land" : "idle";
+  const won = !animating && !!result?.won;
+  const coinStyle = {
+    "--rest": choice === "tails" ? "180deg" : "0deg",
+    "--from": choice === "tails" ? "180deg" : "0deg",
+    // Six half-turns for heads, seven for tails.
+    "--to": finalSide === "tails" ? "1260deg" : "1080deg",
+  } as CSSProperties;
+
+  const potentialWin = Math.floor((parseFloat(betAmount) || 0) * 100 * coinMultiplier);
+  const sideLabel = (side: string) => t(`casino.coinflip.side.${side === "tails" ? "tails" : "heads"}`);
+  const resultText = result
+    ? result.won
+      ? t("casino.coinflip.resultWin", { side: sideLabel(result.side), amount: formatMoney(result.payout) })
+      : t("casino.coinflip.resultLose", { side: sideLabel(result.side) })
+    : "";
+  const announcement = animating ? t("casino.coinflip.flipping") : resultText;
+  const countedPayout = useCountUp(result?.payout ?? 0, won, round);
+
+  const strip = history.slice(0, 10);
 
   return (
-    <div>
-      <div className="mb-6 flex flex-wrap items-center gap-3 sm:gap-4">
-        <Link
-          href="/casino"
-          aria-label={t("casino.common.backToCasino")}
-          className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-metal-200 bg-white text-metal-600 shadow-sm transition hover:border-metal-300 hover:text-metal-900 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-500/25"
-        >
-          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" /></svg>
-        </Link>
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20">
-          <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} aria-hidden="true">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v12m-3-2.818l.879.659c1.171.879 3.07.879 4.242 0 1.172-.879 1.172-2.303 0-3.182C13.536 12.219 12.768 12 12 12c-.725 0-1.45-.22-2.003-.659-1.106-.879-1.106-2.303 0-3.182s2.9-.879 4.006 0l.415.33M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-        </div>
-        <div className="min-w-0 flex-1">
-          <h1 className="font-heading text-xl font-semibold tracking-tight text-metal-900">{t("casino.coinflip.title")}</h1>
-          <p className="text-sm text-metal-500">{t("casino.coinflip.subtitle")}</p>
-        </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-600/20">
-          <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden="true" />
-          {t("casino.common.provablyFair")}
-        </span>
-      </div>
+    <div className="@container">
+      <GameHeader game="coinflip" title={t("casino.coinflip.title")} subtitle={t("casino.coinflip.subtitle")} playing={playing} />
 
       {!gameId ? (
         <div className="card max-w-lg"><p className="py-8 text-center text-sm text-metal-500">{t("casino.common.unavailable")}</p></div>
       ) : (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:gap-8">
-          <div className="lg:col-span-2">
-            <div className="card">
-              <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-                <h2 className="font-heading text-lg font-semibold text-metal-900">{t("casino.common.placeBet")}</h2>
-                <div className="rounded-full border border-metal-100 bg-metal-50 px-3 py-1.5 text-sm text-metal-500">
-                  {t("common.money.balance")} <span className="ml-1 font-semibold tabular-nums text-metal-900">{formatMoney(balance)}</span>
+        <>
+          <div className={stage.console} data-game="coinflip">
+            <div className={`${c.grid} @4xl:grid-cols-[minmax(0,1fr)_22rem]`}>
+              {/* ---------- Stage ---------- */}
+              <section className={`${stage.stage} ${c.stage}`} aria-label={t("casino.coinflip.title")}>
+                <div className={c.ambient} aria-hidden="true" />
+                {won && <div key={`flash-${round}`} className={c.flash} aria-hidden="true" />}
+                {!animating && result && !result.won && <div key={`lflash-${round}`} className={c.loseFlash} aria-hidden="true" />}
+
+                <p className="sr-only" aria-live="polite">{announcement}</p>
+
+                <div className={c.topRow}>
+                  <ol className={c.strip} aria-label={t("casino.coinflip.lastResults")}>
+                    {strip.map((r: CoinRound, i: number) => {
+                      const side: Side = r.result?.side === "tails" ? "tails" : "heads";
+                      return (
+                        <li
+                          key={r.id}
+                          className={`${c.stripItem} ${r.payout_cents > 0 ? c.stripWin : c.stripLose} ${i === 0 && round > 0 ? c.stripNew : ""}`}
+                        >
+                          <MiniCoin side={side} style={{ "--m": "1.5rem" } as CSSProperties} />
+                          <span className="sr-only">{sideLabel(side)}</span>
+                        </li>
+                      );
+                    })}
+                    {Array.from({ length: Math.max(0, 10 - strip.length) }, (_: unknown, i: number) => (
+                      <li key={`ghost-${i}`} className={c.ghost} aria-hidden="true" />
+                    ))}
+                  </ol>
                 </div>
-              </div>
 
-              {error && <div role="alert" className={`mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700 ${styles.pop}`}>{error}</div>}
-
-              {/* Stage: 3D coin */}
-              <div className="mb-6 flex flex-col items-center rounded-2xl border border-metal-100 bg-linear-to-b from-metal-50 to-white px-5 pb-6 pt-8">
-                <div className={`${styles.coinScene} relative`} aria-hidden="true">
-                  <div className={liftMotion}>
-                    <div className="h-36 w-36">
-                      <div className={`${styles.coin} ${coinMotion}`}>
-                        <div className={`${styles.coinFace} ${styles.faceHeads}`}>
-                          <span className="font-heading text-5xl font-bold leading-none text-amber-900">{t("casino.coinflip.initial.heads")}</span>
-                          <span className="mt-1 text-[10px] font-semibold uppercase tracking-[0.24em] text-amber-900/80">{t("casino.coinflip.side.heads")}</span>
-                        </div>
-                        <div className={`${styles.coinFace} ${styles.coinBack} ${styles.faceTails}`}>
-                          <span className="font-heading text-5xl font-bold leading-none text-metal-800">{t("casino.coinflip.initial.tails")}</span>
-                          <span className="mt-1 text-[10px] font-semibold uppercase tracking-[0.24em] text-metal-700">{t("casino.coinflip.side.tails")}</span>
-                        </div>
-                      </div>
+                <div className={c.arena} aria-hidden="true">
+                  <div className={c.pedestal} />
+                  <div className={`${c.halo} ${won ? c.haloOn : ""}`} />
+                  <div className={`${c.landGlow} ${phase === "land" ? c.glowLand : ""}`} />
+                  <div className={`${c.shadow} ${phase === "toss" ? c.shadowToss : phase === "land" ? c.shadowLand : ""}`} />
+                  <div className={`${c.lift} ${phase === "toss" ? c.liftToss : phase === "land" ? c.liftLand : ""}`}>
+                    <div
+                      className={`${c.coin} ${phase === "toss" ? c.coinSpin : phase === "land" ? c.coinLand : c.coinIdle}`}
+                      style={coinStyle}
+                    >
+                      <div className={`${c.face} ${c.heads}`}><HeadsArt id={artId} /></div>
+                      <span className={`${c.edge} ${c.edgeGold}`} style={{ transform: "translateZ(calc(var(--half) * 0.6))" }} />
+                      <span className={`${c.edge} ${c.edgeGold}`} style={{ transform: "translateZ(calc(var(--half) * 0.25))" }} />
+                      <span className={`${c.edge} ${c.edgeMix}`} style={{ transform: "translateZ(0)" }} />
+                      <span className={`${c.edge} ${c.edgeSilver}`} style={{ transform: "translateZ(calc(var(--half) * -0.25))" }} />
+                      <span className={`${c.edge} ${c.edgeSilver}`} style={{ transform: "translateZ(calc(var(--half) * -0.6))" }} />
+                      <div className={`${c.face} ${c.tails}`}><TailsArt id={artId} /></div>
                     </div>
                   </div>
-                  <div className={`mx-auto mt-5 h-3 w-24 rounded-[50%] bg-metal-900/20 blur-[3px] ${styles.coinShadow} ${animating ? styles.coinShadowLift : ""}`} />
-                </div>
-
-                <div className="mt-5 flex min-h-10 items-center justify-center text-center" aria-live="polite">
-                  {animating ? (
-                    <span className="text-sm font-medium text-metal-500">{t("casino.coinflip.flipping")}</span>
-                  ) : result ? (
-                    <span
-                      className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold ring-1 ring-inset ${styles.pop} ${
-                        result.won ? "bg-emerald-50 text-emerald-800 ring-emerald-600/20" : "bg-red-50 text-red-700 ring-red-600/15"
-                      }`}
-                    >
-                      {result.won
-                        ? t("casino.coinflip.resultWin", {
-                            side: t(`casino.coinflip.side.${result.side}`),
-                            amount: formatMoney(result.payout),
-                          })
-                        : t("casino.coinflip.resultLose", { side: t(`casino.coinflip.side.${result.side}`) })}
-                    </span>
-                  ) : (
-                    <span className="text-sm text-metal-500">{t("casino.coinflip.pickedPrefix")} <span className="font-semibold capitalize text-metal-800">{t(`casino.coinflip.side.${choice}`)}</span></span>
+                  {won && <span key={`mult-${round}`} className={c.multPop}>{formatMultiplier(locale, coinMultiplier)}</span>}
+                  {won && (
+                    <div key={`burst-${round}`} className={c.burst}>
+                      <span className={c.ring} />
+                      {SPARKS.map((s: { a: string; r: string; d: string; k: string }, i: number) => (
+                        <span key={i} className={c.spark} style={{ "--a": s.a, "--r": s.r, "--d": s.d, "--k": s.k } as CSSProperties} />
+                      ))}
+                    </div>
                   )}
                 </div>
-              </div>
 
-              <div className="space-y-6">
-                <div>
-                  <label htmlFor="coin-bet" className="label">{t("casino.common.betAmount")}</label>
-                  <div className="relative">
-                    <input id="coin-bet" type="number" inputMode="numeric" min="100" step="100" value={betAmount} onChange={(e) => setBetAmount(e.target.value)} className="input-field min-h-12 pr-16 tabular-nums" placeholder="0" />
-                    <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-sm font-medium text-metal-500">FCFA</span>
-                  </div>
-                  <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                    {QUICK_AMOUNTS.map((v) => (
-                      <button
-                        key={v}
-                        type="button"
-                        onClick={() => setBetAmount(String(v))}
-                        className={`min-h-11 cursor-pointer rounded-lg border px-3 text-sm font-medium tabular-nums transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-500/25 ${
-                          betAmount === String(v)
-                            ? "border-amber-300 bg-amber-50 text-amber-900"
-                            : "border-metal-200 bg-white text-metal-700 hover:border-metal-300 hover:bg-metal-50"
-                        }`}
-                      >
-                        {formatMoney(v * 100)}
-                      </button>
-                    ))}
-                  </div>
+                <div className={c.status} aria-hidden="true">
+                  {animating ? (
+                    <span className={c.flipping}>{t("casino.coinflip.flipping")}</span>
+                  ) : result ? (
+                    <span key={`res-${round}`} className={`${result.won ? stage.win : stage.lose} ${c.resultPill} ${c.pop}`}>
+                      <MiniCoin side={result.side === "tails" ? "tails" : "heads"} style={{ "--m": "1.375rem" } as CSSProperties} />
+                      {result.won
+                        ? t("casino.coinflip.resultWin", { side: sideLabel(result.side), amount: formatMoney(countedPayout) })
+                        : resultText}
+                    </span>
+                  ) : (
+                    <span className={c.picked}>
+                      <MiniCoin side={choice} style={{ "--m": "1.5rem" } as CSSProperties} />
+                      {t("casino.coinflip.pickedPrefix")} <strong>{sideLabel(choice)}</strong>
+                    </span>
+                  )}
                 </div>
+              </section>
+
+              {/* ---------- Controls ---------- */}
+              <div className={`${stage.panel} ${c.controls}`}>
+                {error && <div role="alert" className={`${stage.error} ${c.pop}`}>{error}</div>}
 
                 <div>
-                  <span className="label">{t("casino.coinflip.yourPick")}</span>
-                  <div role="group" aria-label={t("casino.coinflip.yourPick")} className="grid grid-cols-2 gap-3">
-                    {(["heads", "tails"] as const).map((side) => {
+                  <span className={`${c.lbl} mb-2`} id="coin-pick-label">{t("casino.coinflip.yourPick")}</span>
+                  <div role="group" aria-labelledby="coin-pick-label" className={c.picks}>
+                    {(["heads", "tails"] as const).map((side: Side) => {
                       const active = choice === side;
                       return (
                         <button
                           key={side}
                           type="button"
                           aria-pressed={active}
+                          disabled={playing}
                           onClick={() => setChoice(side)}
-                          className={`flex min-h-16 cursor-pointer items-center justify-center gap-3 rounded-xl border px-4 py-3 font-heading text-base font-semibold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-500/25 ${
-                            active
-                              ? "border-amber-300 bg-amber-50 text-metal-900 shadow-sm ring-4 ring-amber-500/10"
-                              : "border-metal-200 bg-white text-metal-600 hover:border-metal-300 hover:bg-metal-50 hover:text-metal-900"
-                          }`}
+                          className={`${c.pick} ${active ? c.pickActive : ""}`}
                         >
-                          <span
-                            className={`flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold ${side === "heads" ? `${styles.faceHeads} ${styles.coinChip} text-amber-900` : `${styles.faceTails} ${styles.coinChip} text-metal-800`}`}
-                            aria-hidden="true"
-                          >
-                            {side === "heads" ? t("casino.coinflip.initial.heads") : t("casino.coinflip.initial.tails")}
+                          <MiniCoin side={side} className={c.pickCoin} />
+                          <span className={c.pickText}>
+                            <span className={c.pickName}>{sideLabel(side)}</span>
+                            <span className={c.pickMeta}>{formatMultiplier(locale, coinMultiplier)}</span>
                           </span>
-                          {side === "heads" ? t("casino.coinflip.side.heads") : t("casino.coinflip.side.tails")}
+                          {active && (
+                            <span className={c.pickCheck} aria-hidden="true">
+                              <svg className="h-2.5 w-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={4}><path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>
+                            </span>
+                          )}
                         </button>
                       );
                     })}
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-metal-100 bg-metal-100">
-                  <div className="bg-metal-50 px-2 py-3 text-center"><div className="mb-1 text-xs text-metal-500">{t("casino.common.winChance")}</div><div className="text-sm font-semibold tabular-nums text-metal-900">{formatPercent(locale, 50)}</div></div>
-                  <div className="bg-metal-50 px-2 py-3 text-center"><div className="mb-1 text-xs text-metal-500">{t("casino.common.potentialWin")}</div><div className="text-sm font-semibold tabular-nums text-emerald-700">{formatMoney(Math.floor((parseFloat(betAmount) || 0) * 100 * coinMultiplier))}</div></div>
+                <div>
+                  <div className={c.labelRow}>
+                    <label htmlFor="coin-bet" className={c.lbl}>{t("casino.common.betAmount")}</label>
+                    <span className={c.balance}>
+                      <span className={c.balanceDot} aria-hidden="true" />
+                      {t("common.money.balance")} <strong>{formatMoney(balance)}</strong>
+                    </span>
+                  </div>
+                  <div className={c.betField}>
+                    <input
+                      id="coin-bet"
+                      type="number"
+                      inputMode="numeric"
+                      min="100"
+                      step="100"
+                      value={betAmount}
+                      onChange={(e) => setBetAmount(e.target.value)}
+                      className={`${stage.field} ${c.betInput}`}
+                      placeholder="0"
+                    />
+                    <span className={c.suffix} aria-hidden="true">FCFA</span>
+                    <div className={c.adjust}>
+                      <button type="button" className={c.adjustBtn} onClick={() => scaleBet(0.5)} disabled={playing} aria-label={t("casino.coinflip.halve")}>½</button>
+                      <button type="button" className={c.adjustBtn} onClick={() => scaleBet(2)} disabled={playing} aria-label={t("casino.coinflip.double")}>×2</button>
+                    </div>
+                  </div>
+                  <div className={c.chips}>
+                    {QUICK_AMOUNTS.map((v: number) => (
+                      <button
+                        key={v}
+                        type="button"
+                        onClick={() => setBetAmount(String(v))}
+                        disabled={playing}
+                        aria-label={formatMoney(v * 100)}
+                        aria-pressed={betAmount === String(v)}
+                        className={`${stage.chip} ${betAmount === String(v) ? stage.chipActive : ""}`}
+                      >
+                        {francs(v)}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
-                <button
-                  onClick={placeBet}
-                  disabled={playing}
-                  className="btn-gold min-h-12 w-full text-base focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-500/30 disabled:cursor-not-allowed disabled:opacity-60"
-                >
+                <div className={stage.stats}>
+                  <div className={stage.stat}>
+                    <div className={stage.statLabel}>{t("casino.common.winChance")}</div>
+                    <div className={stage.statValue}>{formatPercent(locale, 50)}</div>
+                  </div>
+                  <div className={stage.stat}>
+                    <div className={stage.statLabel}>{t("casino.common.multiplier")}</div>
+                    <div className={`${stage.statValue} ${c.statGold}`}>{formatMultiplier(locale, coinMultiplier, 4)}</div>
+                  </div>
+                  <div className={stage.stat}>
+                    <div className={stage.statLabel}>{t("casino.common.potentialWin")}</div>
+                    <div className={`${stage.statValue} ${c.statAccent}`}>{formatMoney(potentialWin)}</div>
+                  </div>
+                </div>
+
+                <button type="button" onClick={placeBet} disabled={playing} className={stage.play}>
+                  {playing ? (
+                    <span className={c.spinner} aria-hidden="true" />
+                  ) : (
+                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.9} aria-hidden="true">
+                      <ellipse cx="12" cy="12" rx="8.25" ry="8.25" />
+                      <ellipse cx="12" cy="12" rx="4.5" ry="4.5" />
+                    </svg>
+                  )}
                   {playing ? t("casino.coinflip.flipping") : t("casino.coinflip.flipButton")}
                 </button>
               </div>
             </div>
           </div>
 
-          <div className="space-y-4">
-            <div className="card overflow-hidden p-0!">
-              <div className="border-b border-metal-100 px-5 py-4">
-                <h2 className="text-sm font-semibold text-metal-900">{t("casino.coinflip.recent")}</h2>
+          <div className="mt-6 grid grid-cols-1 gap-6 @3xl:grid-cols-2 @3xl:items-start">
+            <section className="card overflow-hidden p-0!">
+              <div className="flex items-center justify-between gap-3 border-b border-metal-100 px-5 py-4">
+                <h2 className="font-heading text-sm font-semibold text-metal-900">{t("casino.coinflip.recent")}</h2>
+                <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-metal-50 px-2 text-xs font-semibold tabular-nums text-metal-600 ring-1 ring-inset ring-metal-100">{history.length}</span>
               </div>
               {history.length === 0 ? (
-                <p className="px-5 py-10 text-center text-sm text-metal-500">{t("casino.coinflip.empty")}</p>
+                <div className="flex flex-col items-center px-5 py-10 text-center">
+                  <span className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-metal-50 text-metal-400 ring-1 ring-inset ring-metal-100" aria-hidden="true">
+                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}><circle cx="12" cy="12" r="8.25" /><circle cx="12" cy="12" r="4.5" /></svg>
+                  </span>
+                  <p className="max-w-xs text-sm text-metal-500">{t("casino.coinflip.empty")}</p>
+                </div>
               ) : (
-                <ul className="max-h-[36rem] divide-y divide-metal-100 overflow-y-auto">
-                  {history.map((r) => {
-                    const heads = r.result?.side === "heads";
+                <ul className="max-h-120 divide-y divide-metal-100 overflow-y-auto">
+                  {history.map((r: CoinRound) => {
+                    const side: Side = r.result?.side === "tails" ? "tails" : "heads";
+                    const rowWon = r.payout_cents > 0;
                     return (
-                      <li key={r.id} className="flex items-center justify-between gap-3 px-5 py-3">
-                        <div className="flex min-w-0 items-center gap-3">
-                          <span
-                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold ${heads ? `${styles.faceHeads} ${styles.coinChip} text-amber-900` : `${styles.faceTails} ${styles.coinChip} text-metal-800`}`}
-                            aria-hidden="true"
-                          >
-                            {heads ? t("casino.coinflip.initial.heads") : t("casino.coinflip.initial.tails")}
-                          </span>
-                          <div className="min-w-0">
-                            <div className="text-sm font-semibold tabular-nums text-metal-900">{formatMoney(r.stake_cents)}</div>
-                            <div className="text-xs text-metal-500">{heads ? t("casino.coinflip.side.heads") : t("casino.coinflip.side.tails")}</div>
-                          </div>
+                      <li key={r.id} className="flex items-center gap-3 px-5 py-3">
+                        <MiniCoin side={side} style={{ "--m": "2.25rem" } as CSSProperties} />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm font-semibold tabular-nums text-metal-900">{formatMoney(r.stake_cents)}</div>
+                          <div className="truncate text-xs text-metal-500">{sideLabel(side)}</div>
                         </div>
-                        <span className={`shrink-0 text-sm font-semibold tabular-nums ${r.payout_cents > 0 ? "text-emerald-700" : "text-red-700"}`}>
-                          {r.payout_cents > 0 ? `+${formatMoney(r.payout_cents)}` : `-${formatMoney(r.stake_cents)}`}
-                        </span>
+                        <div className="shrink-0 text-right">
+                          <div className={`text-sm font-semibold tabular-nums ${rowWon ? "text-emerald-700" : "text-red-700"}`}>
+                            {rowWon ? `+${formatMoney(r.payout_cents)}` : `-${formatMoney(r.stake_cents)}`}
+                          </div>
+                          <div className="text-xs tabular-nums text-metal-500">{r.created_at ? timeFormat.format(new Date(r.created_at)) : ""}</div>
+                        </div>
                       </li>
                     );
                   })}
                 </ul>
               )}
-            </div>
+            </section>
             <FairnessPanel userId={userId} game="coinflip" refreshKey={fairKey} />
           </div>
-        </div>
+        </>
       )}
     </div>
   );

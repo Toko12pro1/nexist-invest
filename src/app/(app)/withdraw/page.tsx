@@ -6,7 +6,16 @@ import { formatMoney, formatDateTime, statusColor, bpsToPercent } from "@/lib/ut
 import { COUNTRIES, DEFAULT_COUNTRY, checkCountryPhone, formatPhone, type Country, type CountryPhoneCheck } from "@/lib/phone";
 import PaymentLogo, { paymentMethodName, type PaymentMethodCode } from "@/components/brand/PaymentLogo";
 import { friendlyError } from "@/lib/friendly-error";
-import { useT } from "@/i18n/LanguageProvider";
+import { useLanguage, useT } from "@/i18n/LanguageProvider";
+import {
+  minutesToTime,
+  scheduleDays,
+  scheduleHours,
+  scheduleState,
+  weekdayList,
+  weekdayName,
+  type ScheduleState,
+} from "@/lib/withdraw-schedule";
 
 interface Rules {
   min_cents: number;
@@ -14,6 +23,32 @@ interface Rules {
   fee_bps: number;
   flat_fee_cents: number;
   conditions_text: string;
+  // Schedule (0001 / 0017): ISO weekdays and optional opening hours, Cameroon time.
+  allowed_weekdays?: number[] | null;
+  open_time?: string | null;
+  close_time?: string | null;
+}
+
+/**
+ * request_withdrawal refusals that have their own wording here (0017), read
+ * from the error hint, or the message when an older server sends no hint.
+ */
+function withdrawRefusal(
+  t: (key: string, values?: Record<string, string | number>) => string,
+  error: { message?: string | null; hint?: string | null }
+): string | null {
+  const message = error.message ?? "";
+  if (error.hint === "deposit_required" || /deposit before your first withdrawal/i.test(message)) {
+    return t("invest.withdrawSchedule.depositRequired");
+  }
+  const hours = message.match(/open from (\d{2}:\d{2}) to (\d{2}:\d{2})/i);
+  if (error.hint === "outside_hours" || hours) {
+    return hours
+      ? t("invest.withdrawSchedule.serverHours", { from: hours[1], to: hours[2] })
+      : t("invest.withdrawSchedule.closedHours");
+  }
+  if (error.hint === "closed_today") return t("invest.withdrawSchedule.closedDay");
+  return null;
 }
 
 interface PayoutMethod {
@@ -94,6 +129,9 @@ function HistorySkeleton() {
 
 export default function WithdrawPage() {
   const t = useT();
+  const { locale } = useLanguage();
+  /** Re-renders every minute so the open/closed state follows the clock. */
+  const [, setMinuteTick] = useState(0);
   const [amount, setAmount] = useState("");
   const [promoCode, setPromoCode] = useState("");
   const [rules, setRules] = useState<Rules | null>(null);
@@ -115,6 +153,11 @@ export default function WithdrawPage() {
   const [step, setStep] = useState<"form" | "confirm">("form");
 
   useEffect(() => { load(); }, []);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setMinuteTick((n: number) => n + 1), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   async function load() {
     const supabase = createClient();
@@ -175,12 +218,44 @@ export default function WithdrawPage() {
   const payoutCheck = checkCountryPhone(country, payoutNumber);
   const selectedMethod = methods.find((m) => m.code === payoutMethod);
 
+  // When withdrawals are open (Cameroon time), as request_withdrawal checks it.
+  const schedule: ScheduleState = rules ? scheduleState(rules) : { open: true };
+  const openDays = rules ? scheduleDays(rules) : [];
+  const openHours = rules ? scheduleHours(rules) : null;
+  const scheduleInfo = !rules
+    ? ""
+    : openDays.length === 0
+      ? t("invest.withdrawSchedule.noDays")
+      : t(openHours ? "invest.withdrawSchedule.infoHours" : "invest.withdrawSchedule.info", {
+          days: openDays.length === 7 ? t("invest.withdrawSchedule.everyDay") : weekdayList(openDays, locale),
+          from: openHours ? minutesToTime(openHours.open) : "",
+          to: openHours ? minutesToTime(openHours.close) : "",
+        });
+  let closedNotice = "";
+  if (!schedule.open) {
+    const why = t(schedule.reason === "day" ? "invest.withdrawSchedule.closedDay" : "invest.withdrawSchedule.closedHours");
+    const next = schedule.next;
+    closedNotice = next
+      ? `${why} ${t("invest.withdrawSchedule.nextOpening", {
+          day:
+            next.inDays === 0
+              ? t("invest.withdrawSchedule.today")
+              : next.inDays === 1
+                ? t("invest.withdrawSchedule.tomorrow")
+                : weekdayName(next.isodow, locale),
+          time: minutesToTime(next.minutes),
+        })}`
+      : t("invest.withdrawSchedule.noDays");
+  }
+
   /** Step 1: validates the inputs, same checks the server re-applies, then moves to the review screen. No RPC yet. */
   function handleReview(e: React.FormEvent) {
     e.preventDefault();
     if (!rules) return;
     setError("");
     setSuccess(null);
+
+    if (!schedule.open) { setError(closedNotice); return; }
 
     if (cents < rules.min_cents) { setError(t("app.withdraw.errorMin", { amount: formatMoney(rules.min_cents) })); return; }
     if (cents > rules.max_cents) { setError(t("app.withdraw.errorMax", { amount: formatMoney(rules.max_cents) })); return; }
@@ -213,7 +288,7 @@ export default function WithdrawPage() {
     });
 
     // Stay on the review screen on failure: the breakdown is still valid and retrying needs no retyping.
-    if (rpcError) { setError(friendlyError(t, rpcError)); setLoading(false); return; }
+    if (rpcError) { setError(withdrawRefusal(t, rpcError) ?? friendlyError(t, rpcError)); setLoading(false); return; }
 
     // The fee is settled server-side (a promo code may waive it), so only the request itself is echoed back.
     setSuccess({ amountCents: cents, method: payoutMethod, account: payoutAccount });
@@ -295,6 +370,19 @@ export default function WithdrawPage() {
             )}
             {error && step === "form" && (
               <div role="alert" className="mb-6 p-3.5 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">{error}</div>
+            )}
+            {rules && !schedule.open && error !== closedNotice ? (
+              <p role="status" className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-800">
+                {closedNotice}
+              </p>
+            ) : null}
+            {scheduleInfo && (
+              <p className="mb-5 flex items-start gap-2 text-xs text-metal-500">
+                <svg className="mt-0.5 h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6l4 2m6-2a10 10 0 11-20 0 10 10 0 0120 0z" />
+                </svg>
+                <span>{scheduleInfo}</span>
+              </p>
             )}
 
             <form onSubmit={handleReview} className="space-y-5">
@@ -449,7 +537,7 @@ export default function WithdrawPage() {
                 </label>
               )}
 
-              <button type="submit" disabled={methods.length === 0} className="btn-primary w-full">
+              <button type="submit" disabled={methods.length === 0 || !schedule.open} className="btn-primary w-full">
                 {t("app.withdraw.submit")}
               </button>
               </>
@@ -499,7 +587,7 @@ export default function WithdrawPage() {
                     <button type="button" onClick={handleEdit} disabled={loading} className="btn-secondary w-full sm:flex-1">
                       {t("invest.withdrawConfirm.edit")}
                     </button>
-                    <button type="button" onClick={handleConfirm} disabled={loading} className="btn-primary w-full sm:flex-1">
+                    <button type="button" onClick={handleConfirm} disabled={loading || !schedule.open} className="btn-primary w-full sm:flex-1">
                       {loading ? t("app.withdraw.submitting") : t("invest.withdrawConfirm.confirm")}
                     </button>
                   </div>

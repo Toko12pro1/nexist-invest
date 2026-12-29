@@ -7,6 +7,7 @@ import LanguageSwitcher from "@/components/LanguageSwitcher";
 import ThemeToggle from "@/components/ThemeToggle";
 import { useT } from "@/i18n/LanguageProvider";
 import { Icon } from "./icons";
+import NewYearRibbon from "./NewYearRibbon";
 
 /* Section links start with "/" so they also work from other public pages such as /markets;
    on the home page they stay same-document jumps (no reload). */
@@ -58,6 +59,9 @@ export default function Header() {
   const solid = scrolled || open;
 
   return (
+    <>
+    {/* Seasonal (New Year 2027): scrolls away above the sticky header. Remove this line after the season. */}
+    <NewYearRibbon />
     <header
       className={`sticky top-0 z-50 border-b transition-[background-color,border-color,box-shadow] duration-300 ease-out ${
         solid
@@ -134,5 +138,6 @@ export default function Header() {
         </nav>
       </div>
     </header>
+    </>
   );
 }

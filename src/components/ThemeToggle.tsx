@@ -4,8 +4,9 @@ import { useEffect, useState } from "react";
 import { useT } from "@/i18n/LanguageProvider";
 import { THEME_COLOR } from "@/lib/theme-color";
 
-/* Light / dark switch for the public pages. The inline script in the root layout
-   applies the theme before first paint; this button only changes it afterwards.
+/* Light / dark switch for the public pages and the logged-in app (sidebar footer, which is
+   also the phone drawer). The inline script in the root layout applies the theme before
+   first paint; this button only changes it afterwards.
    Stored choice: localStorage "nexis.theme" = "light" | "dark" | "system" (default). */
 
 type Theme = "light" | "dark";
@@ -35,10 +36,12 @@ function applyTheme(theme: Theme) {
   window.setTimeout(() => root.classList.remove("nx-theme-transition"), 450);
 }
 
-/* Browser UI colour. The page's own theme-color tags (PUBLIC_VIEWPORT) follow the system
-   setting; while a toggle is on screen, one extra tag placed first in <head> follows the
-   theme actually shown, so an explicit choice also recolours the address bar. It is
-   removed when the last toggle unmounts (the logged-in app is light only). */
+/* Browser UI colour. The page's own theme-color tags (PUBLIC_VIEWPORT on public pages,
+   light in the root layout) follow the system setting or stay light; while a toggle is
+   mounted, one extra tag placed first in <head> follows the theme actually shown, so an
+   explicit choice also recolours the address bar. Every public page and the whole
+   logged-in app mount a toggle; it is removed when the last toggle unmounts, so the
+   admin panel (light only, no toggle) falls back to the light colour. */
 const THEME_COLOR_ATTR = "data-nx-theme-color";
 let themeColorUsers = 0;
 

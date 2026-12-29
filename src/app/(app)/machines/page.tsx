@@ -1,18 +1,25 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney, bpsToPercent, formatDate } from "@/lib/utils";
 import Reveal from "@/components/motion/Reveal";
 import { useT } from "@/i18n/LanguageProvider";
 import { friendlyError } from "@/lib/friendly-error";
+import {
+  CATEGORY_VISUALS,
+  MACHINE_CATEGORIES,
+  categoryOf,
+  categoryVars,
+  toneVars,
+  type MachineCategory,
+} from "@/lib/machine-visuals";
+import { CategoryEmblem, CategoryOrbit, MachineArt } from "@/components/machines/MachineArt";
+import v from "@/components/machines/visuals.module.css";
 
-/** Must match the machines_category_check constraint (migration 0007). */
-type Category = "solar" | "wind" | "hydro" | "biogas" | "mining" | "agriculture" | "real_estate";
-
-const CATEGORY_VALUES: readonly Category[] = ["solar", "wind", "hydro", "biogas", "mining", "agriculture", "real_estate"];
+type Category = MachineCategory;
+type Translate = (key: string, values?: Record<string, string | number>) => string;
 
 interface Machine {
   id: string;
@@ -40,48 +47,6 @@ interface UserMachine {
   machines: { name: string; category: Category | null } | null;
 }
 
-/** noteKey: what the sector funds and its main risk, shown on the card (newer sectors only). */
-const CATEGORY_META: Record<Category, { labelKey: string; badge: string; tile: string; noteKey?: string }> = {
-  solar: {
-    labelKey: "app.machines.category.solar",
-    badge: "bg-amber-50 text-amber-800 border-amber-200",
-    tile: "bg-amber-50 border-amber-200 text-amber-700",
-  },
-  wind: {
-    labelKey: "app.machines.category.wind",
-    badge: "bg-sky-50 text-sky-800 border-sky-200",
-    tile: "bg-sky-50 border-sky-200 text-sky-700",
-  },
-  hydro: {
-    labelKey: "app.machines.category.hydro",
-    badge: "bg-blue-50 text-blue-800 border-blue-200",
-    tile: "bg-blue-50 border-blue-200 text-blue-700",
-  },
-  biogas: {
-    labelKey: "app.machines.category.biogas",
-    badge: "bg-emerald-50 text-emerald-800 border-emerald-200",
-    tile: "bg-emerald-50 border-emerald-200 text-emerald-700",
-  },
-  mining: {
-    labelKey: "app.machines.category.mining",
-    badge: "bg-orange-50 text-orange-800 border-orange-200",
-    tile: "bg-orange-50 border-orange-200 text-orange-700",
-    noteKey: "app.machines.categoryNote.mining",
-  },
-  agriculture: {
-    labelKey: "app.machines.category.agriculture",
-    badge: "bg-lime-50 text-lime-800 border-lime-200",
-    tile: "bg-lime-50 border-lime-200 text-lime-700",
-    noteKey: "app.machines.categoryNote.agriculture",
-  },
-  real_estate: {
-    labelKey: "app.machines.category.real_estate",
-    badge: "bg-metal-50 text-metal-800 border-metal-200",
-    tile: "bg-metal-50 border-metal-200 text-metal-700",
-    noteKey: "app.machines.categoryNote.real_estate",
-  },
-};
-
 /**
  * Translated `user_machines.status`. `cancelled` lives in `app.status`, the
  * rest in `common.status`; an unknown value falls back to its raw text.
@@ -95,122 +60,27 @@ function statusLabel(t: (key: string) => string, status: string): string {
   return status.replace(/_/g, " ");
 }
 
-function categoryOf(value: string | null | undefined): Category | null {
-  return CATEGORY_VALUES.find((c: Category) => c === value) ?? null;
-}
-
 /** Whole-francs return paid out at the end of each cycle, floored like the server. */
 function perCyclePayout(m: Pick<Machine, "price_cents" | "rate_bps">): number {
   return Math.floor((m.price_cents * m.rate_bps) / 10000);
 }
 
-function CategoryIcon({ category, className = "w-5 h-5" }: { category: Category; className?: string }) {
-  const common = {
-    className,
-    fill: "none",
-    viewBox: "0 0 24 24",
-    stroke: "currentColor",
-    strokeWidth: 1.6,
-    strokeLinecap: "round" as const,
-    strokeLinejoin: "round" as const,
-    "aria-hidden": true,
-  };
-  switch (category) {
-    case "solar":
-      return (
-        <svg {...common}>
-          <path d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" />
-        </svg>
-      );
-    case "wind":
-      return (
-        <svg {...common}>
-          <path d="M3 8.5h10.5a2.5 2.5 0 10-2.5-2.5" />
-          <path d="M3 12.5h15a2.5 2.5 0 11-2.5 2.5" />
-          <path d="M3 16.5h7" />
-        </svg>
-      );
-    case "hydro":
-      return (
-        <svg {...common}>
-          <path d="M12 3.5c-2.9 3.7-6 7.1-6 10.5a6 6 0 0012 0c0-3.4-3.1-6.8-6-10.5z" />
-          <path d="M9 14.5a3 3 0 003 3" />
-        </svg>
-      );
-    case "biogas":
-      return (
-        <svg {...common}>
-          <path d="M4.5 19.5C4.5 11.2 9.6 5.2 19.5 4.5c-.6 9.9-6.6 15-15 15z" />
-          <path d="M4.5 19.5L13 11" />
-        </svg>
-      );
-    case "mining":
-      return (
-        <svg {...common}>
-          <path d="M8.25 3v1.5M4.5 8.25H3m18 0h-1.5M4.5 12H3m18 0h-1.5m-15 3.75H3m18 0h-1.5M8.25 19.5V21M12 3v1.5m0 15V21m3.75-18v1.5m0 15V21m-9-1.5h10.5a2.25 2.25 0 002.25-2.25V6.75a2.25 2.25 0 00-2.25-2.25H6.75A2.25 2.25 0 004.5 6.75v10.5a2.25 2.25 0 002.25 2.25zm.75-12h9v9h-9v-9z" />
-        </svg>
-      );
-    case "agriculture":
-      return (
-        <svg {...common}>
-          <path d="M12 21V10" />
-          <path d="M12 13C12 9 9 6.5 5 6.5c0 4 3 6.5 7 6.5z" />
-          <path d="M12 10c0-3.5 2.5-6 6.5-6 0 3.5-2.5 6-6.5 6z" />
-          <path d="M7.5 21h9" />
-        </svg>
-      );
-    case "real_estate":
-      return (
-        <svg {...common}>
-          <path d="M2.25 12l8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" />
-        </svg>
-      );
-  }
-}
-
-/** Same pill as the landing page's machine cards: white, emerald icon, ink label. */
-function CategoryBadge({ category, overlay = false }: { category: Category; overlay?: boolean }) {
-  const t = useT();
+function Chevron({ className = "h-4 w-4" }: { className?: string }) {
   return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold text-metal-800 ${
-        overlay ? "bg-white/95 shadow-sm backdrop-blur" : "bg-white ring-1 ring-metal-200 shadow-sm shadow-metal-900/5"
-      }`}
-    >
-      <CategoryIcon category={category} className="w-4 h-4 text-emerald-700" />
-      {t(CATEGORY_META[category].labelKey)}
-    </span>
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+    </svg>
   );
 }
 
-/**
- * Category photo with its badge, as on the landing page. A category this build does
- * not know yet gets a neutral panel instead of another sector's photo.
- */
-function CategoryPhoto({ category }: { category: Category | null }) {
+/** Sector label laid over the art: white glass pill with the sector emblem. */
+function ArtLabel({ category }: { category: Category }) {
+  const t = useT();
   return (
-    <div className="relative -mx-6 -mt-6 mb-5 aspect-video overflow-hidden bg-linear-to-br from-metal-200 to-metal-100">
-      {category ? (
-        <>
-          <Image
-            src={`/images/machine-${category}.jpg`}
-            alt=""
-            fill
-            sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
-            className="object-cover transition-transform duration-700 ease-out-expo group-hover:scale-[1.04]"
-          />
-          <span className="absolute left-3 top-3">
-            <CategoryBadge category={category} overlay />
-          </span>
-        </>
-      ) : (
-        <div className="absolute inset-0 flex items-center justify-center text-metal-400" aria-hidden="true">
-          <svg className="w-10 h-10" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z" />
-          </svg>
-        </div>
-      )}
-    </div>
+    <span className={v.chipGlass}>
+      <CategoryEmblem category={category} className="h-6 w-6 rounded-full" iconClassName="h-3.5 w-3.5" />
+      {t(CATEGORY_VISUALS[category].labelKey)}
+    </span>
   );
 }
 
@@ -221,23 +91,290 @@ function Bone({ className }: { className: string }) {
 /** Card-shaped placeholders while the catalogue loads, so the empty state never flashes. */
 function MachinesSkeleton({ label }: { label: string }) {
   return (
-    <div role="status" aria-busy="true" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+    <div role="status" aria-busy="true" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
       <span className="sr-only">{label}</span>
       {[0, 1, 2].map((i: number) => (
-        <div key={i} className="card overflow-hidden" aria-hidden="true">
-          <Bone className="-mx-6 -mt-6 mb-5 aspect-video !rounded-none" />
-          <Bone className="h-4 w-40 rounded-full" />
-          <Bone className="mt-4 h-3 w-full rounded-full" />
-          <Bone className="mt-2 h-3 w-4/5 rounded-full" />
-          <div className="mt-6 space-y-3">
-            <Bone className="h-3.5 w-full rounded-full" />
-            <Bone className="h-3.5 w-full rounded-full" />
-            <Bone className="h-3.5 w-2/3 rounded-full" />
+        <div key={i} className="card overflow-hidden !p-0" aria-hidden="true">
+          <Bone className="aspect-[2/1] !rounded-none" />
+          <div className="p-5 sm:p-6">
+            <Bone className="h-4 w-40 rounded-full" />
+            <Bone className="mt-3 h-3 w-full rounded-full" />
+            <Bone className="mt-2 h-3 w-4/5 rounded-full" />
+            <Bone className="mt-5 h-20 w-full rounded-xl" />
+            <div className="mt-5 space-y-3">
+              <Bone className="h-3.5 w-full rounded-full" />
+              <Bone className="h-3.5 w-2/3 rounded-full" />
+            </div>
+            <Bone className="mt-6 h-11 w-full rounded-xl" />
           </div>
-          <Bone className="mt-6 h-11 w-full rounded-xl" />
         </div>
       ))}
     </div>
+  );
+}
+
+type Filter = Category | "all";
+
+/** Colour-coded sector chips; only sectors present in the catalogue are offered. */
+function CategoryFilter({
+  categories,
+  counts,
+  total,
+  value,
+  onChange,
+}: {
+  categories: Category[];
+  counts: Record<string, number>;
+  total: number;
+  value: Filter;
+  onChange: (next: Filter) => void;
+}) {
+  const t = useT();
+  return (
+    <div
+      role="group"
+      aria-label={t("invest.machines.filterLabel")}
+      className="-mx-4 mb-6 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 [&::-webkit-scrollbar]:hidden"
+    >
+      <button
+        type="button"
+        aria-pressed={value === "all"}
+        onClick={() => onChange("all")}
+        className={v.filter}
+        style={toneVars("emerald")}
+      >
+        <span className={`${v.emblem} h-8 w-8 rounded-full`} aria-hidden="true">
+          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25a2.25 2.25 0 01-2.25-2.25v-2.25z" />
+          </svg>
+        </span>
+        {t("invest.machines.filterAll")}
+        <span className={v.filterCount}>{total}</span>
+      </button>
+      {categories.map((category: Category) => (
+        <button
+          key={category}
+          type="button"
+          aria-pressed={value === category}
+          onClick={() => onChange(category)}
+          className={v.filter}
+          style={categoryVars(category)}
+        >
+          <CategoryEmblem category={category} className="h-8 w-8 rounded-full" iconClassName="h-4 w-4" />
+          {t(CATEGORY_VISUALS[category].labelKey)}
+          <span className={v.filterCount}>{counts[category] ?? 0}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function MachineCard({
+  machine: m,
+  ownedCount,
+  balance,
+  busy,
+  onBuy,
+}: {
+  machine: Machine;
+  ownedCount: number;
+  balance: number;
+  busy: boolean;
+  onBuy: () => void;
+}) {
+  const t = useT();
+  const category = categoryOf(m.category);
+  const term = m.term_cycles ?? 12;
+  const insufficient = balance < m.price_cents;
+  const canBuy = ownedCount < m.max_per_user && !insufficient;
+  const noteKey = category ? CATEGORY_VISUALS[category].noteKey : undefined;
+
+  return (
+    <article className="nx-lift card-hover group flex h-full flex-col overflow-hidden !p-0" style={categoryVars(category)}>
+      <MachineArt category={category} photo className="aspect-[2/1] shrink-0">
+        {category && (
+          <span className="absolute left-3 top-3">
+            <ArtLabel category={category} />
+          </span>
+        )}
+      </MachineArt>
+
+      <div className="flex flex-1 flex-col p-5 sm:p-6">
+        <h3 className="text-lg font-semibold leading-snug tracking-tight text-metal-900">{m.name}</h3>
+        {m.description && <p className="mt-1.5 line-clamp-3 text-sm leading-relaxed text-metal-600">{m.description}</p>}
+
+        {noteKey && (
+          <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900">
+            {t(noteKey)}
+          </p>
+        )}
+
+        {/* The return, in the sector's colour: the figure people compare first. */}
+        <div className={`mt-4 rounded-xl px-4 py-3.5 ${v.tint}`}>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-metal-600">{t("app.machines.returnPerCycle")}</p>
+              <p className={`mt-0.5 break-words text-2xl font-semibold tabular-nums tracking-tight ${v.ink}`}>
+                +{formatMoney(perCyclePayout(m))}
+              </p>
+            </div>
+            <span className={`${v.chip} shrink-0 !px-2.5 tabular-nums`}>{bpsToPercent(m.rate_bps)}</span>
+          </div>
+          <p className="mt-1.5 text-xs leading-relaxed text-metal-600">
+            {t("app.machines.rateEvery", { rate: bpsToPercent(m.rate_bps), days: m.period_days })} ·{" "}
+            {term === 1 ? t("app.machines.cyclesCapitalOne", { count: term }) : t("app.machines.cyclesCapital", { count: term })}
+          </p>
+        </div>
+
+        <dl className="mt-3 flex-1 divide-y divide-metal-100 text-sm">
+          <div className="flex items-baseline justify-between gap-4 py-2.5">
+            <dt className="text-metal-500">{t("app.machines.price")}</dt>
+            <dd className="text-base font-semibold tabular-nums text-metal-900">{formatMoney(m.price_cents)}</dd>
+          </div>
+          <div className="flex items-baseline justify-between gap-4 py-2.5">
+            <dt className="text-metal-500">{t("app.machines.term")}</dt>
+            <dd className="text-right font-semibold text-metal-900">{t("app.machines.termValue", { cycles: term, days: m.period_days })}</dd>
+          </div>
+          <div className="flex items-center justify-between gap-4 py-2.5 last:pb-0">
+            <dt className="text-metal-500">{t("app.machines.youOwn")}</dt>
+            <dd className="flex items-center gap-1.5 tabular-nums text-metal-700">
+              <span aria-hidden="true" className="flex gap-0.5">
+                {Array.from({ length: Math.min(m.max_per_user, 6) }, (_: unknown, i: number) => (
+                  <span
+                    key={i}
+                    className={`h-1.5 w-3 rounded-full ${i < ownedCount ? v.dot : "bg-metal-200"}`}
+                  />
+                ))}
+              </span>
+              {ownedCount} / {m.max_per_user}
+            </dd>
+          </div>
+        </dl>
+
+        <button type="button" onClick={onBuy} disabled={!canBuy || busy} className={`${v.buy} mt-5`}>
+          {busy ? t("app.machines.buying") : !canBuy ? (insufficient ? t("app.machines.insufficient") : t("app.machines.maxOwned")) : t("app.machines.buy")}
+          {canBuy && !busy && <Chevron />}
+        </button>
+        {insufficient && ownedCount < m.max_per_user && (
+          <Link
+            href="/deposit"
+            className="mt-1 inline-flex min-h-11 items-center justify-center gap-1 self-center rounded-lg px-2 text-sm font-semibold text-emerald-700 transition-colors hover:text-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40"
+          >
+            {t("invest.machines.addFunds")}
+            <Chevron className="h-3.5 w-3.5" />
+          </Link>
+        )}
+      </div>
+    </article>
+  );
+}
+
+function OwnedMachineCard({ um, index }: { um: UserMachine; index: number }) {
+  const t = useT();
+  const category = categoryOf(um.machines?.category);
+  const term = Math.max(1, um.term_cycles ?? 12);
+  const completed = um.status === "completed";
+  const paid = completed ? term : Math.min(um.cycles_paid ?? 0, term);
+  const progress = Math.round((paid / term) * 100);
+  const active = um.status === "active" && !completed;
+
+  return (
+    <article className="nx-lift card-hover flex h-full flex-col overflow-hidden !p-0" style={categoryVars(category)}>
+      <MachineArt category={category} photo className="h-24 shrink-0">
+        <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2">
+          {category ? <ArtLabel category={category} /> : <span />}
+          <span className={`${v.chipGlass} !pl-2.5`}>
+            {completed ? (
+              <svg className="h-3.5 w-3.5 text-metal-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4} aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+              </svg>
+            ) : (
+              <span aria-hidden="true" className={`h-2 w-2 rounded-full ${um.status === "active" ? "bg-[#10B981]" : "bg-[#84909C]"}`} />
+            )}
+            {completed ? t("common.status.completed") : statusLabel(t, um.status)}
+          </span>
+        </div>
+      </MachineArt>
+
+      <div className="flex flex-1 flex-col p-5">
+        <h3 className="font-semibold leading-snug text-metal-900">{um.machines?.name || t("app.machines.unnamed")}</h3>
+
+        <div className="mt-3">
+          <div className="mb-1.5 flex justify-between text-xs">
+            <span className="font-medium text-metal-700">{t("app.machines.cycleOf", { current: paid, total: term })}</span>
+            <span className={`font-semibold tabular-nums ${v.ink}`}>{progress}%</span>
+          </div>
+          <div
+            className={v.track}
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={term}
+            aria-valuenow={paid}
+            aria-label={t("app.machines.cycleOf", { current: paid, total: term })}
+          >
+            {/* Real width, then scaleX 0 → 1 from the left (transform only). */}
+            <div
+              className={`${v.fill} animate-nx-grow-x`}
+              style={{ width: `${progress}%`, animationDelay: `${200 + Math.min(index, 5) * 80}ms` }}
+            />
+          </div>
+          {active && (
+            <p className={`mt-3 flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-xs ${v.tint}`}>
+              <span className="text-metal-600">{t("app.machines.nextPayout")}</span>
+              <span className={`inline-flex items-center gap-1.5 font-semibold ${v.ink}`}>
+                <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${v.dot}`} />
+                {formatDate(um.next_payout_at)}
+              </span>
+            </p>
+          )}
+        </div>
+
+        <dl className="mt-4 space-y-2.5 text-sm">
+          <div className="flex justify-between gap-4">
+            <dt className="text-metal-500">{t("app.machines.invested")}</dt>
+            <dd className="font-semibold tabular-nums text-metal-900">{formatMoney(um.price_paid_cents)}</dd>
+          </div>
+          <div className="flex justify-between gap-4">
+            <dt className="text-metal-500">{t("app.machines.rate")}</dt>
+            <dd className={`text-right font-semibold ${v.ink}`}>{t("app.machines.rateEvery", { rate: bpsToPercent(um.rate_bps), days: um.period_days })}</dd>
+          </div>
+          <div className="flex justify-between gap-4">
+            <dt className="text-metal-500">{t("app.machines.started")}</dt>
+            <dd className="text-metal-700">{formatDate(um.started_at)}</dd>
+          </div>
+          {completed && (
+            <div className="flex justify-between gap-4">
+              <dt className="text-metal-500">{t("app.machines.capital")}</dt>
+              <dd className="text-right text-metal-700">{t("app.machines.capitalReturned")}</dd>
+            </div>
+          )}
+        </dl>
+      </div>
+    </article>
+  );
+}
+
+/** Core tile of the empty-state orbit. */
+function OrbitCore() {
+  return (
+    <span className={`${v.emblem} h-14 w-14 rounded-2xl`} style={toneVars("emerald")}>
+      <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 3v1.5M4.5 8.25H3m18 0h-1.5M4.5 12H3m18 0h-1.5m-15 3.75H3m18 0h-1.5M8.25 19.5V21M12 3v1.5m0 15V21m3.75-18v1.5m0 15V21m-9-1.5h10.5a2.25 2.25 0 002.25-2.25V6.75a2.25 2.25 0 00-2.25-2.25H6.75A2.25 2.25 0 004.5 6.75v10.5a2.25 2.25 0 002.25 2.25zm.75-12h9v9h-9v-9z" />
+      </svg>
+    </span>
+  );
+}
+
+function SectorChips({ t }: { t: Translate }) {
+  return (
+    <ul className="mt-5 flex flex-wrap justify-center gap-1.5">
+      {MACHINE_CATEGORIES.map((category: Category) => (
+        <li key={category} className={v.chip} style={categoryVars(category)}>
+          <CategoryEmblem category={category} className="h-5 w-5 rounded-full" iconClassName="h-3 w-3" />
+          {t(CATEGORY_VISUALS[category].labelKey)}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -249,6 +386,7 @@ export default function MachinesPage() {
   const [buying, setBuying] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<"browse" | "mine">("browse");
+  const [filter, setFilter] = useState<Filter>("all");
   const [loaded, setLoaded] = useState(false);
   /** Machine awaiting confirmation in the buy dialog, before the RPC is sent. */
   const [confirmMachine, setConfirmMachine] = useState<Machine | null>(null);
@@ -323,6 +461,17 @@ export default function MachinesPage() {
     load();
   }
 
+  // Sector filter: only the sectors that have machines, in the usual order.
+  const counts: Record<string, number> = {};
+  for (const m of machines) {
+    const c = categoryOf(m.category);
+    if (c) counts[c] = (counts[c] ?? 0) + 1;
+  }
+  const presentCategories = MACHINE_CATEGORIES.filter((c: Category) => (counts[c] ?? 0) > 0);
+  const activeFilter: Filter = filter !== "all" && presentCategories.includes(filter) ? filter : "all";
+  const visibleMachines =
+    activeFilter === "all" ? machines : machines.filter((m: Machine) => categoryOf(m.category) === activeFilter);
+
   return (
     <div>
       <div className="page-header">
@@ -330,20 +479,35 @@ export default function MachinesPage() {
         <p>{t("app.machines.subtitle")}</p>
       </div>
 
-      <div role="tablist" aria-label={t("app.machines.tabsLabel")} className="flex items-center gap-1 bg-metal-100/70 border border-metal-100 rounded-xl p-1 w-fit max-w-full mb-8">
-        {(["browse", "mine"] as const).map((tabKey) => (
-          <button
-            key={tabKey}
-            role="tab"
-            aria-selected={tab === tabKey}
-            onClick={() => setTab(tabKey)}
-            className={`px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
-              tab === tabKey ? "bg-white text-metal-900 shadow-sm ring-1 ring-metal-900/5" : "text-metal-600 hover:text-metal-900"
-            }`}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div role="tablist" aria-label={t("app.machines.tabsLabel")} className="flex w-fit max-w-full items-center gap-1 rounded-xl border border-metal-100 bg-metal-100/70 p-1">
+          {(["browse", "mine"] as const).map((tabKey) => (
+            <button
+              key={tabKey}
+              role="tab"
+              aria-selected={tab === tabKey}
+              onClick={() => setTab(tabKey)}
+              className={`min-h-10 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40 ${
+                tab === tabKey ? "bg-white text-metal-900 shadow-sm ring-1 ring-metal-900/5" : "text-metal-600 hover:text-metal-900"
+              }`}
+            >
+              {tabKey === "browse" ? t("app.machines.tabBrowse") : t("app.machines.tabMine", { count: userMachines.length })}
+            </button>
+          ))}
+        </div>
+        {loaded && tab === "browse" && (
+          <Link
+            href="/wallet"
+            className="inline-flex min-h-11 items-center gap-2.5 rounded-full border border-metal-200 bg-white py-1 pl-1 pr-4 text-sm text-metal-500 transition-colors hover:border-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40"
           >
-            {tabKey === "browse" ? t("app.machines.tabBrowse") : t("app.machines.tabMine", { count: userMachines.length })}
-          </button>
-        ))}
+            <span className={`${v.emblem} h-8 w-8 rounded-full`} style={toneVars("emerald")} aria-hidden="true">
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.7} aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M21 12a2.25 2.25 0 00-2.25-2.25H15a3 3 0 110-6h5.25A2.25 2.25 0 0121 6v6zm0 0v6a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 18V6a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 6m-19.5 6h19.5" />
+              </svg>
+            </span>
+            {t("app.machines.yourBalance")} <span className="font-semibold tabular-nums text-metal-900">{formatMoney(balance)}</span>
+          </Link>
+        )}
       </div>
 
       {error && (
@@ -356,166 +520,57 @@ export default function MachinesPage() {
         <MachinesSkeleton label={t("common.status.loading")} />
       ) : tab === "browse" ? (
         <div>
-          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-metal-200 bg-white px-4 py-1.5 text-sm text-metal-500">
-            {t("app.machines.yourBalance")} <span className="text-metal-900 font-semibold tabular-nums">{formatMoney(balance)}</span>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {machines.map((m, i) => {
-              const ownedCount = userMachines.filter((um) => um.machine_id === m.id && um.status === "active").length;
-              const canBuy = ownedCount < m.max_per_user && balance >= m.price_cents;
-              const category = categoryOf(m.category);
-              const term = m.term_cycles ?? 12;
-              return (
+          {presentCategories.length > 1 && (
+            <CategoryFilter
+              categories={presentCategories}
+              counts={counts}
+              total={machines.length}
+              value={activeFilter}
+              onChange={setFilter}
+            />
+          )}
+          {machines.length === 0 ? (
+            <div className="card overflow-hidden !px-5 !py-10 text-center">
+              <CategoryOrbit core={<OrbitCore />} />
+              <p className="mt-6 text-base font-semibold text-metal-900">{t("app.machines.catalogEmptyTitle")}</p>
+              <p className="mx-auto mt-1 max-w-sm text-sm text-metal-500">{t("app.machines.catalogEmptyBody")}</p>
+              <SectorChips t={t} />
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
+              {visibleMachines.map((m: Machine, i: number) => (
                 <Reveal key={m.id} delay={Math.min(i, 5) * 80} className="h-full">
-                <article className="nx-lift card-hover group flex flex-col h-full overflow-hidden">
-                  <CategoryPhoto category={category} />
-                  <h3 className="text-lg font-semibold tracking-tight text-metal-900 leading-snug mb-3">{m.name}</h3>
-
-                  {m.description && (
-                    <p className="text-sm text-metal-600 leading-relaxed mb-4 line-clamp-4">{m.description}</p>
-                  )}
-
-                  {category && CATEGORY_META[category].noteKey && (
-                    <p className="text-xs text-amber-900 leading-relaxed mb-4 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2">
-                      {t(CATEGORY_META[category].noteKey as string)}
-                    </p>
-                  )}
-
-                  <p className="text-xs text-metal-600 leading-relaxed mb-4 rounded-lg bg-metal-50 border border-metal-100 px-3 py-2">
-                    {t("app.machines.rateEvery", { rate: bpsToPercent(m.rate_bps), days: m.period_days })} · {term === 1 ? t("app.machines.cyclesCapitalOne", { count: term }) : t("app.machines.cyclesCapital", { count: term })}
-                  </p>
-
-                  <div className="flex-1 divide-y divide-metal-100">
-                    <div className="flex justify-between gap-4 text-sm py-2.5 first:pt-0">
-                      <span className="text-metal-500">{t("app.machines.price")}</span>
-                      <span className="text-metal-900 font-semibold tabular-nums">{formatMoney(m.price_cents)}</span>
-                    </div>
-                    <div className="flex justify-between gap-4 text-sm py-2.5">
-                      <span className="text-metal-500">{t("app.machines.returnPerCycle")}</span>
-                      <span className="text-emerald-700 font-semibold tabular-nums">
-                        {formatMoney(perCyclePayout(m))}
-                      </span>
-                    </div>
-                    <div className="flex justify-between gap-4 text-sm py-2.5">
-                      <span className="text-metal-500">{t("app.machines.term")}</span>
-                      <span className="text-metal-900 font-semibold">{t("app.machines.termValue", { cycles: term, days: m.period_days })}</span>
-                    </div>
-                    <div className="flex justify-between gap-4 text-sm py-2.5 last:pb-0">
-                      <span className="text-metal-500">{t("app.machines.youOwn")}</span>
-                      <span className="text-metal-700 tabular-nums">{ownedCount} / {m.max_per_user}</span>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => setConfirmMachine(m)}
-                    disabled={!canBuy || buying === m.id}
-                    className="btn-primary w-full mt-5 text-sm"
-                  >
-                    {buying === m.id ? t("app.machines.buying") : !canBuy ? (balance < m.price_cents ? t("app.machines.insufficient") : t("app.machines.maxOwned")) : t("app.machines.buy")}
-                  </button>
-                </article>
+                  <MachineCard
+                    machine={m}
+                    ownedCount={userMachines.filter((um) => um.machine_id === m.id && um.status === "active").length}
+                    balance={balance}
+                    busy={buying === m.id}
+                    onBuy={() => setConfirmMachine(m)}
+                  />
                 </Reveal>
-              );
-            })}
-            {machines.length === 0 && (
-              <div className="card col-span-full text-center py-10">
-                <p className="text-sm font-medium text-metal-900">{t("app.machines.catalogEmptyTitle")}</p>
-                <p className="text-sm text-metal-500 mt-1">{t("app.machines.catalogEmptyBody")}</p>
-              </div>
-            )}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       ) : (
         <div>
           {userMachines.length === 0 ? (
-            <div className="card text-center py-10 max-w-lg">
-              <div className="mx-auto mb-3 w-11 h-11 rounded-full bg-metal-50 text-metal-500 flex items-center justify-center">
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z" />
-                </svg>
-              </div>
-              <p className="text-sm font-medium text-metal-900">{t("app.machines.mineEmptyTitle")}</p>
-              <p className="text-sm text-metal-500 mt-1 mb-5">{t("app.machines.mineEmptyBody")}</p>
+            <div className="card max-w-lg overflow-hidden !px-5 !py-10 text-center">
+              <CategoryOrbit core={<OrbitCore />} />
+              <p className="mt-6 text-base font-semibold text-metal-900">{t("app.machines.mineEmptyTitle")}</p>
+              <p className="mx-auto mt-1 mb-5 max-w-sm text-sm text-metal-500">{t("app.machines.mineEmptyBody")}</p>
               <button type="button" onClick={() => setTab("browse")} className="btn-primary text-sm !py-2.5 !px-5">
                 {t("app.machines.mineEmptyCta")}
+                <Chevron />
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {userMachines.map((um, i) => {
-                const category = categoryOf(um.machines?.category);
-                const term = Math.max(1, um.term_cycles ?? 12);
-                const completed = um.status === "completed";
-                const paid = completed ? term : Math.min(um.cycles_paid ?? 0, term);
-                const progress = Math.round((paid / term) * 100);
-                return (
-                  <Reveal key={um.id} delay={Math.min(i, 5) * 80} className="h-full">
-                  <article className="nx-lift card-hover h-full">
-                    <div className="flex items-start justify-between gap-3 mb-4">
-                      <div className="min-w-0">
-                        <h3 className="font-semibold text-metal-900 leading-snug">{um.machines?.name || t("app.machines.unnamed")}</h3>
-                        {category && <div className="mt-2"><CategoryBadge category={category} /></div>}
-                      </div>
-                      {completed ? (
-                        <span className="badge-neutral shrink-0">{t("common.status.completed")}</span>
-                      ) : (
-                        <span className={`shrink-0 ${um.status === "active" ? "badge-success" : "badge-neutral"}`}>{statusLabel(t, um.status)}</span>
-                      )}
-                    </div>
-
-                    <div className="mb-4">
-                      <div className="flex justify-between text-xs mb-1.5">
-                        <span className="text-metal-700 font-medium">{t("app.machines.cycleOf", { current: paid, total: term })}</span>
-                        <span className="text-metal-500 tabular-nums">{progress}%</span>
-                      </div>
-                      <div
-                        className="h-2 rounded-full bg-metal-100 overflow-hidden"
-                        role="progressbar"
-                        aria-valuemin={0}
-                        aria-valuemax={term}
-                        aria-valuenow={paid}
-                        aria-label={t("app.machines.cycleOf", { current: paid, total: term })}
-                      >
-                        {/* Real width, then scaleX 0 → 1 from the left (transform only). */}
-                        <div
-                          className={`h-full rounded-full origin-left animate-nx-grow-x ${completed ? "bg-metal-400" : "bg-emerald-600"}`}
-                          style={{ width: `${progress}%`, animationDelay: `${200 + Math.min(i, 5) * 80}ms` }}
-                        />
-                      </div>
-                      {um.status === "active" && !completed && (
-                        <p className="mt-2 flex items-center justify-between gap-3 text-xs">
-                          <span className="text-metal-500">{t("app.machines.nextPayout")}</span>
-                          <span className="inline-flex items-center gap-1.5 font-semibold text-metal-800">
-                            <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                            {formatDate(um.next_payout_at)}
-                          </span>
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="space-y-2.5 text-sm">
-                      <div className="flex justify-between gap-4">
-                        <span className="text-metal-500">{t("app.machines.invested")}</span>
-                        <span className="text-metal-900 font-semibold tabular-nums">{formatMoney(um.price_paid_cents)}</span>
-                      </div>
-                      <div className="flex justify-between gap-4">
-                        <span className="text-metal-500">{t("app.machines.rate")}</span>
-                        <span className="text-emerald-700 font-semibold text-right">{t("app.machines.rateEvery", { rate: bpsToPercent(um.rate_bps), days: um.period_days })}</span>
-                      </div>
-                      <div className="flex justify-between gap-4">
-                        <span className="text-metal-500">{t("app.machines.started")}</span>
-                        <span className="text-metal-700">{formatDate(um.started_at)}</span>
-                      </div>
-                      {completed && (
-                        <div className="flex justify-between gap-4">
-                          <span className="text-metal-500">{t("app.machines.capital")}</span>
-                          <span className="text-metal-700 text-right">{t("app.machines.capitalReturned")}</span>
-                        </div>
-                      )}
-                    </div>
-                  </article>
-                  </Reveal>
-                );
-              })}
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
+              {userMachines.map((um: UserMachine, i: number) => (
+                <Reveal key={um.id} delay={Math.min(i, 5) * 80} className="h-full">
+                  <OwnedMachineCard um={um} index={i} />
+                </Reveal>
+              ))}
             </div>
           )}
         </div>
@@ -565,59 +620,68 @@ function BuyConfirmDialog({
       className="fixed inset-0 z-50 flex items-end justify-center bg-metal-900/55 p-0 backdrop-blur-sm animate-nx-fade sm:items-center sm:p-4"
       onClick={(e) => { if (e.target === e.currentTarget && !busy) onCancel(); }}
     >
-      <div className="card w-full max-h-[92vh] overflow-y-auto rounded-b-none! rounded-t-2xl! animate-nx-rise sm:max-w-md sm:rounded-2xl!">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            {category && <div className="mb-2"><CategoryBadge category={category} /></div>}
-            <h2 id="buy-confirm-title" className="text-lg font-semibold text-metal-900">{t("invest.machineConfirm.title")}</h2>
-            <p className="mt-0.5 truncate text-sm text-metal-500">{machine.name}</p>
+      <div
+        className="card w-full max-h-[92vh] overflow-y-auto !p-0 rounded-b-none! rounded-t-2xl! animate-nx-rise sm:max-w-md sm:rounded-2xl!"
+        style={categoryVars(category)}
+      >
+        {/* Header in the sector's colours; a dark scrim keeps the white title readable on every palette. */}
+        <MachineArt category={category} className="h-36 sm:h-40">
+          <div aria-hidden="true" className="absolute inset-0 bg-linear-to-t from-black/60 via-black/20 to-transparent" />
+          <div className="absolute inset-x-0 bottom-0 p-5">
+            {category && <ArtLabel category={category} />}
+            <h2 id="buy-confirm-title" className="mt-2 text-lg font-semibold text-white">{t("invest.machineConfirm.title")}</h2>
+            <p className="mt-0.5 truncate text-sm text-white/90">{machine.name}</p>
           </div>
           <button
             type="button"
             onClick={onCancel}
             disabled={busy}
             aria-label={t("common.action.close")}
-            className="-m-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-metal-500 transition-colors hover:bg-metal-100 hover:text-metal-900"
+            className="absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-full text-white transition-colors hover:bg-black/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
-            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-black/25">
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </span>
           </button>
-        </div>
+        </MachineArt>
 
-        <div className="mt-5 divide-y divide-metal-100 rounded-xl border border-metal-100 bg-metal-50/60 px-4">
-          <div className="flex justify-between gap-4 py-3 text-sm">
-            <span className="text-metal-500">{t("app.machines.price")}</span>
-            <span className="font-semibold tabular-nums text-metal-900">{formatMoney(machine.price_cents)}</span>
+        <div className="p-5 sm:p-6">
+          <div className={`divide-y divide-metal-100 rounded-xl px-4 ${v.tint}`}>
+            <div className="flex justify-between gap-4 py-3 text-sm">
+              <span className="text-metal-600">{t("app.machines.price")}</span>
+              <span className="font-semibold tabular-nums text-metal-900">{formatMoney(machine.price_cents)}</span>
+            </div>
+            <div className="flex justify-between gap-4 py-3 text-sm">
+              <span className="text-metal-600">{t("app.machines.returnPerCycle")}</span>
+              <span className={`font-semibold tabular-nums ${v.ink}`}>{formatMoney(perCycle)}</span>
+            </div>
+            <div className="flex justify-between gap-4 py-3 text-sm">
+              <span className="text-metal-600">{t("invest.machineConfirm.totalOverTerm", { cycles: term })}</span>
+              <span className={`font-semibold tabular-nums ${v.ink}`}>{formatMoney(totalOverTerm)}</span>
+            </div>
+            <div className="flex justify-between gap-4 py-3 text-sm">
+              <span className="text-metal-600">{t("app.machines.capital")}</span>
+              <span className="text-right text-metal-700">{t("app.machines.capitalReturned")}</span>
+            </div>
           </div>
-          <div className="flex justify-between gap-4 py-3 text-sm">
-            <span className="text-metal-500">{t("app.machines.returnPerCycle")}</span>
-            <span className="font-semibold tabular-nums text-emerald-700">{formatMoney(perCycle)}</span>
-          </div>
-          <div className="flex justify-between gap-4 py-3 text-sm">
-            <span className="text-metal-500">{t("invest.machineConfirm.totalOverTerm", { cycles: term })}</span>
-            <span className="font-semibold tabular-nums text-emerald-700">{formatMoney(totalOverTerm)}</span>
-          </div>
-          <div className="flex justify-between gap-4 py-3 text-sm">
-            <span className="text-metal-500">{t("app.machines.capital")}</span>
-            <span className="text-right text-metal-700">{t("app.machines.capitalReturned")}</span>
-          </div>
-        </div>
 
-        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs leading-relaxed text-amber-900">
-          <p>{t("app.dashboard.portfolioRisk")}</p>
-          <Link href="/legal/risks" className="mt-1.5 inline-flex min-h-8 items-center font-semibold underline underline-offset-2 hover:text-amber-950">
-            {t("invest.machineConfirm.riskLink")}
-          </Link>
-        </div>
+          <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs leading-relaxed text-amber-900">
+            <p>{t("app.dashboard.portfolioRisk")}</p>
+            <Link href="/legal/risks" className="mt-1.5 inline-flex min-h-8 items-center font-semibold underline underline-offset-2 hover:text-amber-950">
+              {t("invest.machineConfirm.riskLink")}
+            </Link>
+          </div>
 
-        <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row">
-          <button type="button" onClick={onCancel} disabled={busy} className="btn-secondary w-full sm:flex-1">
-            {t("common.action.cancel")}
-          </button>
-          <button type="button" onClick={onConfirm} disabled={busy} className="btn-primary w-full sm:flex-1">
-            {busy ? t("app.machines.buying") : t("invest.machineConfirm.confirm")}
-          </button>
+          <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row">
+            <button type="button" onClick={onCancel} disabled={busy} className="btn-secondary w-full sm:flex-1">
+              {t("common.action.cancel")}
+            </button>
+            <button type="button" onClick={onConfirm} disabled={busy} className={`${v.buy} sm:flex-1`}>
+              {busy ? t("app.machines.buying") : t("invest.machineConfirm.confirm")}
+            </button>
+          </div>
         </div>
       </div>
     </div>

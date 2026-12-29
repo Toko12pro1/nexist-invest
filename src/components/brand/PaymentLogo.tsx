@@ -59,14 +59,16 @@ export function paymentMethodName(code: string | null | undefined, operator?: st
   return suffix ? `${OPERATOR_LABELS[op]} ${suffix.toUpperCase()}` : OPERATOR_LABELS[op];
 }
 
-// Operator brand colours, so the method is recognisable at a glance.
+// Operator brand colours, so the method is recognisable at a glance. Literal hex text
+// colours: in dark mode the palette's "white" becomes the card surface, which would
+// turn the chip text dark on blue or red.
 const STYLES: Record<PaymentOperator, string> = {
   mtn: "bg-[#FFCB05] text-[#1B2128] ring-black/10",
-  orange: "bg-[#FF7900] text-white ring-black/10",
-  moov: "bg-[#0057A8] text-white ring-black/10",
+  orange: "bg-[#FF7900] text-[#FFFFFF] ring-black/10",
+  moov: "bg-[#0057A8] text-[#FFFFFF] ring-black/10",
   wave: "bg-[#1DC8F1] text-[#0B1F3A] ring-black/10",
-  free: "bg-[#C8102E] text-white ring-black/10",
-  airtel: "bg-[#E40000] text-white ring-black/10",
+  free: "bg-[#C8102E] text-[#FFFFFF] ring-black/10",
+  airtel: "bg-[#E40000] text-[#FFFFFF] ring-black/10",
   bank: "bg-metal-100 text-metal-700 ring-metal-500/15",
 };
 

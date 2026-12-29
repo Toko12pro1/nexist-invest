@@ -1,0 +1,655 @@
+/*
+ * Roulette: a European wheel on the casino console plus a felt betting table.
+ * The wheel and ball are moved by the page script with transforms only; under
+ * reduced motion they jump straight to the server's pocket.
+ */
+
+/* ---------- Layout inside the console ---------- */
+.layout {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-areas: "stage" "board" "panel";
+}
+@media (min-width: 640px) {
+  .layout {
+    gap: 1rem;
+  }
+}
+@media (min-width: 1024px) {
+  .layout {
+    gap: 1.25rem;
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    grid-template-areas: "stage panel" "board board";
+  }
+}
+.areaStage {
+  grid-area: stage;
+}
+.areaBoard {
+  grid-area: board;
+}
+.areaPanel {
+  grid-area: panel;
+}
+
+/* ---------- Stage: wheel + result ---------- */
+.stageInner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 0.75rem 1.125rem;
+}
+@media (min-width: 768px) {
+  .stageInner {
+    flex-direction: row;
+    justify-content: center;
+    gap: 2rem;
+    padding: 1.5rem;
+  }
+}
+
+.wheelBox {
+  position: relative;
+  width: min(100%, 18.5rem);
+  aspect-ratio: 1 / 1;
+  flex-shrink: 0;
+}
+@media (min-width: 768px) {
+  .wheelBox {
+    width: 20rem;
+  }
+}
+/* Soft light pool under the wheel. */
+.wheelBox::before {
+  content: "";
+  position: absolute;
+  inset: 6% 4% -6%;
+  border-radius: 9999px;
+  background: radial-gradient(closest-side, rgb(0 0 0 / 0.7), transparent);
+  transform: translateY(6%);
+  pointer-events: none;
+}
+.layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.rotor {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+.orbit {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+  pointer-events: none;
+}
+/* Ball: resting in the top pocket by default (the script moves it). */
+.ball {
+  position: absolute;
+  left: 50%;
+  top: 5.25%;
+  width: 4.5%;
+  height: 4.5%;
+  margin-left: -2.25%;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 34% 30%, #ffffff 0%, #eef1f4 38%, #a9b1b9 100%);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.7), 0 0 6px rgb(255 255 255 / 0.35);
+  transform: translateY(287%);
+  will-change: transform;
+}
+.pointer {
+  position: absolute;
+  left: 50%;
+  top: -0.35rem;
+  width: 1.1rem;
+  height: 1.25rem;
+  margin-left: -0.55rem;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.6));
+  pointer-events: none;
+}
+/* Winning pocket glow (the result pocket always stops at the top). */
+.winGlow {
+  opacity: 0;
+  animation: rl-win-glow 1.6s ease-out 0.05s both;
+}
+@keyframes rl-win-glow {
+  0% { opacity: 0; }
+  20% { opacity: 1; }
+  45% { opacity: 0.45; }
+  70% { opacity: 1; }
+  100% { opacity: 0.75; }
+}
+
+/* Result column. */
+.info {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.875rem;
+  text-align: center;
+}
+@media (min-width: 768px) {
+  .info {
+    width: auto;
+    flex: 1 1 0;
+    max-width: 17rem;
+    align-items: flex-start;
+    text-align: left;
+  }
+}
+.resultRow {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+@media (min-width: 768px) {
+  .resultRow {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+.badge {
+  position: relative;
+  display: inline-flex;
+  width: 4rem;
+  height: 4rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  color: #fff;
+  font-size: 1.625rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 0.22),
+    inset 0 -3px 6px rgb(0 0 0 / 0.35),
+    0 0 0 3px #e9b949,
+    0 0 0 6px rgb(245 197 90 / 0.16),
+    0 12px 28px -10px rgb(0 0 0 / 0.8);
+}
+@media (min-width: 768px) {
+  .badge {
+    width: 5.25rem;
+    height: 5.25rem;
+    font-size: 2.125rem;
+  }
+}
+.badgeRed {
+  background: radial-gradient(circle at 35% 28%, #ef4a5f 0%, #c0142d 48%, #8a0b1f 100%);
+}
+.badgeBlack {
+  background: radial-gradient(circle at 35% 28%, #4a505b 0%, #1c1f25 50%, #08090b 100%);
+}
+.badgeGreen {
+  background: radial-gradient(circle at 35% 28%, #34c47f 0%, #0a8a4a 50%, #05562f 100%);
+}
+.badgeIdle {
+  background: radial-gradient(circle at 35% 28%, #2a313b 0%, #151a21 100%);
+  color: #8995a1;
+  font-size: 1.25rem;
+}
+.badgePop {
+  animation: rl-pop 0.35s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+@keyframes rl-pop {
+  0% { opacity: 0; transform: scale(0.6); }
+  60% { opacity: 1; transform: scale(1.15); }
+  100% { opacity: 1; transform: none; }
+}
+.badgeColor {
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.message {
+  min-height: 2.5rem;
+  display: flex;
+  align-items: center;
+}
+.messageText {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+/* Recent numbers strip. */
+.recentLabel {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.recent {
+  display: flex;
+  max-width: 100%;
+  gap: 0.375rem;
+  overflow-x: auto;
+  padding: 0.25rem 0.125rem;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent);
+  mask-image: linear-gradient(90deg, #000 85%, transparent);
+}
+.recent::-webkit-scrollbar {
+  display: none;
+}
+@media (min-width: 768px) {
+  .recent {
+    flex-wrap: wrap;
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+}
+.dot {
+  display: inline-flex;
+  width: 1.875rem;
+  height: 1.875rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18), inset 0 -2px 3px rgb(0 0 0 / 0.3);
+}
+.dotLatest {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 0 0 2px #e9b949;
+}
+.dotRed {
+  background: linear-gradient(180deg, #dc2a42, #a10f26);
+}
+.dotBlack {
+  background: linear-gradient(180deg, #353a43, #15171b);
+}
+.dotGreen {
+  background: linear-gradient(180deg, #14a35e, #076b3b);
+}
+
+/* ---------- Felt table ---------- */
+.felt {
+  position: relative;
+  border-radius: 1.125rem;
+  padding: 0.75rem;
+  background:
+    radial-gradient(rgb(255 255 255 / 0.035) 1px, transparent 1.2px) 0 0 / 4px 4px,
+    radial-gradient(130% 120% at 50% 0%, #137a50 0%, #0c5537 52%, #073523 100%);
+  border: 1px solid rgb(233 185 73 / 0.5);
+  box-shadow:
+    inset 0 0 0 3px rgb(0 0 0 / 0.18),
+    inset 0 2px 24px rgb(0 0 0 / 0.45),
+    0 0 0 1px rgb(0 0 0 / 0.35);
+}
+@media (min-width: 768px) {
+  .felt {
+    padding: 1rem 1.125rem 1.125rem;
+  }
+}
+.feltHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.625rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgb(236 253 245 / 0.75);
+}
+
+.board {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 0.375rem;
+}
+
+.cell {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-height: 2.75rem;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+  border-radius: 0.625rem;
+  color: #f4f7f5;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid rgb(255 255 255 / 0.3);
+  background: rgb(255 255 255 / 0.04);
+  transition: transform 0.12s ease-out, border-color 0.15s ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Hover light: an overlay whose opacity changes (cheap). */
+.cell::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.18), rgb(255 255 255 / 0.04));
+  opacity: 0;
+  transition: opacity 0.15s ease-out;
+}
+@media (hover: hover) and (pointer: fine) {
+  .cell:hover:not([aria-disabled="true"])::before {
+    opacity: 1;
+  }
+  .cell:hover:not([aria-disabled="true"]) {
+    border-color: rgb(255 255 255 / 0.6);
+  }
+}
+.cell:active:not([aria-disabled="true"]) {
+  transform: scale(0.97);
+}
+.cell:focus-visible {
+  outline: 2px solid #fde68a;
+  outline-offset: 2px;
+}
+.cell[aria-disabled="true"] {
+  cursor: default;
+}
+.cellOn {
+  border-color: #f5c55a;
+  box-shadow: 0 0 0 1px #f5c55a, 0 0 18px -2px rgb(245 197 90 / 0.7);
+}
+.cellDim {
+  opacity: 0.55;
+}
+
+.cellLabel {
+  font-size: 0.8125rem;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  padding: 0 0.25rem;
+}
+.cellPay {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: rgb(236 253 245 / 0.78);
+  font-variant-numeric: tabular-nums;
+}
+
+.numRed {
+  border-color: rgb(255 255 255 / 0.16);
+  background: linear-gradient(180deg, #d42640 0%, #a3102a 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18);
+}
+.numBlack {
+  border-color: rgb(255 255 255 / 0.14);
+  background: linear-gradient(180deg, #2d323b 0%, #121419 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1);
+}
+.numGreen {
+  border-color: rgb(255 255 255 / 0.2);
+  background: linear-gradient(180deg, #12a560 0%, #07703e 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18);
+}
+.numRed.cellOn,
+.numBlack.cellOn,
+.numGreen.cellOn {
+  border-color: #f5c55a;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.2), 0 0 0 1px #f5c55a, 0 0 18px -2px rgb(245 197 90 / 0.75);
+}
+.num {
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.diamond {
+  width: 1.05rem;
+  height: 1.05rem;
+  transform: rotate(45deg) scale(0.86);
+  border-radius: 0.2rem;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 1px 2px rgb(0 0 0 / 0.5);
+}
+.diamondRed {
+  background: linear-gradient(135deg, #ef4a5f, #a3102a);
+}
+.diamondBlack {
+  background: linear-gradient(135deg, #4a505b, #0d0f12);
+  outline: 1px solid rgb(255 255 255 / 0.35);
+}
+.colorBet {
+  flex-direction: row;
+  gap: 0.5rem;
+  min-height: 3.25rem;
+}
+
+/* Phone placement (12 columns). */
+.zero {
+  grid-column: span 12;
+  flex-direction: row;
+  gap: 0.5rem;
+}
+.red,
+.black {
+  grid-column: span 6;
+}
+.low,
+.even,
+.odd,
+.high {
+  grid-column: span 3;
+}
+.toggle {
+  grid-column: span 12;
+  flex-direction: row;
+  gap: 0.5rem;
+  border-style: dashed;
+}
+.toggleOn {
+  border-style: solid;
+}
+.chevron {
+  width: 0.875rem;
+  height: 0.875rem;
+  transition: transform 0.2s ease-out;
+}
+.chevronOpen {
+  transform: rotate(180deg);
+}
+.numCell {
+  grid-column: span 2;
+}
+.numCollapsed {
+  display: none;
+}
+.numsIn {
+  animation: rl-nums 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes rl-nums {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Classic table from tablets up: 0 on the left, 3 rows of 12, outside bets below. */
+@media (min-width: 768px) {
+  .board {
+    grid-template-columns: 1.15fr repeat(12, minmax(0, 1fr));
+    grid-template-rows: repeat(3, 2.875rem) 3rem;
+    gap: 0.3125rem;
+  }
+  .zero {
+    grid-column: 1;
+    grid-row: 1 / span 3;
+    flex-direction: column;
+  }
+  .numCell,
+  .numCollapsed {
+    display: flex;
+    grid-column: var(--c);
+    grid-row: var(--r);
+  }
+  .numsIn {
+    animation: none;
+  }
+  .low { grid-column: 2 / span 2; grid-row: 4; }
+  .even { grid-column: 4 / span 2; grid-row: 4; }
+  .red { grid-column: 6 / span 2; grid-row: 4; }
+  .black { grid-column: 8 / span 2; grid-row: 4; }
+  .odd { grid-column: 10 / span 2; grid-row: 4; }
+  .high { grid-column: 12 / span 2; grid-row: 4; }
+  .colorBet {
+    min-height: 0;
+  }
+  .toggle {
+    display: none;
+  }
+}
+
+/* Casino chip that marks the selected bet. */
+.chip {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  display: flex;
+  width: 2rem;
+  height: 2rem;
+  margin: -1rem 0 0 -1rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background:
+    radial-gradient(circle, #fff7e0 0 44%, transparent 45%),
+    repeating-conic-gradient(#e11d48 0 22.5deg, #ffffff 22.5deg 30deg, #e11d48 30deg 45deg);
+  box-shadow: 0 0 0 1.5px #9f1239, 0 4px 8px -2px rgb(0 0 0 / 0.65), inset 0 0 0 3px rgb(0 0 0 / 0.08);
+  color: #7f1d1d;
+  font-size: 0.5625rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  animation: rl-chip 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.chipCorner {
+  left: auto;
+  top: 0.2rem;
+  right: 0.2rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0;
+  font-size: 0.5rem;
+}
+@keyframes rl-chip {
+  from { opacity: 0; transform: translateY(-10px) scale(1.25); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Winning number: a pre-rendered gold ring whose opacity pulses twice, then stays. */
+.cellWin::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  z-index: 3;
+  border-radius: 0.75rem;
+  border: 2px solid #f5c55a;
+  box-shadow: 0 0 16px 2px rgb(245 197 90 / 0.7), inset 0 0 10px rgb(245 197 90 / 0.35);
+  pointer-events: none;
+  animation: rl-win-cell 1.6s ease-out both;
+}
+@keyframes rl-win-cell {
+  0% { opacity: 0; }
+  20% { opacity: 1; }
+  45% { opacity: 0.35; }
+  70% { opacity: 1; }
+  100% { opacity: 1; }
+}
+
+/* Loss: one short rose flash over the stage. */
+.lossFlash {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  background: radial-gradient(70% 60% at 50% 45%, rgb(244 63 94 / 0.3), transparent 72%);
+  opacity: 0;
+  pointer-events: none;
+  animation: rl-loss 0.45s ease-out both;
+}
+@keyframes rl-loss {
+  0% { opacity: 0; }
+  25% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* ---------- Panel ---------- */
+.betRow {
+  display: flex;
+  gap: 0.5rem;
+}
+.betRow > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.betScale {
+  min-width: 3rem;
+  min-height: 3rem;
+  padding: 0 0.5rem;
+}
+.betLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-radius: 0.875rem;
+  padding: 0.625rem 0.875rem;
+  background: var(--ink-1);
+  border: 1px solid rgb(255 255 255 / 0.06);
+  font-size: 0.875rem;
+}
+.betLineValue {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 700;
+  color: #fff;
+}
+.betLinePay {
+  flex-shrink: 0;
+  font-weight: 700;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .winGlow,
+  .badgePop,
+  .numsIn,
+  .chip,
+  .cellWin::after {
+    animation: none !important;
+  }
+  .lossFlash {
+    display: none;
+  }
+  .winGlow {
+    opacity: 0.75;
+  }
+  .cell,
+  .cell::before,
+  .chevron {
+    transition: none !important;
+  }
+}
