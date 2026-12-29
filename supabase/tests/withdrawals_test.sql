@@ -10,13 +10,35 @@ update public.withdrawal_rules
        lock_days = 0, kyc_threshold_cents = 0, allowed_weekdays = '{1,2,3,4,5,6,7}'
  where id = 1;
 
+-- Money in as a real (approved) deposit: since 0017 an account must have had
+-- one before it can withdraw.
+create function tests.deposit(p_user uuid, p_cents bigint)
+returns bigint
+language plpgsql
+as $$
+declare
+  v_deposit uuid;
+  v_balance bigint;
+begin
+  insert into public.deposits (user_id, amount_cents, method, reference, status, reviewed_at)
+  values (p_user, p_cents, 'mtn_momo', 'TEST-DEP-' || gen_random_uuid(), 'approved', now())
+  returning id into v_deposit;
+  update public.wallets set balance_cents = balance_cents + p_cents, updated_at = now()
+   where user_id = p_user returning balance_cents into v_balance;
+  insert into public.ledger_entries (user_id, amount_cents, balance_after_cents, entry_type, ref_type, ref_id)
+  values (p_user, p_cents, v_balance, 'deposit', 'deposits', v_deposit::text);
+  return v_balance;
+end;
+$$;
+grant execute on all functions in schema tests to anon, authenticated, service_role;
+
 do $$
 begin
   perform tests.create_user('alice', '+237690002001');
   perform tests.create_user('bob',   '+237690002002');
   perform tests.create_user('admin', '+237690002099', true);
-  perform tests.fund(tests.id('alice'), 1000000);   -- 10 000 FCFA
-  perform tests.fund(tests.id('bob'),   1000000);
+  perform tests.deposit(tests.id('alice'), 1000000);   -- 10 000 FCFA
+  perform tests.deposit(tests.id('bob'),   1000000);
   insert into public.promo_codes (code, kind, waiver_bps, max_uses) values ('HALFFEE', 'fee_waiver', 5000, 10);
 end $$;
 

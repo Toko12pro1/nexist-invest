@@ -37,6 +37,19 @@ function mapError(message: string): { status: number; error: string } {
   return { status: 400, error: "generic" };
 }
 
+/** sms_claim_payment's returned refusal codes (0017), with the same answers mapError gives. */
+const REFUSALS: Record<string, { status: number; error: string }> = {
+  bad_id: { status: 400, error: "bad_id" },
+  frozen: { status: 403, error: "frozen" },
+  already_used: { status: 409, error: "already_used" },
+  not_owner: { status: 403, error: "not_owner" },
+};
+
+function mapRefusal(code: string | undefined, message: string): { status: number; error: string } {
+  if (code && Object.prototype.hasOwnProperty.call(REFUSALS, code)) return REFUSALS[code];
+  return mapError(message);
+}
+
 export async function POST(request: Request) {
   const supabase = await createClient();
 
@@ -70,7 +83,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: mapped.error }, { status: mapped.status });
   }
 
-  const result = (data ?? {}) as { status?: string; amount_cents?: number };
+  const result = (data ?? {}) as { status?: string; amount_cents?: number; code?: string; error?: string };
+
+  // Since 0017 the expected refusals (already used, not yours, malformed id,
+  // frozen) are RETURNED so the attempt counts toward the rate limit. Same
+  // answer to the browser as when they were raised.
+  if (result.status === "error") {
+    const mapped = mapRefusal(result.code, result.error ?? "");
+    return NextResponse.json({ ok: false, error: mapped.error }, { status: mapped.status });
+  }
 
   return NextResponse.json({
     ok: true,

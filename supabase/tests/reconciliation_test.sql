@@ -25,6 +25,9 @@ begin
     (tests.new_id('mines'),    'test-mines',    'Test mines',    100, 10000, 5000000, true);
   insert into public.deposits (id, user_id, amount_cents, method, reference)
   values (tests.new_id('dep'), tests.id('ben'), 250000, 'mtn_momo', 'MANUAL-TEST-1');
+  -- Since 0017 an account needs one approved deposit before it can withdraw.
+  insert into public.deposits (id, user_id, amount_cents, method, reference)
+  values (tests.new_id('dep_ann'), tests.id('ann'), 100000, 'mtn_momo', 'MANUAL-TEST-2');
 end $$;
 
 
@@ -41,6 +44,8 @@ select lives_ok($$ select public.approve_deposit(tests.id('dep')) $$,
   'approve_deposit: admin approves ben''s 2 500 FCFA manual deposit');
 select throws_ok($$ select public.approve_deposit(tests.id('dep')) $$,
   'P0001', 'Deposit already reviewed.', 'approve_deposit: a deposit is approved once');
+select lives_ok($$ select public.approve_deposit(tests.id('dep_ann')) $$,
+  'approve_deposit: admin approves ann''s 1 000 FCFA manual deposit');
 
 select tests.authenticate_as(tests.id('ann'));
 select throws_ok($$ select public.admin_adjust_balance(tests.id('ann'), 1000000, 'I deserve it') $$,
@@ -48,7 +53,7 @@ select throws_ok($$ select public.admin_adjust_balance(tests.id('ann'), 1000000,
 select throws_ok($$ select public.approve_deposit(tests.id('dep')) $$,
   'P0001', 'Not authorized.', 'approve_deposit: a user cannot approve deposits');
 select tests.as_owner();
-select is(tests.balance(tests.id('ann')), 1000000::bigint, 'ann holds 10 000 FCFA');
+select is(tests.balance(tests.id('ann')), 1100000::bigint, 'ann holds 11 000 FCFA');
 select is(tests.balance(tests.id('ben')), 250000::bigint, 'ben holds 2 500 FCFA');
 
 
@@ -68,8 +73,15 @@ select tests.as_owner();
 
 select tests.authenticate_as(tests.id('ann'));
 select lives_ok($$ select public.buy_machine(tests.id('ann'), tests.id('farm')) $$, 'machine: ann buys a 3 000 FCFA farm stake');
+select tests.as_owner();
+-- confirm_payouts refuses future dates (0017) and now() does not move inside
+-- the test transaction: move the stake's 30 days back instead.
+update public.user_machines
+   set started_at = started_at - interval '30 days', next_payout_at = next_payout_at - interval '30 days'
+ where user_id = tests.id('ann');
 select tests.authenticate_as(tests.id('admin'));
-select lives_ok($$ select public.confirm_payouts(tests.day(30)) $$, 'machine: admin confirms the payout date');
+select lives_ok($$ select public.confirm_payouts((now() at time zone 'Africa/Douala')::date) $$,
+  'machine: admin confirms today''s payouts');
 select tests.as_owner();
 select results_eq(
   $$ select entry_type, amount_cents from public.ledger_entries
@@ -156,10 +168,10 @@ select is(tests.balance(tests.id('ben')), 303000::bigint,
   'books: ben = 2 500 manual deposit + 500 SMS deposit + 30 task = 3 030 FCFA');
 select is(
   tests.balance(tests.id('ann')),
-  (1000000 - 300000 + 6000 + 300000 - 200000 + 200000 + 5000
+  (1000000 + 100000 - 300000 + 6000 + 300000 - 200000 + 200000 + 5000
    + (select coalesce(sum(amount_cents), 0) from public.ledger_entries
        where user_id = tests.id('ann') and entry_type in ('casino_stake', 'casino_win')))::bigint,
-  'books: ann = 10 000 - 3 000 + 60 + 3 000 - 2 000 + 2 000 refunded + 50 + casino result');
+  'books: ann = 10 000 + 1 000 deposit - 3 000 + 60 + 3 000 - 2 000 + 2 000 refunded + 50 + casino result');
 select is((select count(*)::int from public.wallets where balance_cents < 0), 0, 'books: no wallet is negative');
 select is(
   (select coalesce(sum(balance_cents), 0) from public.wallets),

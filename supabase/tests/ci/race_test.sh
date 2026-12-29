@@ -136,12 +136,22 @@ select '00000000-0000-0000-0000-000000000000', u.id::uuid, 'authenticated', 'aut
   ) as u(id, email, phone);
 
 -- Money in, the way an admin adjustment writes it: wallet and ledger together.
-with f(id, cents) as (values ('$U4'::uuid, 500000::bigint), ('$U7'::uuid, 250000::bigint)),
+with f(id, cents) as (values ('$U7'::uuid, 250000::bigint)),
      w as (update public.wallets w set balance_cents = w.balance_cents + f.cents
              from f where w.user_id = f.id returning w.user_id, w.balance_cents)
 insert into public.ledger_entries (user_id, amount_cents, balance_after_cents, entry_type, ref_type, ref_id)
 select w.user_id, f.cents, w.balance_cents, 'admin_adjustment', 'race-test', 'fund'
   from w join f on f.id = w.user_id;
+
+-- U4 withdraws, so U4's money is a real (approved) deposit: since 0017 an
+-- account must have had one before it can withdraw.
+with d as (insert into public.deposits (user_id, amount_cents, method, reference, status, reviewed_at)
+           values ('$U4', 500000, 'mtn_momo', 'RACE-DEP-U4', 'approved', now()) returning id, user_id, amount_cents),
+     w as (update public.wallets w set balance_cents = w.balance_cents + d.amount_cents
+             from d where w.user_id = d.user_id returning w.user_id, w.balance_cents)
+insert into public.ledger_entries (user_id, amount_cents, balance_after_cents, entry_type, ref_type, ref_id)
+select w.user_id, d.amount_cents, w.balance_cents, 'deposit', 'deposits', d.id::text
+  from w join d on d.user_id = w.user_id;
 
 update public.feature_flags set enabled = true where key = 'withdrawals_enabled';
 
@@ -184,8 +194,14 @@ R=claim-same-id
 race "$R" \
   "$(as_user $U1)select public.sms_claim_payment('$U1', 'RACE0001TX');" \
   "$(as_user $U2)select public.sms_claim_payment('$U2', 'RACE0001TX');"
-check $R "exactly one of the two claims succeeds" "$(( (RC_A == 0) + (RC_B == 0) ))" 1
-if [ "$RC_A" -eq 0 ]; then winner=$U1; loser_out=$OUT_B; else winner=$U2; loser_out=$OUT_A; fi
+# Since 0017 a refused claim is returned ({"status": "error", ...}), not raised,
+# so both sessions exit 0: count the credited answers instead.
+credited_a=$(has "$OUT_A" '"status": "credited"')
+credited_b=$(has "$OUT_B" '"status": "credited"')
+check $R "both sessions finish" "$RC_A/$RC_B" "0/0"
+check $R "exactly one of the two claims is credited" \
+  "$(( $([ "$credited_a" = yes ] && echo 1 || echo 0) + $([ "$credited_b" = yes ] && echo 1 || echo 0) ))" 1
+if [ "$credited_a" = yes ]; then winner=$U1; loser_out=$OUT_B; else winner=$U2; loser_out=$OUT_A; fi
 check $R "the other is told the id was already used" "$(has "$loser_out" 'This transaction has already been used.')" yes
 check $R "one credited payment row" \
   "$(q -c "select count(*) from public.sms_payments where transaction_id = 'RACE0001TX' and status = 'credited'")" 1

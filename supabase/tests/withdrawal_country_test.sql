@@ -25,14 +25,36 @@ update public.countries set enabled = true where iso2 = 'CI';
 insert into public.payment_methods (code, country_iso, operator, label, withdrawals_enabled, sort_order)
 values ('orange_money_ci', 'CI', 'orange', 'Orange Money', true, 1);
 
+-- Money in as a real (approved) deposit: since 0017 an account must have had
+-- one before it can withdraw.
+create function tests.deposit(p_user uuid, p_cents bigint)
+returns bigint
+language plpgsql
+as $$
+declare
+  v_deposit uuid;
+  v_balance bigint;
+begin
+  insert into public.deposits (user_id, amount_cents, method, reference, status, reviewed_at)
+  values (p_user, p_cents, 'mtn_momo', 'TEST-DEP-' || gen_random_uuid(), 'approved', now())
+  returning id into v_deposit;
+  update public.wallets set balance_cents = balance_cents + p_cents, updated_at = now()
+   where user_id = p_user returning balance_cents into v_balance;
+  insert into public.ledger_entries (user_id, amount_cents, balance_after_cents, entry_type, ref_type, ref_id)
+  values (p_user, p_cents, v_balance, 'deposit', 'deposits', v_deposit::text);
+  return v_balance;
+end;
+$$;
+grant execute on all functions in schema tests to anon, authenticated, service_role;
+
 do $$
 begin
   perform tests.create_user('cm_user', '+237690011001');
   perform tests.create_user('ci_user', '+2250700011002');
   perform tests.create_user('nophone', null);
-  perform tests.fund(tests.id('cm_user'), 1000000);   -- 10 000 FCFA
-  perform tests.fund(tests.id('ci_user'), 1000000);
-  perform tests.fund(tests.id('nophone'), 1000000);
+  perform tests.deposit(tests.id('cm_user'), 1000000);   -- 10 000 FCFA
+  perform tests.deposit(tests.id('ci_user'), 1000000);
+  perform tests.deposit(tests.id('nophone'), 1000000);
 end $$;
 
 select is((select country_iso from public.profiles where id = tests.id('cm_user')), 'CM',

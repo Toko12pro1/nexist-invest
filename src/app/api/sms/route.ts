@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
+  balanceKey,
   countryFromPayload,
   getCountrySmsConfig,
+  messageKind,
   parseForwardedSms,
+  type OperatorFacts,
   type ParsedPayment,
 } from "@/lib/sms/parsers";
 import { checkMerchant, loadPaymentMethods } from "@/lib/sms/merchants";
@@ -34,6 +37,14 @@ export const dynamic = "force-dynamic";
  *   503 / 500  genuine server fault — KEEP retrying, no payment is lost
  *
  * Nothing here logs the message body or any secret.
+ *
+ * 0017: every real SMS that is NOT recorded as a payment (a refund, an OTP, an
+ * outgoing transfer, an unknown format, a recipient that is not a merchant
+ * number...) is stored for the admin with its reason (sms_record_message,
+ * Admin > Payments), so a genuine payment refused by mistake can still be
+ * credited by hand. A payment is recorded with the operator's "nouveau solde"
+ * and the merchant account it belongs to (provider + device + SIM slot) for
+ * the balance-chain check.
  */
 
 type ForwardedSms = {
@@ -41,8 +52,63 @@ type ForwardedSms = {
   body?: unknown;
   deviceId?: unknown;
   country?: unknown;
+  simSlot?: unknown;
   test?: unknown;
 };
+
+type AdminClient = NonNullable<ReturnType<typeof createAdminClient>>;
+
+/** PostgREST: no function with these argument names (the migration has not run yet). */
+function isMissingFunction(error: { code?: string; message?: string } | null): boolean {
+  return !!error && (error.code === "PGRST202" || /could not find the function/i.test(error.message ?? ""));
+}
+
+/**
+ * Keep an SMS that will not be credited, for the admin (0017). Never makes the
+ * phone retry: a non-payment must not block its queue, and a missed one only
+ * means the next payment's balance check asks an admin to look.
+ */
+async function storeMessage(
+  admin: AdminClient,
+  input: {
+    provider: string | null;
+    sender: string;
+    country: string | null;
+    reason: string;
+    facts: OperatorFacts | null;
+    key: string | null;
+    body: string;
+  }
+): Promise<void> {
+  const facts = input.facts;
+  const { error } = await admin.rpc("sms_record_message", {
+    p_provider: input.provider,
+    p_sms_sender: input.sender || null,
+    p_country_iso: input.country,
+    p_kind: messageKind(input.reason),
+    p_reason: input.reason,
+    p_transaction_id: facts?.transactionId ?? null,
+    p_amount_cents: facts?.amountCents ?? null,
+    p_fee_cents: facts?.feeCents ?? null,
+    p_balance_after_cents: facts?.balanceAfterCents ?? null,
+    p_balance_key: input.key,
+    p_occurred_at: facts?.occurredAt ?? null,
+    p_raw_body: input.body,
+  });
+  if (error && !isMissingFunction(error)) {
+    console.error("[api/sms] sms_record_message failed:", error.message);
+  }
+}
+
+function paymentFacts(parsed: ParsedPayment): OperatorFacts {
+  return {
+    transactionId: parsed.transactionId,
+    amountCents: parsed.amountCents,
+    feeCents: parsed.feeCents,
+    balanceAfterCents: parsed.balanceAfterCents,
+    occurredAt: parsed.occurredAt,
+  };
+}
 
 /**
  * Transaction ids of the sample SMS built into the forwarder app
@@ -67,7 +133,12 @@ function testResult(result: string, parsed?: ParsedPayment) {
     test: true,
     result,
     ...(parsed
-      ? { provider: parsed.provider, transactionId: parsed.transactionId, amountCents: parsed.amountCents }
+      ? {
+          provider: parsed.provider,
+          transactionId: parsed.transactionId,
+          amountCents: parsed.amountCents,
+          balanceAfterCents: parsed.balanceAfterCents,
+        }
       : {}),
   });
 }
@@ -109,12 +180,32 @@ export async function POST(request: Request) {
   const country = countryFromPayload(payload.country);
   if (country === null) return isTest ? testResult("invalid_country") : ignored("invalid_country");
 
+  const deviceId = typeof payload.deviceId === "string" ? payload.deviceId : null;
+  const simSlot =
+    typeof payload.simSlot === "string" || typeof payload.simSlot === "number" ? String(payload.simSlot) : null;
+
   const parsed = parseForwardedSms(country, sender, body);
   if (parsed === null) return isTest ? testResult("empty_body") : ignored("empty_body");
   if (parsed.kind === "rejected") {
     // Unsupported country, unknown sender, refunds, OTP codes, outgoing
-    // transfers, marketing… never credited.
-    return isTest ? testResult(parsed.rejectedReason) : ignored(parsed.rejectedReason);
+    // transfers, marketing… never credited, but kept for the admin.
+    if (isTest) return testResult(parsed.rejectedReason);
+    if (parsed.facts?.transactionId && isSampleTransaction(parsed.facts.transactionId)) {
+      return ignored(parsed.rejectedReason);
+    }
+    const admin = createAdminClient();
+    if (admin) {
+      await storeMessage(admin, {
+        provider: parsed.provider,
+        sender,
+        country,
+        reason: parsed.rejectedReason,
+        facts: parsed.facts,
+        key: parsed.provider ? balanceKey(parsed.provider, deviceId, simSlot) : null,
+        body,
+      });
+    }
+    return ignored(parsed.rejectedReason);
   }
 
   const config = getCountrySmsConfig(country);
@@ -127,6 +218,8 @@ export async function POST(request: Request) {
   if (!admin) {
     return NextResponse.json({ ok: false, error: "service_role_not_configured" }, { status: 503 });
   }
+
+  const key = balanceKey(parsed.provider, deviceId, simSlot);
 
   const methods = await loadPaymentMethods(admin);
   if (methods === null) {
@@ -146,13 +239,24 @@ export async function POST(request: Request) {
     if (merchant.retry) {
       return NextResponse.json({ ok: false, error: merchant.reason }, { status: 503 });
     }
+    // The owner paying out from a merchant number is a debit (it keeps the
+    // balance chain going); the other refusals are kept for the admin.
+    await storeMessage(admin, {
+      provider: parsed.provider,
+      sender,
+      country,
+      reason: merchant.reason,
+      facts: paymentFacts(parsed),
+      key,
+      body,
+    });
     return ignored(merchant.reason);
   }
 
   // Dry run: everything checked, nothing recorded.
   if (isTest) return testResult("would_record", parsed);
 
-  const { data, error } = await admin.rpc("sms_record_payment", {
+  const baseArgs = {
     p_provider: parsed.provider,
     p_transaction_id: parsed.transactionId,
     p_amount_cents: parsed.amountCents,
@@ -162,7 +266,18 @@ export async function POST(request: Request) {
     p_occurred_at: parsed.occurredAt,
     p_raw_body: body,
     p_sms_sender: parsed.smsSender,
+  };
+  let { data, error } = await admin.rpc("sms_record_payment", {
+    ...baseArgs,
+    p_balance_after_cents: parsed.balanceAfterCents,
+    p_fee_cents: parsed.feeCents,
+    p_net_amount_cents: parsed.netAmountCents,
+    p_balance_key: key,
   });
+  if (isMissingFunction(error)) {
+    // Database without 0017: record it the 0012 way (no balance check).
+    ({ data, error } = await admin.rpc("sms_record_payment", baseArgs));
+  }
 
   if (error) {
     // Log the database's own message only — never the SMS body or the secret.

@@ -35,8 +35,20 @@ export type ParsedPayment = {
   transactionId: string;
   /** Francs × 100. */
   amountCents: number;
-  /** Net amount when the SMS prints one (Orange "Montant Net"), otherwise null. Informational. */
+  /** Net amount when the SMS prints one (Orange "Montant Net"), otherwise null. */
   netAmountCents: number | null;
+  /**
+   * Fees the operator printed on this payment (MTN "Frais", Orange "Frais" +
+   * "Commission"), francs × 100; null when the SMS shows none. The server only
+   * allows for fees in the balance check when the SMS shows them.
+   */
+  feeCents: number | null;
+  /**
+   * The merchant account's balance after this payment ("nouveau solde"),
+   * francs × 100; null when the SMS doesn't print it. Used by the server's
+   * balance-chain check (0017): previous balance + amount must equal it.
+   */
+  balanceAfterCents: number | null;
   /** E.164, e.g. "+237699000003". */
   payerMsisdn: string | null;
   payerName: string | null;
@@ -47,12 +59,27 @@ export type ParsedPayment = {
   smsSender: string;
 };
 
+/**
+ * What could be read from an operator SMS that is not a payment to credit
+ * (an outgoing transfer, a cash-out, a refund...). Stored for the admin, and
+ * its balance keeps the balance chain continuous. Every field is best-effort.
+ */
+export type OperatorFacts = {
+  transactionId: string | null;
+  amountCents: number | null;
+  feeCents: number | null;
+  balanceAfterCents: number | null;
+  occurredAt: string | null;
+};
+
 /** Anything that must never be credited. */
 export type RejectedSms = {
   kind: "rejected";
   provider: SmsProvider | null;
   rejectedReason: SmsRejectReason;
   detail: string | null;
+  /** Null when the sender is not a known operator (nothing operator-shaped to read). */
+  facts: OperatorFacts | null;
 };
 
 export type SmsParseResult = ParsedPayment | RejectedSms;
@@ -74,10 +101,22 @@ export type OperatorParser = {
   senders: readonly string[];
   /** Used as the sender label when the forwarded SMS carries none. */
   defaultSender: string;
-  /** Phrases that can never appear in a genuine credit. Tested on the flattened body BEFORE `parse`. */
+  /**
+   * Phrases that can never appear in a genuine credit. Tested BEFORE `parse`,
+   * on the flattened `operatorText` only — never on what the payer wrote.
+   */
   hardRejects: readonly RejectRule[];
-  /** Only consulted when `parse` found no payment, to label the rejection for the admin log. */
+  /** Only consulted when `parse` found no payment, to label the rejection for the admin log. Also `operatorText` only. */
   softHints: readonly RejectRule[];
+  /**
+   * The collapsed SMS with every part the PAYER chose removed (MTN's
+   * "Message de l'expediteur" note, Orange's payer/recipient names). A payer
+   * can type "annule", "OTP" or a fake "Transaction ID: ..." in a note; none of
+   * that may decide whether, or under which id, a payment is credited.
+   */
+  operatorText(clean: string): string;
+  /** Best-effort facts from an SMS that `parse` did not accept as a payment. */
+  facts(clean: string): OperatorFacts;
   /** Parse one collapsed (single-line) SMS body. */
   parse(clean: string, smsSender: string): SmsParseResult;
 };
@@ -105,8 +144,9 @@ export function senderKey(sender: string): string {
  * "500" → 50000, "1 000" → 100000, "911.52" → 91152, "1.000" → 100000.
  * A single '.' or ',' followed by one or two digits is a decimal separator;
  * anything else is a thousands separator and is dropped.
+ * 0 is refused (no payment is worth 0) unless `allowZero`: a balance or a fee can be 0.
  */
-export function francsToCents(raw: string): number | null {
+export function francsToCents(raw: string, allowZero = false): number | null {
   const cleaned = raw.replace(/[\s  ]/g, "");
   if (!/^[0-9][0-9.,]*$/.test(cleaned)) return null;
 
@@ -124,8 +164,45 @@ export function francsToCents(raw: string): number | null {
   if (whole === "" || !/^[0-9]+$/.test(whole)) return null;
 
   const cents = Number(whole) * 100 + Number(fraction);
-  if (!Number.isSafeInteger(cents) || cents <= 0) return null;
+  if (!Number.isSafeInteger(cents) || cents < 0) return null;
+  if (cents === 0 && !allowZero) return null;
   return cents;
+}
+
+/** An amount followed by its currency, as both Cameroon operators print it ("500FCFA", "1 000 XAF"). */
+const MONEY = String.raw`([0-9][0-9\s.,]*?)\s*(?:xaf|fcfa|f\s*cfa)\b`;
+
+/**
+ * The LAST "nouveau solde" in `text`, francs × 100 (0 allowed), or null.
+ * MTN: "Votre nouveau solde est de 1 500 FCFA"; Orange: "Nouveau Solde: 911.52 FCFA".
+ * Pass operator text only: a payer's note may contain a fake one.
+ */
+export function newBalanceCents(text: string): number | null {
+  const re = new RegExp(String.raw`nouveau\s+solde\s*(?:est\s+)?(?:de\s*)?:?\s*${MONEY}`, "gi");
+  let last: number | null = null;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(text)) !== null) {
+    last = francsToCents(match[1], true);
+  }
+  return last;
+}
+
+/** First "<label>: 50 FCFA" in `text`, francs × 100 (0 allowed), or null when absent. */
+export function labelledAmountCents(text: string, label: string): number | null {
+  const match = text.match(new RegExp(String.raw`\b${label}\s*:?\s*${MONEY}`, "i"));
+  return match ? francsToCents(match[1], true) : null;
+}
+
+/** Fees printed in `text` ("Frais" plus Orange's "Commission"); null when neither is printed. */
+export function printedFeeCents(text: string): number | null {
+  const frais = labelledAmountCents(text, "frais");
+  const commission = labelledAmountCents(text, "commission");
+  if (frais === null && commission === null) return null;
+  return (frais ?? 0) + (commission ?? 0);
+}
+
+export function emptyFacts(): OperatorFacts {
+  return { transactionId: null, amountCents: null, feeCents: null, balanceAfterCents: null, occurredAt: null };
 }
 
 /**
@@ -150,9 +227,10 @@ export function toE164Msisdn(raw: string | null | undefined, defaultDial = "237"
 export function reject(
   provider: SmsProvider | null,
   rejectedReason: SmsRejectReason,
-  detail: string | null = null
+  detail: string | null = null,
+  facts: OperatorFacts | null = null
 ): RejectedSms {
-  return { kind: "rejected", provider, rejectedReason, detail };
+  return { kind: "rejected", provider, rejectedReason, detail, facts };
 }
 
 export function tidyName(raw: string | null | undefined): string | null {

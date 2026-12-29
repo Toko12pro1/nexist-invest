@@ -35,6 +35,13 @@
  * ever reported as a payment. Refunds, OTP codes, outgoing transfers,
  * withdrawals, airtime purchases, balance notices and marketing all come back as
  * a rejection with a reason. Pure, dependency-free, no I/O.
+ *
+ * Those rules only ever look at the OPERATOR's text (`OperatorParser.operatorText`):
+ * whatever the payer typed (MTN's transfer note, Orange's names) is cut out
+ * first, so a note saying "annule" or "OTP" cannot get a genuine deposit
+ * refused, and a fake "Transaction ID: ..." in it is never read. A rejection
+ * from a known operator also carries best-effort `facts` (id, amount, balance)
+ * so /api/sms can store it for the admin and keep the balance chain going.
  */
 
 import { cmMtn } from "./cm-mtn";
@@ -139,23 +146,58 @@ export function parseForwardedSms(country: string, sender: string, body: string)
   }
 
   const clean = collapse(body);
-  const flat = flatten(clean);
+  // The operator's words only: the payer's note and names are cut out.
+  const flat = flatten(operator.operatorText(clean));
 
   // Unambiguous non-payments first. These phrases cannot co-occur with a real
   // credit, unlike words an operator staples onto genuine ones as marketing.
   for (const rule of operator.hardRejects) {
-    if (rule.re.test(flat)) return reject(operator.provider, rule.reason);
+    if (rule.re.test(flat)) return reject(operator.provider, rule.reason, null, operator.facts(clean));
   }
 
   const parsed = operator.parse(clean, smsSender || operator.defaultSender);
   if (parsed.kind === "payment") return parsed;
 
+  const facts = parsed.facts ?? operator.facts(clean);
+
   // No positive match: label the rejection as precisely as we can.
   if (parsed.rejectedReason === "unrecognised_format") {
     for (const rule of operator.softHints) {
-      if (rule.re.test(flat)) return reject(operator.provider, rule.reason);
+      if (rule.re.test(flat)) return reject(operator.provider, rule.reason, null, facts);
     }
   }
 
-  return parsed;
+  return { ...parsed, facts };
+}
+
+/**
+ * How /api/sms files an SMS it does not record as a payment (sms_messages.kind, 0017):
+ *   'debit'    money that left or never reached the merchant account (an outgoing
+ *              transfer, a cash-out, airtime, the owner paying from a merchant
+ *              number). Its balance is part of the balance chain.
+ *   'notice'   a balance notice: stored, not part of the chain.
+ *   'rejected' anything else (refund, OTP, marketing, unknown format or sender...).
+ */
+export type SmsMessageKind = "debit" | "notice" | "rejected";
+
+const DEBIT_REASONS: readonly string[] = [
+  "outgoing_transfer",
+  "withdrawal",
+  "airtime_or_bill",
+  "payer_is_a_merchant_number",
+];
+
+export function messageKind(reason: string): SmsMessageKind {
+  if (DEBIT_REASONS.indexOf(reason) >= 0) return "debit";
+  if (reason === "balance_notice") return "notice";
+  return "rejected";
+}
+
+/**
+ * The merchant account an SMS is about, for the balance chain: one operator on
+ * one SIM of one forwarder phone. MTN never prints the merchant number, so the
+ * SIM is the only stable key that works for both operators.
+ */
+export function balanceKey(provider: string, deviceId: string | null, simSlot: string | null): string {
+  return `${provider}:${(deviceId ?? "").trim().slice(0, 128)}:${(simSlot ?? "").trim().slice(0, 8)}`;
 }
