@@ -561,7 +561,7 @@ select tests.try_exec(format('insert into public.payouts (batch_id, user_machine
 select tests.as_owner();
 select is((select count(*)::int from public.payout_batches where payout_date = :'douala_today'::date), 1,
   'batches: an admin''s direct delete changes nothing (read-only policy)');
-select is(:'ins', '42501', 'payouts: an admin cannot insert a payout directly');
+select is(:'ins'::text, '42501'::text, 'payouts: an admin cannot insert a payout directly');
 
 -- Deposits.
 insert into public.deposits (id, user_id, amount_cents, method, reference)

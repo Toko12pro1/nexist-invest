@@ -7272,6 +7272,10 @@ insert into public.automation_settings (id) values (1) on conflict (id) do nothi
 
 alter table public.automation_settings enable row level security;
 
+-- Reads go through RLS (admins only); writes only through the admin RPCs below.
+grant select on public.automation_settings to authenticated;
+grant select, insert, update, delete on public.automation_settings to service_role;
+
 drop policy if exists automation_settings_admin_select on public.automation_settings;
 create policy automation_settings_admin_select on public.automation_settings for select to authenticated
   using (public.is_admin());
