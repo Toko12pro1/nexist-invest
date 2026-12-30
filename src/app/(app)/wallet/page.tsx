@@ -132,7 +132,7 @@ export default function WalletPage() {
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (user) setIsAmbassador(readRoleHint(user.id) === "ambassador");
-    if (!user) return;
+    if (!user) { setLoading(false); return; }
 
     const [walletRes, ledgerRes] = await Promise.all([
       supabase.from("wallets").select("balance_cents").eq("user_id", user.id).single(),

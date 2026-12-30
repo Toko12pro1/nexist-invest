@@ -510,8 +510,9 @@ export default function DashboardPage() {
     async function load() {
       const supabase = createClient();
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+      if (!user) { setLoading(false); return; }
 
+      const nowIso = new Date().toISOString();
       const [walletRes, machinesRes, withdrawalsRes, announcementsRes, ledgerRes, earningsRes, payoutsRes, ownedRes] = await Promise.all([
         supabase.from("wallets").select("balance_cents").eq("user_id", user.id).single(),
         // Active machines with their sector and cycle progress, for the portfolio list.
@@ -522,7 +523,9 @@ export default function DashboardPage() {
           .eq("status", "active")
           .order("next_payout_at", { ascending: true }),
         supabase.from("withdrawals").select("id").eq("user_id", user.id).eq("status", "requested"),
-        supabase.from("announcements").select("id, title, body, publish_at").lte("publish_at", new Date().toISOString()).order("publish_at", { ascending: false }).limit(3),
+        // Same expiry filter as the ticker (AnnouncementTicker.tsx), so a finished
+        // announcement does not come back here after it has left the ticker.
+        supabase.from("announcements").select("id, title, body, publish_at").lte("publish_at", nowIso).or(`expires_at.is.null,expires_at.gt.${nowIso}`).order("publish_at", { ascending: false }).limit(3),
         supabase.from("ledger_entries").select("id, amount_cents, entry_type, created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(8),
         supabase.from("ledger_entries").select("amount_cents").eq("user_id", user.id).in("entry_type", ["machine_payout", "video_reward", "task_reward", "casino_win", "promo_bonus"]),
         // Machine returns only (see run_machine_payouts in 0002_rpc_functions.sql); capital comes back as machine_capital_return.

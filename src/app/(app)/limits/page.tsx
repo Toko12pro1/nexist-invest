@@ -47,7 +47,7 @@ export default function LimitsPage() {
   async function load() {
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
+    if (!user) { setLoading(false); return; }
 
     const { data, error } = await supabase.rpc("get_casino_limits", { p_user_id: user.id });
     if (error || !data) {

@@ -406,7 +406,7 @@ export default function MachinesPage() {
   async function load() {
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
+    if (!user) { setLoaded(true); return; }
 
     const [machinesRes, userMachinesRes, walletRes] = await Promise.all([
       supabase.from("machines").select("*").eq("active", true).order("price_cents"),

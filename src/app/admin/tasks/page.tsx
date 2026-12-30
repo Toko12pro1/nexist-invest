@@ -27,11 +27,10 @@ export default function AdminTasksPage() {
       reward_cents: Math.round(parseFloat(form.reward) * 100),
       daily_cap: parseInt(form.dailyCap),
     };
-    if (editing) {
-      await supabase.from("tasks").update(payload).eq("id", editing.id);
-    } else {
-      await supabase.from("tasks").insert(payload);
-    }
+    const { error } = editing
+      ? await supabase.from("tasks").update(payload).eq("id", editing.id)
+      : await supabase.from("tasks").insert(payload);
+    if (error) { alert(`Could not save this task: ${error.message}`); return; }
     setForm({ title: "", description: "", reward: "", dailyCap: "5" });
     setEditing(null);
     load();
@@ -39,7 +38,8 @@ export default function AdminTasksPage() {
 
   async function toggleActive(id: string, active: boolean) {
     const supabase = createClient();
-    await supabase.from("tasks").update({ active: !active }).eq("id", id);
+    const { error } = await supabase.from("tasks").update({ active: !active }).eq("id", id);
+    if (error) { alert(`Could not change this task: ${error.message}`); return; }
     load();
   }
 

@@ -145,7 +145,7 @@ export default function DicePage() {
     async function load() {
       const supabase = createClient();
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+      if (!user) { setLoaded(true); return; }
       setUserId(user.id);
 
       const [gameRes, walletRes, historyRes] = await Promise.all([
@@ -220,7 +220,7 @@ export default function DicePage() {
           p_bet_over: betOver,
         });
 
-    if (rpcError) { setError(casinoError(t, rpcError)); setPlaying(false); return; }
+    if (rpcError || !data) { setError(casinoError(t, rpcError)); setPlaying(false); return; }
 
     // Display only: let the die tumble a moment even when the server answers at once.
     const hold = prefersReducedMotion() ? 0 : MIN_ROLL_MS - (Date.now() - startedAt);

@@ -31,21 +31,32 @@ function SecurityArt() {
   );
 }
 
+/** Same window as the landing ribbon (NewYearRibbon.tsx): 20 Dec 2026 to 15 Jan 2027. */
+function inNewYearSeason(): boolean {
+  const now = Date.now();
+  return now >= new Date(2026, 11, 20).getTime() && now < new Date(2027, 0, 16).getTime();
+}
+
 export function useHomeSlides(): PromoSlide[] {
   const t = useT();
+  const newYear: PromoSlide[] = inNewYearSeason()
+    ? [
+        {
+          id: "new-year-2027",
+          tone: "emerald",
+          display: true,
+          title: (
+            <>
+              {t("invest.carousel.newYear.title")} <FestiveYear>2027</FestiveYear>
+            </>
+          ),
+          subtitle: t("invest.carousel.newYear.subtitle"),
+          art: <FestiveMotif />,
+        },
+      ]
+    : [];
   return [
-    {
-      id: "new-year-2027",
-      tone: "emerald",
-      display: true,
-      title: (
-        <>
-          {t("invest.carousel.newYear.title")} <FestiveYear>2027</FestiveYear>
-        </>
-      ),
-      subtitle: t("invest.carousel.newYear.subtitle"),
-      art: <FestiveMotif />,
-    },
+    ...newYear,
     {
       id: "deposit",
       tone: "teal",

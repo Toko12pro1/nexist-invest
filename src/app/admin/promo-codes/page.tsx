@@ -20,7 +20,7 @@ export default function AdminPromoCodesPage() {
   async function create(e: React.FormEvent) {
     e.preventDefault();
     const supabase = createClient();
-    await supabase.from("promo_codes").insert({
+    const { error } = await supabase.from("promo_codes").insert({
       code: form.code.toUpperCase(),
       kind: form.kind,
       waiver_bps: form.kind === "fee_waiver" ? parseInt(form.waiverBps) : 0,
@@ -28,13 +28,15 @@ export default function AdminPromoCodesPage() {
       max_uses: form.maxUses ? parseInt(form.maxUses) : null,
       expires_at: form.expiresAt || null,
     });
+    if (error) { alert(`Could not create this promo code: ${error.message}`); return; }
     setForm({ code: "", kind: "fee_waiver", waiverBps: "10000", bonusCents: "0", maxUses: "", expiresAt: "" });
     load();
   }
 
   async function toggleActive(id: string, active: boolean) {
     const supabase = createClient();
-    await supabase.from("promo_codes").update({ active: !active }).eq("id", id);
+    const { error } = await supabase.from("promo_codes").update({ active: !active }).eq("id", id);
+    if (error) { alert(`Could not change this promo code: ${error.message}`); return; }
     load();
   }
 

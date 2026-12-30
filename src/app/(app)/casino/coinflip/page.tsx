@@ -216,7 +216,7 @@ export default function CoinFlipPage() {
     async function load() {
       const supabase = createClient();
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+      if (!user) { setLoaded(true); return; }
       setUserId(user.id);
 
       const [gameRes, walletRes, historyRes] = await Promise.all([
@@ -287,7 +287,7 @@ export default function CoinFlipPage() {
     }
     const { data, error: rpcError } = outcome;
 
-    if (rpcError) { setError(casinoError(t, rpcError)); setPlaying(false); setAnimating(false); return; }
+    if (rpcError || !data) { setError(casinoError(t, rpcError)); setPlaying(false); setAnimating(false); return; }
     if (!isDemo) setFairKey((k: number) => k + 1);
 
     // The coin lands on the server's side, then the result (and the new balance) shows.

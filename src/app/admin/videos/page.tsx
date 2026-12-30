@@ -28,11 +28,10 @@ export default function AdminVideosPage() {
       reward_cents: Math.round(parseFloat(form.reward) * 100),
       daily_cap: parseInt(form.dailyCap),
     };
-    if (editing) {
-      await supabase.from("videos").update(payload).eq("id", editing.id);
-    } else {
-      await supabase.from("videos").insert(payload);
-    }
+    const { error } = editing
+      ? await supabase.from("videos").update(payload).eq("id", editing.id)
+      : await supabase.from("videos").insert(payload);
+    if (error) { alert(`Could not save this video: ${error.message}`); return; }
     setForm({ title: "", url: "", duration: "", reward: "", dailyCap: "5" });
     setEditing(null);
     load();
@@ -40,7 +39,8 @@ export default function AdminVideosPage() {
 
   async function toggleActive(id: string, active: boolean) {
     const supabase = createClient();
-    await supabase.from("videos").update({ active: !active }).eq("id", id);
+    const { error } = await supabase.from("videos").update({ active: !active }).eq("id", id);
+    if (error) { alert(`Could not change this video: ${error.message}`); return; }
     load();
   }
 

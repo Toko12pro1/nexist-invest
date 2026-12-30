@@ -204,7 +204,7 @@ export default function MinesPage() {
           p_mine_count: mineCount,
         });
 
-    if (rpcError) { setError(casinoError(t, rpcError)); setLoading(false); return; }
+    if (rpcError || !data) { setError(casinoError(t, rpcError)); setLoading(false); return; }
 
     setRoundId(data.round_id);
     setTiles(Array(GRID_SIZE).fill("hidden"));
@@ -235,7 +235,7 @@ export default function MinesPage() {
           p_tile_index: index,
         });
 
-    if (rpcError) { setError(casinoError(t, rpcError)); setLoading(false); return; }
+    if (rpcError || !data) { setError(casinoError(t, rpcError)); setLoading(false); return; }
 
     const newTiles = [...tiles];
     if (data.is_mine) {
@@ -269,7 +269,7 @@ export default function MinesPage() {
           p_round_id: roundId,
         });
 
-    if (rpcError) { setError(casinoError(t, rpcError)); setLoading(false); return; }
+    if (rpcError || !data) { setError(casinoError(t, rpcError)); setLoading(false); return; }
 
     const newTiles = [...tiles];
     if (data.mine_positions) {

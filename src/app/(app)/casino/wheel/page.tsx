@@ -304,7 +304,7 @@ export default function WheelPage() {
     async function load() {
       const supabase = createClient();
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+      if (!user) { setLoaded(true); return; }
       setUserId(user.id);
 
       const [gameRes, walletRes] = await Promise.all([
@@ -476,7 +476,7 @@ export default function WheelPage() {
       outcome = await supabase.rpc("play_wheel", { p_user_id: userId, p_stake_cents: cents });
     }
     const { data, error: rpcError } = outcome;
-    if (rpcError) { coast(); setError(casinoError(t, rpcError)); setSpinning(false); return; }
+    if (rpcError || !data) { coast(); setError(casinoError(t, rpcError)); setSpinning(false); return; }
     setFairKey((k: number) => k + 1);
 
     // Turn the wheel so the point the server's roll stands for stops under the pointer.

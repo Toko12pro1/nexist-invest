@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import NexisLogo from "@/components/brand/NexisLogo";
+import { createClient } from "@/lib/supabase/client";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import ThemeToggle from "@/components/ThemeToggle";
 import { useT } from "@/i18n/LanguageProvider";
@@ -32,6 +33,19 @@ export default function Header() {
   const t = useT();
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
+  /* The public pages are statically cached, so the session is read in the browser
+     after hydration: a signed-in customer gets a way back to the app instead of
+     "Sign in / Open an account". Null until known, so nothing flickers. */
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    createClient()
+      .auth.getUser()
+      .then(({ data }) => { if (!cancelled) setSignedIn(Boolean(data.user)); })
+      .catch(() => { if (!cancelled) setSignedIn(false); });
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -91,12 +105,20 @@ export default function Header() {
           <div className="hidden sm:flex">
             <ThemeToggle />
           </div>
-          <Link href="/login" className="l-btn-ghost hidden px-4 py-2 text-sm sm:inline-flex">
-            {t("common.action.signIn")}
-          </Link>
-          <Link href="/register" className="l-btn-primary px-4 py-2 text-sm">
-            {t("common.action.openAccount")}
-          </Link>
+          {signedIn ? (
+            <Link href="/dashboard" className="l-btn-primary px-4 py-2 text-sm">
+              {t("common.nav.dashboard")}
+            </Link>
+          ) : (
+            <>
+              <Link href="/login" className="l-btn-ghost hidden px-4 py-2 text-sm sm:inline-flex">
+                {t("common.action.signIn")}
+              </Link>
+              <Link href="/register" className="l-btn-primary px-4 py-2 text-sm">
+                {t("common.action.openAccount")}
+              </Link>
+            </>
+          )}
           <button
             type="button"
             className={`-mr-1 inline-flex h-10 w-10 items-center justify-center text-metal-800 hover:bg-metal-100 lg:hidden ${focusRing}`}
@@ -127,8 +149,12 @@ export default function Header() {
             ))}
           </ul>
           <div className="mt-4 grid gap-3 sm:hidden">
-            <Link href="/login" className="l-btn-ghost w-full" onClick={() => setOpen(false)}>
-              {t("common.action.signIn")}
+            <Link
+              href={signedIn ? "/dashboard" : "/login"}
+              className="l-btn-ghost w-full"
+              onClick={() => setOpen(false)}
+            >
+              {signedIn ? t("common.nav.dashboard") : t("common.action.signIn")}
             </Link>
             <div className="flex items-center gap-3">
               <LanguageSwitcher />

@@ -405,7 +405,7 @@ export default function RoulettePage() {
     async function load() {
       const supabase = createClient();
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+      if (!user) { setLoaded(true); return; }
       setUserId(user.id);
 
       const [gameRes, walletRes, historyRes] = await Promise.all([
@@ -475,7 +475,7 @@ export default function RoulettePage() {
     }
     const { data, error: rpcError } = outcome;
 
-    if (rpcError) { coast(); setError(casinoError(t, rpcError)); setSpinning(false); return; }
+    if (rpcError || !data) { coast(); setError(casinoError(t, rpcError)); setSpinning(false); return; }
     setFairKey((k: number) => k + 1);
 
     // The wheel settles on the server's number; the result, balance and history
