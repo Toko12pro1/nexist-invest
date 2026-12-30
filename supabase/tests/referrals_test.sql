@@ -206,7 +206,8 @@ select tests.try_exec($$ update public.profiles
                                 referral_qualified_at = now(), role = 'ambassador',
                                 withdrawal_max_cents = 999999999, withdrawal_daily_max_cents = 999999999,
                                 ambassador_block_size = 1, ambassador_reward_cents = 10000000
-                          where id = tests.id('m1') $$);
+                          where id = tests.id('m1') $$) as edit_attempt \gset
+-- (\gset keeps try_exec's "ok" off stdout, where pg_prove would read it as a test line.)
 select throws_ok(
   $$ insert into public.withdrawal_block_notes (user_id, reason) values (tests.id('m1'), 'x') $$,
   '42501', null, 'user: cannot write a withdrawal block note');
