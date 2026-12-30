@@ -517,19 +517,21 @@ export default function DicePage() {
                   </div>
                 </div>
 
-                <button type="button" onClick={placeBet} disabled={playing} className={stage.play}>
-                  {playing ? (
-                    <span className={d.spinner} aria-hidden="true" />
-                  ) : (
-                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.9} aria-hidden="true">
-                      <rect x="3.75" y="3.75" width="16.5" height="16.5" rx="4" />
-                      <circle cx="8.5" cy="8.5" r="1.1" fill="currentColor" stroke="none" />
-                      <circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none" />
-                      <circle cx="15.5" cy="15.5" r="1.1" fill="currentColor" stroke="none" />
-                    </svg>
-                  )}
-                  {playing ? t("casino.dice.rollingButton") : t("casino.dice.rollButton")}
-                </button>
+                <div className={stage.playDock}>
+                  <button type="button" onClick={placeBet} disabled={playing} className={stage.play}>
+                    {playing ? (
+                      <span className={d.spinner} aria-hidden="true" />
+                    ) : (
+                      <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.9} aria-hidden="true">
+                        <rect x="3.75" y="3.75" width="16.5" height="16.5" rx="4" />
+                        <circle cx="8.5" cy="8.5" r="1.1" fill="currentColor" stroke="none" />
+                        <circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none" />
+                        <circle cx="15.5" cy="15.5" r="1.1" fill="currentColor" stroke="none" />
+                      </svg>
+                    )}
+                    {playing ? t("casino.dice.rollingButton") : t("casino.dice.rollButton")}
+                  </button>
+                </div>
               </div>
             </div>
           </div>

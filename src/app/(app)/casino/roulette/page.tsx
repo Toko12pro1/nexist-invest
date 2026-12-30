@@ -713,9 +713,11 @@ export default function RoulettePage() {
                   </span>
                 </div>
 
-                <button type="button" onClick={placeBet} disabled={spinning} className={stage.play}>
-                  {spinning ? t("casino.roulette.spinningButton") : t("casino.roulette.spinButton")}
-                </button>
+                <div className={stage.playDock}>
+                  <button type="button" onClick={placeBet} disabled={spinning} className={stage.play}>
+                    {spinning ? t("casino.roulette.spinningButton") : t("casino.roulette.spinButton")}
+                  </button>
+                </div>
               </div>
             </div>
           </section>

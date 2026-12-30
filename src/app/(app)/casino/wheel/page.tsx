@@ -651,9 +651,11 @@ export default function WheelPage() {
                   </ul>
                 </div>
 
-                <button type="button" onClick={spin} disabled={spinning} className={stage.play}>
-                  {spinning ? t("casino.wheel.spinningButton") : t("casino.wheel.spinButton")}
-                </button>
+                <div className={stage.playDock}>
+                  <button type="button" onClick={spin} disabled={spinning} className={stage.play}>
+                    {spinning ? t("casino.wheel.spinningButton") : t("casino.wheel.spinButton")}
+                  </button>
+                </div>
               </div>
             </div>
           </section>

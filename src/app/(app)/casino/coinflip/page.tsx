@@ -534,17 +534,19 @@ export default function CoinFlipPage() {
                   </div>
                 </div>
 
-                <button type="button" onClick={placeBet} disabled={playing} className={stage.play}>
-                  {playing ? (
-                    <span className={c.spinner} aria-hidden="true" />
-                  ) : (
-                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.9} aria-hidden="true">
-                      <ellipse cx="12" cy="12" rx="8.25" ry="8.25" />
-                      <ellipse cx="12" cy="12" rx="4.5" ry="4.5" />
-                    </svg>
-                  )}
-                  {playing ? t("casino.coinflip.flipping") : t("casino.coinflip.flipButton")}
-                </button>
+                <div className={stage.playDock}>
+                  <button type="button" onClick={placeBet} disabled={playing} className={stage.play}>
+                    {playing ? (
+                      <span className={c.spinner} aria-hidden="true" />
+                    ) : (
+                      <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.9} aria-hidden="true">
+                        <ellipse cx="12" cy="12" rx="8.25" ry="8.25" />
+                        <ellipse cx="12" cy="12" rx="4.5" ry="4.5" />
+                      </svg>
+                    )}
+                    {playing ? t("casino.coinflip.flipping") : t("casino.coinflip.flipButton")}
+                  </button>
+                </div>
               </div>
             </div>
           </div>

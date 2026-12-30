@@ -572,24 +572,28 @@ export default function MinesPage() {
                       </div>
                     </div>
 
-                    <button type="button" onClick={startGame} disabled={loading} className={stage.play}>
-                      {loading ? t("casino.mines.starting") : t("casino.mines.startGame")}
-                    </button>
+                    <div className={stage.playDock}>
+                      <button type="button" onClick={startGame} disabled={loading} className={stage.play}>
+                        {loading ? t("casino.mines.starting") : t("casino.mines.startGame")}
+                      </button>
+                    </div>
                   </>
                 ) : !gameOver ? (
                   <>
-                    <button
-                      type="button"
-                      onClick={cashOut}
-                      disabled={loading || revealedCount === 0}
-                      className={`${stage.play} ${m.cashout}`}
-                    >
-                      {loading
-                        ? t("casino.mines.processing")
-                        : revealedCount > 0
-                          ? <span className={m.cashoutAmount}>{t("casino.mines.cashOutAmount", { amount: formatMoney(currentPayout) })}</span>
-                          : t("casino.mines.cashOut")}
-                    </button>
+                    <div className={stage.playDock}>
+                      <button
+                        type="button"
+                        onClick={cashOut}
+                        disabled={loading || revealedCount === 0}
+                        className={`${stage.play} ${m.cashout}`}
+                      >
+                        {loading
+                          ? t("casino.mines.processing")
+                          : revealedCount > 0
+                            ? <span className={m.cashoutAmount}>{t("casino.mines.cashOutAmount", { amount: formatMoney(currentPayout) })}</span>
+                            : t("casino.mines.cashOut")}
+                      </button>
+                    </div>
                     <div className={m.summary}>
                       <div className={m.summaryCell}>
                         <div className={stage.statLabel}>{t("casino.mines.stake")}</div>
@@ -602,9 +606,11 @@ export default function MinesPage() {
                     </div>
                   </>
                 ) : (
-                  <button type="button" onClick={() => { resetGame(); refreshBalance(); }} className={stage.play}>
-                    {t("casino.mines.playAgain")}
-                  </button>
+                  <div className={stage.playDock}>
+                    <button type="button" onClick={() => { resetGame(); refreshBalance(); }} className={stage.play}>
+                      {t("casino.mines.playAgain")}
+                    </button>
+                  </div>
                 )}
               </div>
             </div>
