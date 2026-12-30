@@ -7,7 +7,8 @@ package app.nexisinvest.forwarder
  * "not mocked", so anything built on it cannot be tested without a device. This writer is pure
  * Kotlin, so the exact bytes we sign are the exact bytes the tests check.
  *
- * It only writes flat objects of strings and numbers, which is all the server contract needs.
+ * It writes objects of strings, numbers and booleans, plus arrays of already-encoded values
+ * (the stored operator list), which is all the app needs. The reader is [JsonParse].
  */
 object Json {
 
@@ -48,4 +49,11 @@ object Json {
             .joinToString(separator = ",", prefix = "{", postfix = "}") { (key, value) ->
                 str(key) + ":" + value
             }
+
+    /** Renders a JSON array of values that are already encoded JSON. */
+    fun arr(items: List<String>): String =
+        items.joinToString(separator = ",", prefix = "[", postfix = "]")
+
+    /** Renders a boolean as a JSON value. */
+    fun bool(value: Boolean): String = if (value) "true" else "false"
 }

@@ -191,6 +191,47 @@ class PayloadTest {
     }
 
     @Test
+    fun `the pairing endpoint is built the same way`() {
+        assertEquals("https://nexis.app/api/sms/pair", Endpoints.pair("https://nexis.app/"))
+        assertEquals("https://nexis.app/api/sms/pair", Endpoints.pair("https://nexis.app/api/sms"))
+        // A pasted pairing URL is reduced to the origin like the others.
+        assertEquals("https://nexis.app", Endpoints.normalizeBase("https://nexis.app/api/sms/pair"))
+        assertEquals("https://nexis.app/api/sms", Endpoints.sms("https://nexis.app/api/sms/pair/"))
+    }
+
+    @Test
+    fun `only https addresses with a host are accepted`() {
+        assertTrue(Endpoints.isHttpsUrl("https://nexist-invest.vercel.app"))
+        assertTrue(Endpoints.isHttpsUrl("HTTPS://nexis.app/v2"))
+        assertFalse(Endpoints.isHttpsUrl("http://nexis.app"))
+        assertFalse(Endpoints.isHttpsUrl("nexis.app"))
+        assertFalse(Endpoints.isHttpsUrl("https://"))
+        assertFalse(Endpoints.isHttpsUrl("not a url"))
+        assertFalse(Endpoints.isHttpsUrl(""))
+        assertFalse(Endpoints.isHttpsUrl(null))
+    }
+
+    @Test
+    fun `hosts are compared without scheme path or case`() {
+        assertEquals("nexis.app", Endpoints.hostOf("https://Nexis.App/api/sms"))
+        assertTrue(Endpoints.sameHost("https://nexis.app", "https://NEXIS.app/api/sms/"))
+        assertFalse(Endpoints.sameHost("https://nexis.app", "https://evil.example"))
+        assertFalse(Endpoints.sameHost(null, "https://nexis.app"))
+    }
+
+    @Test
+    fun `the built in production address is a valid https address`() {
+        assertTrue(Endpoints.isHttpsUrl(SecureSettings.DEFAULT_SERVER_URL))
+    }
+
+    @Test
+    fun `json arrays and booleans are written as plain json`() {
+        assertEquals("[]", Json.arr(emptyList()))
+        assertEquals("[1,\"a\"]", Json.arr(listOf("1", Json.str("a"))))
+        assertEquals("{\"ok\":true,\"no\":false}", Json.obj("ok" to Json.bool(true), "no" to Json.bool(false)))
+    }
+
+    @Test
     fun `status codes are classified the way the retry rules require`() {
         for (code in listOf(200, 201, 202, 204, 299)) {
             assertEquals("code $code", Outcome.SUCCESS, Http.classify(code))

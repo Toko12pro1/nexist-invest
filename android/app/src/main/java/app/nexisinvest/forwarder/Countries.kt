@@ -1,5 +1,7 @@
 package app.nexisinvest.forwarder
 
+import java.util.Locale
+
 /**
  * The 14 franc-CFA countries the "Country of this SIM" setting offers.
  *
@@ -48,4 +50,20 @@ object Countries {
 
     /** The ISO code at [position], or [DEFAULT] when the position is out of range. */
     fun isoAt(position: Int): String = CFA.getOrNull(position)?.iso ?: DEFAULT
+
+    /**
+     * The country's name in [locale] ("Cameroun" in French), from the platform's own locale
+     * data; the English name from [CFA] when the platform has none.
+     */
+    fun localName(iso: String?, locale: Locale = Locale.getDefault()): String {
+        val normalized = normalize(iso)
+        val fallback = CFA.first { it.iso == normalized }.name
+        return try {
+            Locale("", normalized).getDisplayCountry(locale)
+                .takeIf { it.isNotBlank() && it != normalized }
+                ?: fallback
+        } catch (e: Exception) {
+            fallback
+        }
+    }
 }

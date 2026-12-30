@@ -1,67 +1,207 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    French is the default language (the owner reads French); English is in values-en.
+    Apostrophes are typographic (’) so they need no escaping. Keep both files in step.
+-->
 <resources>
     <string name="app_name">Nexis Forwarder</string>
 
-    <string name="header_title">Nexis payment forwarder</string>
-    <string name="header_subtitle">Forwards MTN MoMo and Orange Money SMS to your own Nexis server. Nothing else is read, stored or sent.</string>
+    <!-- ============ Home ============ -->
+    <string name="home_subtitle">Transmet vos paiements Mobile Money au site</string>
 
-    <!-- Settings -->
-    <string name="section_settings">1. Server settings</string>
-    <string name="label_server_url">Server address (https only)</string>
-    <string name="hint_server_url">https://your-site.vercel.app</string>
-    <string name="label_shared_secret">Shared secret</string>
-    <string name="label_allowlist">Senders to forward (comma separated)</string>
-    <string name="hint_allowlist">MobileMoney, OrangeMoney</string>
-    <string name="label_country">Country of this SIM</string>
-    <string name="hint_country">Sent with every SMS so the server reads it in that country\'s formats. A country the server does not support yet is refused, never guessed.</string>
-    <string name="label_device_id">Device ID (give this to your server)</string>
-    <string name="action_copy">Copy</string>
-    <string name="action_save">Save settings</string>
+    <string name="status_title_ok">Tout fonctionne</string>
+    <string name="status_title_warning">Attention</string>
+    <string name="status_title_problem">Problème</string>
 
-    <!-- Permissions and battery -->
-    <string name="section_permissions">2. Permissions and battery</string>
-    <string name="action_permissions">Grant SMS and notification permissions</string>
-    <string name="action_battery">Open battery / app launch settings</string>
-    <string name="huawei_instructions">Huawei EMUI kills background apps. Open Settings, Battery, App launch, find Nexis Forwarder, switch it to Manage manually and turn on all three switches (Auto-launch, Secondary launch, Run in background). Then open your recent apps, swipe this app down and tap the padlock so it is never cleared.</string>
+    <string name="issue_none">Les paiements reçus par SMS sont transmis au site automatiquement.</string>
+    <string name="issue_not_paired">Ce téléphone n’est pas encore connecté au site.</string>
+    <string name="issue_sms_permission">L’application n’a pas le droit de lire les SMS de paiement.</string>
+    <string name="issue_secret_rejected">Le site ne reconnaît plus ce téléphone. Reconnectez-le avec un nouveau code.</string>
+    <string name="issue_clock_wrong">L’heure du téléphone est fausse, alors le site refuse ses messages. Activez « Date et heure automatiques ».</string>
+    <plurals name="issue_payments_stuck_offline">
+        <item quantity="one">Pas d’internet : %1$d paiement attend sur le téléphone depuis %2$s.</item>
+        <item quantity="other">Pas d’internet : %1$d paiements attendent sur le téléphone depuis %2$s.</item>
+    </plurals>
+    <plurals name="issue_payments_stuck">
+        <item quantity="one">%1$d paiement n’arrive pas à partir vers le site depuis %2$s.</item>
+        <item quantity="other">%1$d paiements n’arrivent pas à partir vers le site depuis %2$s.</item>
+    </plurals>
+    <string name="issue_checkin_stale">Le téléphone n’a pas pu joindre le site depuis %1$s.</string>
+    <string name="issue_offline">Pas d’internet pour le moment. Les paiements attendront sur le téléphone et partiront dès le retour du réseau.</string>
+    <plurals name="issue_payments_sending">
+        <item quantity="one">%1$d paiement en cours d’envoi au site.</item>
+        <item quantity="other">%1$d paiements en cours d’envoi au site.</item>
+    </plurals>
+    <string name="issue_checkin_failed">Le dernier contrôle avec le site a échoué. Il sera refait automatiquement.</string>
+    <string name="issue_battery">L’optimisation de la batterie peut arrêter l’application et bloquer les paiements.</string>
+    <string name="issue_battery_huawei">Huawei : Paramètres → Batterie → Lancement d’applications → Nexis Forwarder → Gérer manuellement.</string>
+    <string name="issue_notifications">Les notifications sont désactivées : Android risque d’arrêter l’application en arrière-plan.</string>
 
-    <!-- Test -->
-    <string name="section_test">3. Send a test</string>
-    <string name="label_test_sender">Sender to pretend</string>
-    <string name="label_test_body">Sample SMS text</string>
-    <string name="action_paste_mtn">Paste MTN sample</string>
-    <string name="action_paste_orange">Paste Orange sample</string>
-    <string name="action_send_test">Send test to server</string>
-    <string name="test_sending">Sending…</string>
-    <string name="test_result">Test: %1$s — %2$s</string>
+    <string name="fix_connect">Connecter le téléphone</string>
+    <string name="fix_reconnect">Reconnecter</string>
+    <string name="fix_grant">Autoriser</string>
+    <string name="fix_date">Régler l’heure</string>
+    <string name="fix_retry">Réessayer maintenant</string>
+    <string name="fix_check">Vérifier la connexion</string>
+    <string name="fix_battery">Désactiver l’optimisation</string>
 
-    <!-- Status -->
-    <string name="section_status">4. Status</string>
-    <string name="action_refresh">Refresh status</string>
-    <string name="status_service">Service running: %1$s</string>
-    <string name="status_permissions">Permissions granted: %1$s</string>
-    <string name="status_last_forwarded">Last SMS forwarded: %1$s</string>
-    <string name="status_queued">Waiting to send: %1$d</string>
-    <string name="status_heartbeat">Last heartbeat: %1$s</string>
-    <string name="status_last_error">Last error: %1$s</string>
-    <string name="status_secure_storage">Secure storage: %1$s</string>
-    <string name="secure_storage_ok">encrypted</string>
-    <string name="secure_storage_fallback">UNENCRYPTED fallback — reinstall the app</string>
-    <string name="yes">yes</string>
-    <string name="no">no</string>
-    <string name="none">none yet</string>
+    <string name="section_activity">Activité</string>
+    <plurals name="today_payments">
+        <item quantity="one">Aujourd’hui : %1$d paiement transmis</item>
+        <item quantity="other">Aujourd’hui : %1$d paiements transmis</item>
+    </plurals>
+    <string name="last_payment_none">Dernier paiement : aucun pour l’instant</string>
+    <string name="last_payment">Dernier paiement : %1$s</string>
+    <string name="last_payment_detail">Dernier paiement : %1$s — %2$s</string>
+    <string name="queue_waiting">En attente : %1$d</string>
+    <string name="checkin_never">Dernier contrôle : pas encore</string>
+    <string name="checkin_ok">Dernier contrôle : %1$s ✓</string>
+    <string name="checkin_failed">Dernier contrôle : échoué (%1$s)</string>
+    <string name="battery_level">Batterie : %1$d %%</string>
 
-    <!-- Notification -->
-    <string name="channel_name">Forwarder status</string>
-    <string name="channel_description">Keeps the payment forwarder alive in the background.</string>
-    <string name="notification_text">Nexis payment forwarder is running</string>
+    <string name="section_operators">Opérateurs — %1$s</string>
+    <string name="operator_active">actif · %1$s</string>
+    <string name="operator_paused">en pause (dépôts désactivés dans Admin → Settings)</string>
+    <string name="operator_not_configured">pas encore configuré (ajoutez le numéro %1$s dans Admin → Settings)</string>
+    <string name="operators_unknown">La liste des opérateurs arrivera au prochain contrôle avec le site.</string>
+    <string name="operators_none">Aucun opérateur pour ce pays sur le site.</string>
 
-    <!-- Messages -->
-    <string name="saved">Settings saved</string>
-    <string name="permissions_all_granted">All permissions already granted</string>
-    <string name="device_id_copied">Device ID copied</string>
-    <string name="error_https_required">The server address must start with https://</string>
-    <string name="error_not_configured">Set the server address and the shared secret first</string>
-    <string name="error_empty_test">Paste a sample SMS first</string>
-    <string name="error_open_settings">Could not open the settings screen — open it by hand</string>
-    <string name="status_not_configured">Not configured: server address or secret is missing</string>
+    <string name="action_advanced">Avancé</string>
+
+    <string name="time_just_now">à l’instant</string>
+    <string name="time_minutes_ago">il y a %1$d min</string>
+    <string name="time_hours_ago">il y a %1$d h</string>
+    <plurals name="time_days_ago">
+        <item quantity="one">il y a %1$d jour</item>
+        <item quantity="other">il y a %1$d jours</item>
+    </plurals>
+    <string name="duration_moment">un instant</string>
+    <string name="duration_minutes">%1$d min</string>
+    <string name="duration_hours">%1$d h</string>
+    <plurals name="duration_days">
+        <item quantity="one">%1$d jour</item>
+        <item quantity="other">%1$d jours</item>
+    </plurals>
+
+    <string name="checking">Vérification…</string>
+    <string name="check_ok">Le site répond : tout est en ordre.</string>
+    <string name="retry_started">Nouvel essai lancé.</string>
+
+    <!-- What a signed request to the site gave, in plain words. -->
+    <string name="link_ok">Tout fonctionne ✓</string>
+    <string name="link_no_internet">Pas de connexion au site. Vérifiez internet (données mobiles ou Wi-Fi), puis réessayez.</string>
+    <string name="link_secret_rejected">Le site refuse ce téléphone : sa connexion n’est plus valable. Reconnectez le téléphone avec un nouveau code.</string>
+    <string name="link_clock_wrong">L’heure du téléphone est fausse. Activez « Date et heure automatiques » dans les réglages, puis réessayez.</string>
+    <string name="link_bad_address">L’adresse du site n’est pas valide (elle doit commencer par https://). Corrigez-la dans Avancé.</string>
+    <string name="link_server_error">Le site ne répond pas comme prévu (%1$s). Réessayez dans quelques minutes.</string>
+
+    <!-- ============ Setup wizard ============ -->
+    <string name="setup_step">Étape %1$d sur 3</string>
+
+    <string name="step1_title">Autoriser les SMS</string>
+    <string name="step1_body">L’application lit uniquement les SMS de MTN Mobile Money et d’Orange Money, pour transmettre vos paiements au site. Tous les autres SMS sont ignorés.</string>
+    <string name="step1_granted">SMS autorisés ✓</string>
+    <string name="step1_not_granted">Pas encore autorisé</string>
+    <string name="step1_blocked">Android ne pose plus la question. Ouvrez les réglages, puis Autorisations → SMS → Autoriser.</string>
+    <string name="step1_grant">Autoriser</string>
+    <string name="step1_open_settings">Ouvrir les réglages</string>
+    <string name="step1_notifications_off">Conseillé : autorisez aussi les notifications, pour qu’Android laisse l’application active.</string>
+    <string name="action_next">Suivant</string>
+    <string name="action_back">Retour</string>
+
+    <string name="step2_title">Connecter au site</string>
+    <string name="step2_body">Sur l’ordinateur, ouvrez l’espace Admin du site (page Payments) : il affiche un QR code et un code de 8 caractères.</string>
+    <string name="step2_scan">Scanner le code</string>
+    <string name="step2_or">ou</string>
+    <string name="step2_code_hint">Saisir le code (ex. K7P2 9XQM)</string>
+    <string name="step2_connect">Connecter</string>
+    <string name="step2_connecting">Connexion…</string>
+    <string name="step2_site">Site : %1$s</string>
+    <string name="step2_change_site">Changer l’adresse du site</string>
+
+    <string name="pair_error_incomplete">Le code doit faire 8 caractères.</string>
+    <string name="pair_error_invalid">Code invalide. Vérifiez les 8 caractères (le code n’utilise jamais 0, O, 1, I ni L).</string>
+    <string name="pair_error_expired">Ce code a expiré. Affichez un nouveau code sur le site.</string>
+    <string name="pair_error_used">Ce code a déjà été utilisé. Affichez un nouveau code sur le site.</string>
+    <string name="pair_error_rate_limited">Trop d’essais. Réessayez dans 10 minutes.</string>
+    <string name="pair_error_not_configured">Le site n’est pas encore prêt à connecter un téléphone. Vérifiez sa configuration.</string>
+    <string name="pair_error_no_internet">Pas d’internet. Vérifiez les données mobiles ou le Wi-Fi, puis réessayez.</string>
+    <string name="pair_error_bad_address">L’adresse du site n’est pas valide (elle doit commencer par https://).</string>
+    <string name="pair_error_unexpected">Le site n’a pas répondu comme prévu. Vérifiez l’adresse du site, puis réessayez.</string>
+    <string name="pair_error_bad_qr">Ce QR code n’est pas un code de connexion Nexis. Scannez celui de la page Admin.</string>
+    <string name="pair_error_camera">Sans l’appareil photo, saisissez le code à la main.</string>
+    <string name="scan_prompt">Visez le QR code affiché sur la page Admin</string>
+    <string name="confirm_site_title">Autre site</string>
+    <string name="confirm_site_message">Ce code vient du site %1$s. Envoyer les paiements de ce téléphone à ce site ?</string>
+    <string name="action_continue">Continuer</string>
+    <string name="action_cancel">Annuler</string>
+
+    <string name="step3_title">Test</string>
+    <string name="step3_body">Le téléphone envoie un message d’essai au site. Rien n’est enregistré ni crédité.</string>
+    <string name="step3_sending">Envoi du message d’essai…</string>
+    <string name="step3_merchant_hint">Pensez à saisir vos numéros marchands dans Admin → Settings.</string>
+    <string name="step3_retry">Réessayer</string>
+    <string name="step3_finish">Terminé</string>
+
+    <!-- ============ Advanced ============ -->
+    <string name="advanced_title">Avancé</string>
+    <string name="section_connection">Connexion au site</string>
+    <string name="label_server_url">Adresse du site (https uniquement)</string>
+    <string name="hint_server_url">Utilisée pour un code saisi à la main. Un QR code apporte sa propre adresse.</string>
+    <string name="label_shared_secret">Clé secrète (remplie par la connexion)</string>
+    <string name="label_allowlist">Expéditeurs à transmettre (séparés par des virgules)</string>
+    <string name="hint_allowlist">Les SMS des autres expéditeurs ne sont jamais lus ni envoyés. Les SMS des deux cartes SIM sont traités.</string>
+    <string name="label_country">Pays de cette carte SIM</string>
+    <string name="hint_country">Envoyé avec chaque SMS pour que le site le lise au format de ce pays. Un pays que le site ne gère pas encore est refusé, jamais deviné.</string>
+    <string name="action_save">Enregistrer</string>
+    <string name="action_reconnect">Reconnecter (nouveau code)</string>
+
+    <string name="section_phone">Ce téléphone</string>
+    <string name="label_device_id">Identifiant de l’appareil</string>
+    <string name="action_copy">Copier</string>
+    <string name="app_version">Version %1$s (%2$d)</string>
+
+    <string name="section_permissions">Autorisations et batterie</string>
+    <string name="action_permissions">Autoriser SMS et notifications</string>
+    <string name="action_battery">Ouvrir les réglages batterie / lancement</string>
+    <string name="huawei_instructions">Huawei (EMUI) arrête les applications en arrière-plan. Ouvrez Paramètres → Batterie → Lancement d’applications, trouvez Nexis Forwarder, choisissez Gérer manuellement et activez les trois options (Lancement automatique, Lancement secondaire, Exécution en arrière-plan). Ensuite, dans les applications récentes, faites glisser cette application vers le bas et touchez le cadenas pour qu’elle ne soit jamais fermée.</string>
+
+    <string name="section_test">Message d’essai</string>
+    <string name="label_test_sender">Expéditeur simulé</string>
+    <string name="label_test_body">Texte du SMS d’essai</string>
+    <string name="action_paste_mtn">Exemple MTN</string>
+    <string name="action_paste_orange">Exemple Orange</string>
+    <string name="action_send_test">Envoyer l’essai au site</string>
+    <string name="test_sending">Envoi…</string>
+    <string name="test_result">Essai : %1$s — %2$s</string>
+
+    <string name="section_status">Diagnostic</string>
+    <string name="action_refresh">Actualiser</string>
+    <string name="status_service">Service actif : %1$s</string>
+    <string name="status_permissions">Autorisations accordées : %1$s</string>
+    <string name="status_last_forwarded">Dernier SMS transmis : %1$s</string>
+    <string name="status_queued">En attente d’envoi : %1$d</string>
+    <string name="status_heartbeat">Dernier contrôle : %1$s</string>
+    <string name="status_last_error">Dernière erreur : %1$s</string>
+    <string name="status_secure_storage">Stockage sécurisé : %1$s</string>
+    <string name="secure_storage_ok">chiffré</string>
+    <string name="secure_storage_fallback">NON chiffré — réinstallez l’application</string>
+    <string name="yes">oui</string>
+    <string name="no">non</string>
+    <string name="none">aucun pour l’instant</string>
+
+    <!-- ============ Notification ============ -->
+    <string name="channel_name">État du transfert</string>
+    <string name="channel_description">Garde le transfert des paiements actif en arrière-plan.</string>
+    <string name="notification_text">Le transfert des paiements Nexis est actif</string>
+
+    <!-- ============ Messages ============ -->
+    <string name="saved">Réglages enregistrés</string>
+    <string name="permissions_all_granted">Toutes les autorisations sont déjà accordées</string>
+    <string name="device_id_copied">Identifiant copié</string>
+    <string name="error_https_required">L’adresse du site doit commencer par https://</string>
+    <string name="error_not_configured">Connectez d’abord le téléphone au site</string>
+    <string name="error_empty_test">Collez d’abord un exemple de SMS</string>
+    <string name="error_open_settings">Impossible d’ouvrir les réglages — ouvrez-les à la main</string>
+    <string name="status_not_configured">Non connecté : adresse du site ou clé secrète manquante</string>
 </resources>

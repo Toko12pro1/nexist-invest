@@ -1,6 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Brand (from the Nexis logo: graphite metal + emerald). -->
     <color name="nexis_emerald">#FF0F7A5A</color>
     <color name="nexis_on_emerald">#FFFFFFFF</color>
     <color name="nexis_graphite">#FF3A4149</color>
+
+    <!-- Screens and cards. -->
+    <color name="nx_screen_bg">#FFF3F5F4</color>
+    <color name="nx_card_bg">#FFFFFFFF</color>
+    <color name="nx_card_stroke">#FFE1E6E3</color>
+    <color name="nx_text_primary">#FF1B2125</color>
+    <color name="nx_text_secondary">#FF5B656C</color>
+    <color name="nx_muted">#FF9AA3A9</color>
+
+    <!-- Status card: emerald = OK, amber = warning, red = problem. -->
+    <color name="status_ok_bg">#FFE3F4EC</color>
+    <color name="status_ok_fg">#FF0F7A5A</color>
+    <color name="status_warn_bg">#FFFFF3D6</color>
+    <color name="status_warn_fg">#FF8A5A00</color>
+    <color name="status_bad_bg">#FFFDE7E6</color>
+    <color name="status_bad_fg">#FFB3261E</color>
+    <!-- Text on a status-coloured button. -->
+    <color name="status_on_fg">#FFFFFFFF</color>
 </resources>

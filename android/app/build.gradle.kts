@@ -11,8 +11,8 @@ android {
         applicationId = "app.nexisinvest.forwarder"
         minSdk = 24
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.2.1"
+        versionCode = 5
+        versionName = "2.0.0"
     }
 
     buildTypes {
@@ -65,6 +65,11 @@ dependencies {
     // MasterKey.Builder + EncryptedSharedPreferences.create(Context, ...) live in 1.1.0-alpha*
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    // Pairing QR scanner: pure ZXing, no Google Play Services (the Huawei may not have them).
+    // 4.3.0 brings the ScanContract API; zxing core 3.4.1 is the version it is built against
+    // (fine on minSdk 24).
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    implementation("com.google.zxing:core:3.4.1")
 
     // Unit tests run on the JVM only. Everything they touch is pure Kotlin/Java:
     // no android.util.Log, no org.json, no Android framework classes.

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark mode: same meanings, calmer surfaces, lighter accents for contrast. -->
+    <color name="nx_screen_bg">#FF101416</color>
+    <color name="nx_card_bg">#FF1A2023</color>
+    <color name="nx_card_stroke">#FF2A3236</color>
+    <color name="nx_text_primary">#FFE8ECEA</color>
+    <color name="nx_text_secondary">#FFA9B3B8</color>
+    <color name="nx_muted">#FF6E787E</color>
+
+    <color name="status_ok_bg">#FF123328</color>
+    <color name="status_ok_fg">#FF6FD6AC</color>
+    <color name="status_warn_bg">#FF35290F</color>
+    <color name="status_warn_fg">#FFF4C25A</color>
+    <color name="status_bad_bg">#FF3B1816</color>
+    <color name="status_bad_fg">#FFFF8F86</color>
+    <color name="status_on_fg">#FF101416</color>
+</resources>

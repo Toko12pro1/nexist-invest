@@ -9,9 +9,9 @@ import java.util.UUID
 /**
  * The owner's server address, shared secret, device id, sender allowlist and SIM country.
  *
- * Stored in [EncryptedSharedPreferences] (AES-256, key held in the Android keystore). None of
- * these values are ever hardcoded, logged or committed — the owner types them into the settings
- * screen on his own phone.
+ * Stored in [EncryptedSharedPreferences] (AES-256, key held in the Android keystore). The secret
+ * is never hardcoded, logged or committed — the site hands it over when the phone is paired
+ * (QR code or typed code), or the owner types it under Advanced.
  *
  * Named SecureSettings, not Settings, so it never collides with `android.provider.Settings`.
  */
@@ -50,6 +50,10 @@ class SecureSettings private constructor(
             prefs.edit().putString(KEY_COUNTRY, Countries.normalize(value)).apply()
         }
 
+    /** False until a country has been saved (by the owner, or from the SIM at pairing). */
+    val hasCountry: Boolean
+        get() = prefs.contains(KEY_COUNTRY)
+
     /** A random UUID created once, on first read, and kept for the life of the install. */
     val deviceId: String
         get() {
@@ -68,6 +72,10 @@ class SecureSettings private constructor(
         private const val PREFS_NAME = "nexis_forwarder_secure"
         private const val PREFS_NAME_FALLBACK = "nexis_forwarder_fallback"
 
+        /**
+         * The built-in production site: used for a code typed by hand (a QR code carries its
+         * own address). The ONLY place it is written; change it under Advanced when hosting moves.
+         */
         const val DEFAULT_SERVER_URL = "https://nexist-invest.vercel.app"
         private const val KEY_SERVER_URL = "server_url"
         private const val KEY_SHARED_SECRET = "shared_secret"
