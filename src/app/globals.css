@@ -128,7 +128,8 @@
 
   /* Light by default: every root (landing, auth, app, admin) uses .theme-light,
      so this also stops mobile overscroll flashing the old dark background.
-     Dark mode is opt-in per root: .theme-public (public pages) and .theme-app (logged-in app). */
+     Dark mode is opt-in per root: .theme-public (public pages) and .theme-app (logged-in app
+     and admin panel). */
   body {
     font-family: var(--font-sans);
     background-color: #F7F8FA;
@@ -156,8 +157,8 @@
     color-scheme: light;
   }
 
-  /* Dark theme: public pages (.theme-public) and the logged-in app (.theme-app). The
-     admin panel has neither class and stays light. See "Dark theme" below for the palette.
+  /* Dark theme: public pages (.theme-public), the logged-in app and the admin panel
+     (.theme-app). See "Dark theme" below for the palette.
      The page behind a dark root also turns dark, so overscroll never flashes white. */
   html[data-theme="dark"]:has(:is(.theme-public, .theme-app)) {
     color-scheme: dark;
@@ -707,7 +708,7 @@
    Dark theme: public pages (landing, sign-in, sign-up, legal, markets) and the
    logged-in app. <html data-theme="dark"> is set before first paint by the script in
    app/layout.tsx and switched by components/ThemeToggle.tsx. Only roots marked
-   .theme-public or .theme-app ((app)/layout.tsx) change; the admin panel stays light.
+   .theme-public or .theme-app ((app)/layout.tsx, admin/layout.tsx) change.
    Most of the page darkens by remapping the palette: the metal scale is inverted
    (50 = faintest fill, 900 = brightest silver text), white becomes the card surface,
    and the emerald / amber / red shades used for text turn lighter so they keep WCAG AA

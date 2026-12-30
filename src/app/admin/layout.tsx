@@ -6,6 +6,7 @@ import { useState, type ReactNode } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import NexisLogo from "@/components/brand/NexisLogo";
+import ThemeToggle from "@/components/ThemeToggle";
 import { AdminIcon, type IconName } from "./_components/ui";
 
 type NavItem = { href: string; label: string; icon: IconName };
@@ -73,7 +74,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="theme-light min-h-screen flex">
+    <div className="theme-light theme-app min-h-screen flex">
       {sidebarOpen && (
         <div className="fixed inset-0 bg-metal-900/40 backdrop-blur-[1px] z-40 lg:hidden" onClick={() => setSidebarOpen(false)} />
       )}
@@ -131,6 +132,9 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
         </nav>
 
         <div className="border-t border-metal-100 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] space-y-0.5">
+          <div className="mb-1.5 px-1">
+            <ThemeToggle />
+          </div>
           <Link
             href="/admin/account"
             onClick={() => setSidebarOpen(false)}
@@ -165,7 +169,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             <NexisLogo tone="graphite" showInvest={false} className="w-24" />
             <AdminChip />
           </Link>
-          <div className="w-10" />
+          <ThemeToggle className="h-10! w-10!" />
         </header>
 
         <main className="flex-1 px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-6 sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] lg:px-8 lg:pt-8 lg:pb-[calc(2rem+env(safe-area-inset-bottom))]">

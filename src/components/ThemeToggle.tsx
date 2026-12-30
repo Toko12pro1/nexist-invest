@@ -40,8 +40,8 @@ function applyTheme(theme: Theme) {
    light in the root layout) follow the system setting or stay light; while a toggle is
    mounted, one extra tag placed first in <head> follows the theme actually shown, so an
    explicit choice also recolours the address bar. Every public page and the whole
-   logged-in app mount a toggle; it is removed when the last toggle unmounts, so the
-   admin panel (light only, no toggle) falls back to the light colour. */
+   logged-in app and the admin panel mount a toggle; it is removed when the last toggle
+   unmounts, so a page without one falls back to the light colour. */
 const THEME_COLOR_ATTR = "data-nx-theme-color";
 let themeColorUsers = 0;
 
