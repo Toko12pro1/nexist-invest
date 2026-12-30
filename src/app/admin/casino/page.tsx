@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { formatMoney } from "@/lib/utils";
+import { formatDate, formatMoney } from "@/lib/utils";
 import { EmptyState, FieldHint, rowBtn } from "../_components/ui";
 
-const EMPTY_FORM = { slug: "dice", name: "Dice", houseEdge: "2", minBet: "500", maxBet: "100000", maxWin: "", dailyCap: "" };
+const EMPTY_FORM = { slug: "dice", name: "Dice", houseEdge: "2", minBet: "100", maxBet: "50000", maxWin: "", dailyCap: "" };
 
 /** Whole francs typed in a box -> cents, or null when the box is empty. */
 function optionalCents(value: string): number | null {
@@ -18,14 +18,57 @@ export default function AdminCasinoPage() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [editing, setEditing] = useState<any>(null);
   const [error, setError] = useState("");
+  const [houseKeeps, setHouseKeeps] = useState("100");
+  const [runs, setRuns] = useState<any[]>([]);
+  const [cashbackBusy, setCashbackBusy] = useState(false);
+  const [cashbackNote, setCashbackNote] = useState<{ ok: boolean; text: string } | null>(null);
   const isWheel = form.slug.trim() === "wheel";
+  const keepsPercent = Number.parseFloat(houseKeeps);
+  const playersGet = Number.isFinite(keepsPercent) ? Math.max(0, Math.min(100, 100 - keepsPercent)) : 0;
 
   useEffect(() => { load(); }, []);
 
   async function load() {
     const supabase = createClient();
-    const { data } = await supabase.from("casino_games").select("*").order("created_at");
-    setGames(data || []);
+    const [gamesRes, settingsRes, runsRes] = await Promise.all([
+      supabase.from("casino_games").select("*").order("created_at"),
+      supabase.from("casino_cashback_settings").select("house_keeps_bps").maybeSingle(),
+      supabase.from("casino_cashback_runs").select("*").order("run_date", { ascending: false }).limit(7),
+    ]);
+    setGames(gamesRes.data || []);
+    if (settingsRes.data) setHouseKeeps(String(settingsRes.data.house_keeps_bps / 100));
+    setRuns(runsRes.data || []);
+  }
+
+  async function saveCashback(e: React.FormEvent) {
+    e.preventDefault();
+    setCashbackNote(null);
+    setCashbackBusy(true);
+    const supabase = createClient();
+    const { error: dbError } = await supabase.rpc("admin_set_casino_cashback", {
+      p_house_keeps_bps: Math.round(keepsPercent * 100),
+    });
+    setCashbackBusy(false);
+    if (dbError) { setCashbackNote({ ok: false, text: dbError.message }); return; }
+    setCashbackNote({ ok: true, text: `Saved. The house keeps ${keepsPercent}% of each day's casino profit.` });
+    load();
+  }
+
+  async function runCashbackNow() {
+    setCashbackNote(null);
+    setCashbackBusy(true);
+    const supabase = createClient();
+    const { data, error: dbError } = await supabase.rpc("admin_run_casino_cashback");
+    setCashbackBusy(false);
+    if (dbError) { setCashbackNote({ ok: false, text: dbError.message }); return; }
+    const paid = data?.cashback_cents ?? 0;
+    setCashbackNote({
+      ok: true,
+      text: paid > 0
+        ? `Paid ${formatMoney(paid)} back to ${data.player_count} player(s).`
+        : "Nothing to pay back: no day was waiting, or the house made no profit.",
+    });
+    load();
   }
 
   async function save(e: React.FormEvent) {
@@ -114,6 +157,80 @@ export default function AdminCasinoPage() {
               </table>
             </div>
           )}
+
+          <form onSubmit={saveCashback} className="card mt-6">
+            <h2 className="text-sm font-semibold text-metal-900">Daily cashback</h2>
+            <p className="mt-1 text-sm text-metal-500">
+              Every morning the platform looks at the day before. If the casino made a profit that day, the house keeps
+              the share you set here and the rest is paid back to the players who lost money, in proportion to what each
+              of them lost. On a day the casino lost money nothing is paid back, so the house never ends a day in the red.
+            </p>
+            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="cb-keeps" className="label">House keeps (%)</label>
+                <input
+                  id="cb-keeps"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="1"
+                  value={houseKeeps}
+                  onChange={(e) => setHouseKeeps(e.target.value)}
+                  className="input-field text-sm tabular-nums"
+                  required
+                  aria-describedby="cb-keeps-hint"
+                />
+                <FieldHint id="cb-keeps-hint">100% = no cashback. 70% means players share 30% of the day&apos;s profit.</FieldHint>
+              </div>
+              <div>
+                <span className="label">Players get back</span>
+                <p className="mt-1 text-2xl font-semibold tabular-nums text-emerald-700">{playersGet}%</p>
+                <p className="text-sm text-metal-500">of each day&apos;s casino profit</p>
+              </div>
+            </div>
+            {cashbackNote && (
+              <p role="status" className={`mt-4 rounded-lg px-3 py-2 text-sm ${cashbackNote.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>
+                {cashbackNote.text}
+              </p>
+            )}
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button type="submit" disabled={cashbackBusy} className="btn-primary text-sm py-2.5!">
+                {cashbackBusy ? "Saving..." : "Save share"}
+              </button>
+              <button type="button" onClick={runCashbackNow} disabled={cashbackBusy} className="btn-secondary text-sm py-2.5!">
+                Run now
+              </button>
+            </div>
+            <p className="mt-3 text-xs text-metal-500">
+              Only real-money rounds count. While the games are in demo mode nothing is paid back, because demo play
+              never touches a wallet.
+            </p>
+
+            {runs.length > 0 && (
+              <div className="table-container mt-5">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Day</th>
+                      <th className="text-right">Casino profit</th>
+                      <th className="text-right">Paid back</th>
+                      <th className="text-right">Players</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {runs.map((r) => (
+                      <tr key={r.run_date}>
+                        <td className="whitespace-nowrap text-metal-600">{formatDate(r.run_date)}</td>
+                        <td className="text-right whitespace-nowrap tabular-nums text-metal-900">{formatMoney(r.house_profit_cents)}</td>
+                        <td className="text-right whitespace-nowrap tabular-nums text-emerald-700">{formatMoney(r.cashback_cents)}</td>
+                        <td className="text-right tabular-nums text-metal-600">{r.player_count}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </form>
         </div>
         <div className="card lg:sticky lg:top-6">
           <div className="flex items-center justify-between gap-3 mb-4">

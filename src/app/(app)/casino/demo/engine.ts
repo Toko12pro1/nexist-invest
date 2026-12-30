@@ -43,14 +43,14 @@ export type DemoGameConfig = {
  * Used when the casino_games row cannot be read (RLS shows players enabled games
  * only). Same values as the live database: 2 % edge on dice, coin flip and mines,
  * 2.7 % on roulette (its payout table is fixed), 5 % on the wheel; bets
- * 100 to 10 000 FCFA; wheel win capped at 100 000 FCFA (0014).
+ * 100 to 50 000 FCFA; wheel win capped at 500 000 FCFA (0014, 0021).
  */
 export const DEMO_DEFAULTS: Record<CasinoGame, DemoGameConfig> = {
-  dice: { house_edge_bps: 200, min_bet_cents: 10_000, max_bet_cents: 1_000_000, max_win_cents: null },
-  coinflip: { house_edge_bps: 200, min_bet_cents: 10_000, max_bet_cents: 1_000_000, max_win_cents: null },
-  mines: { house_edge_bps: 200, min_bet_cents: 10_000, max_bet_cents: 1_000_000, max_win_cents: null },
-  roulette: { house_edge_bps: 270, min_bet_cents: 10_000, max_bet_cents: 1_000_000, max_win_cents: null },
-  wheel: { house_edge_bps: 500, min_bet_cents: 10_000, max_bet_cents: 1_000_000, max_win_cents: 10_000_000 },
+  dice: { house_edge_bps: 200, min_bet_cents: 10_000, max_bet_cents: 5_000_000, max_win_cents: null },
+  coinflip: { house_edge_bps: 200, min_bet_cents: 10_000, max_bet_cents: 5_000_000, max_win_cents: null },
+  mines: { house_edge_bps: 200, min_bet_cents: 10_000, max_bet_cents: 5_000_000, max_win_cents: null },
+  roulette: { house_edge_bps: 270, min_bet_cents: 10_000, max_bet_cents: 5_000_000, max_win_cents: null },
+  wheel: { house_edge_bps: 500, min_bet_cents: 10_000, max_bet_cents: 5_000_000, max_win_cents: 50_000_000 },
 };
 
 /** A casino_games row (or any partial of it) merged over the defaults. */

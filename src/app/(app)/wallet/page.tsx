@@ -63,6 +63,7 @@ const ENTRY_ICON_BY_TYPE: Record<string, string> = {
   casino_win: ENTRY_ICON_PATHS.dice,
   promo_bonus: ENTRY_ICON_PATHS.gift,
   referral_reward: ENTRY_ICON_PATHS.gift,
+  casino_cashback: ENTRY_ICON_PATHS.gift,
   admin_adjustment: ENTRY_ICON_PATHS.sliders,
 };
 

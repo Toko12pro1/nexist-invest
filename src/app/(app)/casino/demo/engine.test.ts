@@ -132,10 +132,10 @@ test("wheel: segments are casino_wheel_segments, exact RTP is 1 - edge, cap appl
   for (let u = 0; u < 10000; u++) paid += drawWheel(cfg, stake, fixed(u)).payout;
   const rtp = paid / (10000 * stake);
   assert.ok(rtp <= THEORETICAL.wheel + 1e-12 && rtp >= THEORETICAL.wheel - 1e-9, `wheel: ${rtp}`);
-  // 10x on the max stake equals the 100 000 FCFA cap: paid in full, not "capped".
+  // 10x on the max stake equals the 500 000 FCFA cap: paid in full, not "capped".
   const top = drawWheel(cfg, stake, fixed(9999)).data;
   assert.equal(top.multiplier_bps, 100000);
-  assert.equal(top.payout, 10_000_000);
+  assert.equal(top.payout, 50_000_000);
   assert.equal(top.capped, false);
   const small = drawWheel({ ...cfg, max_win_cents: 500_000 }, stake, fixed(9999)).data;
   assert.equal(small.payout, 500_000);
@@ -236,8 +236,8 @@ test("demo wallet: starts at 100 000 FCFA, settles stake and payout, refuses wha
   assert.equal(loadDemo(user).balance, before - 100_000 + 196_000);
   assert.equal(loadDemo(user).history.coinflip?.length, 1);
 
-  assert.throws(() => checkBet(cfg, 9_900), /Below minimum bet/);
-  assert.throws(() => checkBet(cfg, 1_000_100), /Above maximum bet/);
+  assert.throws(() => checkBet(cfg, cfg.min_bet_cents - 100), /Below minimum bet/);
+  assert.throws(() => checkBet(cfg, cfg.max_bet_cents + 100), /Above maximum bet/);
   resetDemo(user);
   const rich = { ...cfg, max_bet_cents: 100_000_000 };
   assert.throws(
