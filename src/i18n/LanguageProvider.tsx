@@ -3,7 +3,19 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { setDateLocale } from "@/lib/utils";
 import { DEFAULT_LOCALE, LOCALE_STORAGE_KEY, detectLocale, isLocale, type Locale } from "./config";
-import { DICTIONARIES, type Dictionary } from "./dictionaries";
+import type { Dictionary } from "./dictionaries";
+import frDictionary from "./generated/fr.json";
+
+// French is the default and what the server renders, so it ships with the page; the other
+// languages load only when chosen (each file has English merged in as the fallback).
+const FRENCH = frDictionary as Dictionary;
+const LOADERS: Record<Locale, () => Promise<Dictionary>> = {
+  fr: () => Promise.resolve(FRENCH),
+  en: () => import("./generated/en.json").then((m) => m.default as Dictionary),
+  es: () => import("./generated/es.json").then((m) => m.default as Dictionary),
+  de: () => import("./generated/de.json").then((m) => m.default as Dictionary),
+  it: () => import("./generated/it.json").then((m) => m.default as Dictionary),
+};
 
 type TranslateValues = Record<string, string | number>;
 
@@ -42,6 +54,23 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   // Server and first client render must agree, so always start at the default
   // and switch to the stored/detected locale once mounted.
   const [locale, setLocaleState] = useState<Locale>(DEFAULT_LOCALE);
+  // The strings on screen and the language they are in (it lags `locale` while a file loads).
+  const [strings, setStrings] = useState<{ locale: Locale; dict: Dictionary }>({ locale: "fr", dict: FRENCH });
+
+  useEffect(() => {
+    if (strings.locale === locale) return;
+    let cancelled = false;
+    LOADERS[locale]()
+      .then((dict: Dictionary) => {
+        if (!cancelled) setStrings({ locale, dict });
+      })
+      .catch(() => {
+        // Offline or the file failed: keep the current language rather than break the page.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [locale, strings.locale]);
 
   useEffect(() => {
     let stored: string | null = null;
@@ -74,11 +103,11 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     (key: string, values?: TranslateValues) => {
       // Fall back to English, then to the key itself, so a missing translation
       // never breaks a page or shows an empty string.
-      const text = lookup(DICTIONARIES[locale], key) ?? lookup(DICTIONARIES.en, key) ?? key;
+      const text = lookup(strings.dict, key) ?? key;
       const result = interpolate(text, values);
-      return locale === "fr" ? frenchSpacing(result) : result;
+      return strings.locale === "fr" ? frenchSpacing(result) : result;
     },
-    [locale]
+    [strings]
   );
 
   const value = useMemo(() => ({ locale, setLocale, t }), [locale, setLocale, t]);

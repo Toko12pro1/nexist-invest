@@ -1,16 +1,11 @@
-import { LOCALES, type Locale } from "./config";
-import { app } from "./dictionaries/app";
-import { auth } from "./dictionaries/auth";
-import { casino } from "./dictionaries/casino";
-import { common } from "./dictionaries/common";
-import { invest } from "./dictionaries/invest";
-import { landing } from "./dictionaries/landing";
-import { legal } from "./dictionaries/legal";
-import { limits } from "./dictionaries/limits";
-import { markets } from "./dictionaries/markets";
-import { payments } from "./dictionaries/payments";
-import { referral } from "./dictionaries/referral";
-import { simulator } from "./dictionaries/simulator";
+/*
+ * Types shared by the dictionary files in ./dictionaries (one file per section, all five
+ * locales inside). The app never imports those files at runtime: scripts/build-i18n.mjs turns
+ * them into ./generated/<locale>.json (English merged under each locale), so a visitor only
+ * downloads their own language. It runs before `next dev` and `next build`; run
+ * `npm run i18n` after editing a dictionary while the dev server is already up.
+ */
+import type { Locale } from "./config";
 
 export type Dictionary = Record<string, unknown>;
 
@@ -20,21 +15,3 @@ export type Dictionary = Record<string, unknown>;
  * rather than breaking the page.
  */
 export type Namespace = Partial<Record<Locale, Dictionary>>;
-
-const NAMESPACES: Record<string, Namespace> = { common, landing, auth, app, casino, limits, payments, simulator, legal, markets, invest, referral };
-
-function buildDictionary(locale: Locale): Dictionary {
-  const dict: Dictionary = {};
-  for (const [name, namespace] of Object.entries(NAMESPACES)) {
-    dict[name] = namespace[locale] ?? namespace.en ?? {};
-  }
-  return dict;
-}
-
-export const DICTIONARIES: Record<Locale, Dictionary> = LOCALES.reduce(
-  (acc: Record<string, Dictionary>, locale: Locale) => {
-    acc[locale] = buildDictionary(locale);
-    return acc;
-  },
-  {}
-) as Record<Locale, Dictionary>;

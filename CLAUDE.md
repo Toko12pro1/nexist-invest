@@ -39,7 +39,8 @@ Phone number + country code + password. Supabase needs an email, so `phoneAuthEm
 ## Languages (i18n)
 Five languages: **fr (default), en, es, de, it**. French first — the franc-CFA zone is mostly francophone.
 - Custom, dependency-free: `src/i18n/config.ts`, `LanguageProvider.tsx` (mounted in the root layout), `dictionaries.ts` (merges namespaces).
-- Dictionaries are **one file per section**, each holding all five locales: `src/i18n/dictionaries/{common,landing,auth,app,casino}.ts`. One file per section keeps parallel agents from colliding.
+- Dictionaries are **one file per section**, each holding all five locales: `src/i18n/dictionaries/*.ts`. One file per section keeps parallel agents from colliding.
+- They are never imported at runtime: `scripts/build-i18n.mjs` writes `src/i18n/generated/<locale>.json` (English merged under each locale), committed, and runs before `next dev`/`next build`. French ships with the page; other languages load when chosen. After editing a dictionary with the dev server already running, run `npm run i18n`.
 - Usage (client components only — `useT` is a hook): `const t = useT(); t("app.dashboard.title")`, interpolation `t("x.y", { amount })` against `{amount}` in the string.
 - A missing key falls back to **English**, then to the key itself, so an untranslated string can never break a page or render blank.
 - Locale is chosen on the client (localStorage → browser language → French) and sets `<html lang>`; dates follow it via `setDateLocale` in `src/lib/utils.ts`. Because it is client-side, server-rendered HTML starts in French — fine for an app behind a login, a limitation for landing-page SEO.
