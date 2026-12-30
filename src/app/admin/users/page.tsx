@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney, statusColor, formatDate } from "@/lib/utils";
 import { formatPhone } from "@/lib/phone";
-import { FieldHint, Spinner } from "../_components/ui";
+import { FieldHint, Spinner, rowBtn } from "../_components/ui";
+import { LimitsBadge, WithdrawalLimitsDialog, limitsBadge, type UserLimits } from "../_components/admin-dialogs";
 
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<any[]>([]);
@@ -14,8 +15,22 @@ export default function AdminUsersPage() {
   const [adjustAmount, setAdjustAmount] = useState("");
   const [adjustReason, setAdjustReason] = useState("");
   const [loading, setLoading] = useState(true);
+  // Per-account withdrawal limits dialog (0019): any account, not only ambassadors.
+  const [limitsFor, setLimitsFor] = useState<any>(null);
 
   useEffect(() => { load(); }, []);
+
+  /** Show the saved limits at once (badges), then re-read the list. */
+  function applyLimits(userId: string, limits: UserLimits) {
+    const patch = {
+      withdrawals_blocked: limits.withdrawals_blocked,
+      withdrawal_max_cents: limits.withdrawal_max_cents,
+      withdrawal_daily_max_cents: limits.withdrawal_daily_max_cents,
+    };
+    setUsers((prev: any[]) => prev.map((u: any) => (u.id === userId ? { ...u, ...patch } : u)));
+    setSelected((prev: any) => (prev && prev.id === userId ? { ...prev, ...patch } : prev));
+    load();
+  }
 
   async function load() {
     const supabase = createClient();
@@ -140,7 +155,12 @@ export default function AdminUsersPage() {
                       <td className="whitespace-nowrap tabular-nums">{formatPhone(u.phone) || "—"}</td>
                       <td className="text-right whitespace-nowrap tabular-nums font-semibold text-metal-900">{formatMoney(u.wallets?.balance_cents || 0)}</td>
                       <td><span className={`${statusColor(u.kyc_status)} capitalize`}>{u.kyc_status}</span></td>
-                      <td>{u.frozen ? <span className="badge-danger">Frozen</span> : <span className="badge-success">Active</span>}</td>
+                      <td>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {u.frozen ? <span className="badge-danger">Frozen</span> : <span className="badge-success">Active</span>}
+                          <LimitsBadge kind={limitsBadge(u)} />
+                        </div>
+                      </td>
                     </tr>
                   );
                 })}
@@ -169,6 +189,15 @@ export default function AdminUsersPage() {
                   <div className="flex justify-between gap-4 py-2"><dt className="text-metal-500">KYC</dt><dd><span className={`${statusColor(selected.kyc_status)} capitalize`}>{selected.kyc_status}</span></dd></div>
                   <div className="flex justify-between gap-4 py-2"><dt className="text-metal-500">Joined</dt><dd className="text-metal-700">{formatDate(selected.created_at)}</dd></div>
                   <div className="flex justify-between gap-4 py-2"><dt className="text-metal-500">Balance</dt><dd className="text-metal-900 font-semibold tabular-nums">{formatMoney(selected.wallets?.balance_cents || 0)}</dd></div>
+                  <div className="flex items-center justify-between gap-4 py-2">
+                    <dt className="text-metal-500">Withdrawals</dt>
+                    <dd className="flex items-center gap-2">
+                      {limitsBadge(selected) ? <LimitsBadge kind={limitsBadge(selected)} /> : <span className="text-metal-700">Global rules</span>}
+                      <button type="button" onClick={() => setLimitsFor(selected)} className={rowBtn("neutral")}>
+                        Withdrawal limits
+                      </button>
+                    </dd>
+                  </div>
                 </dl>
                 <div className="flex gap-2 mt-5">
                   <button
@@ -239,6 +268,16 @@ export default function AdminUsersPage() {
           )}
         </div>
       </div>
+
+      {limitsFor && (
+        <WithdrawalLimitsDialog
+          key={limitsFor.id}
+          userId={limitsFor.id}
+          name={limitsFor.full_name || formatPhone(limitsFor.phone) || "this account"}
+          onClose={() => setLimitsFor(null)}
+          onSaved={(limits: UserLimits) => applyLimits(limitsFor.id, limits)}
+        />
+      )}
     </div>
   );
 }

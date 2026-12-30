@@ -8,6 +8,9 @@ import { casinoError } from "../errors";
 import FairnessPanel from "../FairnessPanel";
 import GameHeader from "../GameHeader";
 import { formatMultiplier, formatPercent } from "../format";
+import { demoConfig } from "../demo/engine";
+import { demoPause, useCasinoMode, useDemoCasino } from "../demo/useDemoCasino";
+import { ConsoleSkeleton, DemoInfoCard, DemoTag, ExcludedNotice, ModeBar, balanceLabel } from "../demo/DemoUI";
 import stage from "../stage.module.css";
 import c from "./coinflip.module.css";
 
@@ -191,9 +194,9 @@ export default function CoinFlipPage() {
   const [balance, setBalance] = useState(0);
   const [userId, setUserId] = useState("");
   const [gameId, setGameId] = useState("");
-  const [minBet, setMinBet] = useState(100);
-  const [maxBet, setMaxBet] = useState(10000);
-  const [houseEdgeBps, setHouseEdgeBps] = useState(200);
+  // The casino_games row when readable (players only see enabled games); demo falls back to the live defaults.
+  const [gameRow, setGameRow] = useState<{ house_edge_bps: number; min_bet_cents: number; max_bet_cents: number } | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const [betAmount, setBetAmount] = useState("");
   const [choice, setChoice] = useState<Side>("heads");
   const [playing, setPlaying] = useState(false);
@@ -217,32 +220,48 @@ export default function CoinFlipPage() {
       setUserId(user.id);
 
       const [gameRes, walletRes, historyRes] = await Promise.all([
-        supabase.from("casino_games").select("*").eq("slug", "coinflip").eq("enabled", true).single(),
+        supabase.from("casino_games").select("*").eq("slug", "coinflip").maybeSingle(),
         supabase.from("wallets").select("balance_cents").eq("user_id", user.id).single(),
         supabase.from("casino_rounds").select("*").eq("user_id", user.id).eq("result->>game_type", "coinflip").order("created_at", { ascending: false }).limit(20),
       ]);
 
       if (gameRes.data) {
-        setGameId(gameRes.data.id);
-        setMinBet(gameRes.data.min_bet_cents);
-        setMaxBet(gameRes.data.max_bet_cents);
-        setHouseEdgeBps(gameRes.data.house_edge_bps);
+        setGameRow(gameRes.data);
+        if (gameRes.data.enabled) setGameId(gameRes.data.id);
       }
       setBalance(walletRes.data?.balance_cents || 0);
       setHistory(historyRes.data || []);
+      setLoaded(true);
     }
     load();
   }, []);
 
+  // Real money only when the game is enabled; otherwise (or on request) the demo.
+  const { mode, isDemo, setMode } = useCasinoMode(!!gameId);
+  const demo = useDemoCasino(userId);
+  const cfg = useMemo(() => demoConfig("coinflip", gameRow), [gameRow]);
+  const minBet = cfg.min_bet_cents;
+  const maxBet = cfg.max_bet_cents;
+  const houseEdgeBps = cfg.house_edge_bps;
+  const shownBalance = isDemo ? demo.balance : balance;
+  const shownHistory: CoinRound[] = isDemo ? demo.history<CoinRound>("coinflip") : history;
+
+  // A result from one mode is never shown in the other.
+  useEffect(() => {
+    setResult(null);
+    setLanding(null);
+    setError("");
+  }, [mode]);
+
   const placeBet = useCallback(async () => {
-    if (!gameId || !userId) return;
+    if (!userId || (!isDemo && !gameId)) return;
     setError("");
     setResult(null);
     const cents = Math.floor(parseFloat(betAmount)) * 100; // whole francs
     if (isNaN(cents) || cents <= 0) { setError(t("casino.common.invalidAmount")); return; }
     if (cents < minBet) { setError(t("casino.common.minBet", { amount: formatMoney(minBet) })); return; }
     if (cents > maxBet) { setError(t("casino.common.maxBet", { amount: formatMoney(maxBet) })); return; }
-    if (cents > balance) { setError(t("casino.common.insufficientBalance")); return; }
+    if (cents > shownBalance) { setError(t("casino.common.insufficientBalance")); return; }
 
     setPlaying(true);
     setAnimating(true);
@@ -252,16 +271,24 @@ export default function CoinFlipPage() {
     // only validates this argument, which older clients still send.
     const clientSeed = "committed-pair";
 
-    const { data, error: rpcError } = await supabase.rpc("play_coinflip", {
-      p_user_id: userId,
-      p_game_id: gameId,
-      p_stake_cents: cents,
-      p_client_seed: clientSeed,
-      p_choice: choice,
-    });
+    // Demo: same maths in the browser, play money only (never the wallet or the ledger).
+    let outcome;
+    if (isDemo) {
+      outcome = demo.coinflip(cfg, cents, choice);
+      if (!outcome.error) await demoPause(); // the coin is tossed for a moment, like a server round trip
+    } else {
+      outcome = await supabase.rpc("play_coinflip", {
+        p_user_id: userId,
+        p_game_id: gameId,
+        p_stake_cents: cents,
+        p_client_seed: clientSeed,
+        p_choice: choice,
+      });
+    }
+    const { data, error: rpcError } = outcome;
 
     if (rpcError) { setError(casinoError(t, rpcError)); setPlaying(false); setAnimating(false); return; }
-    setFairKey((k: number) => k + 1);
+    if (!isDemo) setFairKey((k: number) => k + 1);
 
     // The coin lands on the server's side, then the result (and the new balance) shows.
     setLanding(data.side === "tails" ? "tails" : "heads");
@@ -272,12 +299,14 @@ export default function CoinFlipPage() {
     setPlaying(false);
     if (data.won) buzz();
 
+    if (isDemo) { demo.refresh(); return; }
+
     const walletRes = await supabase.from("wallets").select("balance_cents").eq("user_id", userId).single();
     if (walletRes.data) setBalance(walletRes.data.balance_cents);
 
     const historyRes = await supabase.from("casino_rounds").select("*").eq("user_id", userId).eq("result->>game_type", "coinflip").order("created_at", { ascending: false }).limit(20);
     setHistory(historyRes.data || []);
-  }, [gameId, userId, betAmount, choice, balance, minBet, maxBet, t]);
+  }, [gameId, userId, isDemo, demo, cfg, betAmount, choice, shownBalance, minBet, maxBet, t]);
 
   // Same formula as play_coinflip: 2 × (1 − house edge).
   const coinMultiplier = 2 * ((10000 - houseEdgeBps) / 10000);
@@ -314,17 +343,27 @@ export default function CoinFlipPage() {
   const announcement = animating ? t("casino.coinflip.flipping") : resultText;
   const countedPayout = useCountUp(result?.payout ?? 0, won, round);
 
-  const strip = history.slice(0, 10);
+  const strip = shownHistory.slice(0, 10);
 
   return (
     <div className="@container">
-      <GameHeader game="coinflip" title={t("casino.coinflip.title")} subtitle={t("casino.coinflip.subtitle")} playing={playing} />
+      <GameHeader game="coinflip" title={t("casino.coinflip.title")} subtitle={t("casino.coinflip.subtitle")} playing={playing} demo={loaded && isDemo && !demo.excludedUntil} />
 
-      {!gameId ? (
-        <div className="card max-w-lg"><p className="py-8 text-center text-sm text-metal-500">{t("casino.common.unavailable")}</p></div>
+      {!loaded || !demo.ready ? (
+        <ConsoleSkeleton game="coinflip" />
+      ) : demo.excludedUntil ? (
+        <ExcludedNotice />
       ) : (
         <>
           <div className={stage.console} data-game="coinflip">
+            <ModeBar
+              mode={mode}
+              onMode={setMode}
+              realOpen={!!gameId}
+              locked={playing}
+              onReset={demo.reset}
+              className="px-2.5 pt-2.5 sm:px-3.5 sm:pt-3.5"
+            />
             <div className={`${c.grid} @4xl:grid-cols-[minmax(0,1fr)_22rem]`}>
               {/* ---------- Stage ---------- */}
               <section className={`${stage.stage} ${c.stage}`} aria-label={t("casino.coinflip.title")}>
@@ -442,7 +481,7 @@ export default function CoinFlipPage() {
                     <label htmlFor="coin-bet" className={c.lbl}>{t("casino.common.betAmount")}</label>
                     <span className={c.balance}>
                       <span className={c.balanceDot} aria-hidden="true" />
-                      {t("common.money.balance")} <strong>{formatMoney(balance)}</strong>
+                      {balanceLabel(t, isDemo)} <strong className={isDemo ? "text-[#fde68a]!" : ""}>{formatMoney(shownBalance)}</strong>
                     </span>
                   </div>
                   <div className={c.betField}>
@@ -513,10 +552,10 @@ export default function CoinFlipPage() {
           <div className="mt-6 grid grid-cols-1 gap-6 @3xl:grid-cols-2 @3xl:items-start">
             <section className="card overflow-hidden p-0!">
               <div className="flex items-center justify-between gap-3 border-b border-metal-100 px-5 py-4">
-                <h2 className="font-heading text-sm font-semibold text-metal-900">{t("casino.coinflip.recent")}</h2>
-                <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-metal-50 px-2 text-xs font-semibold tabular-nums text-metal-600 ring-1 ring-inset ring-metal-100">{history.length}</span>
+                <h2 className="flex items-center gap-2 font-heading text-sm font-semibold text-metal-900">{t("casino.coinflip.recent")}{isDemo && <DemoTag />}</h2>
+                <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-metal-50 px-2 text-xs font-semibold tabular-nums text-metal-600 ring-1 ring-inset ring-metal-100">{shownHistory.length}</span>
               </div>
-              {history.length === 0 ? (
+              {shownHistory.length === 0 ? (
                 <div className="flex flex-col items-center px-5 py-10 text-center">
                   <span className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-metal-50 text-metal-400 ring-1 ring-inset ring-metal-100" aria-hidden="true">
                     <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}><circle cx="12" cy="12" r="8.25" /><circle cx="12" cy="12" r="4.5" /></svg>
@@ -525,7 +564,7 @@ export default function CoinFlipPage() {
                 </div>
               ) : (
                 <ul className="max-h-120 divide-y divide-metal-100 overflow-y-auto">
-                  {history.map((r: CoinRound) => {
+                  {shownHistory.map((r: CoinRound) => {
                     const side: Side = r.result?.side === "tails" ? "tails" : "heads";
                     const rowWon = r.payout_cents > 0;
                     return (
@@ -547,7 +586,7 @@ export default function CoinFlipPage() {
                 </ul>
               )}
             </section>
-            <FairnessPanel userId={userId} game="coinflip" refreshKey={fairKey} />
+            {isDemo ? <DemoInfoCard game="coinflip" /> : <FairnessPanel userId={userId} game="coinflip" refreshKey={fairKey} />}
           </div>
         </>
       )}

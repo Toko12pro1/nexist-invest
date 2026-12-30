@@ -17,7 +17,8 @@ type GameRow = {
   min_bet_cents: number;
   max_bet_cents: number;
 };
-type Status = "loading" | "open" | "soon";
+/** open = real money enabled (plus a Demo link); demo = not open for real money yet, playable in demo. */
+type Status = "loading" | "open" | "demo";
 
 /** Francs without the currency, for the low end of a range ("100 – 10 000 FCFA"). */
 function francs(cents: number): string {
@@ -61,24 +62,25 @@ const GameTile = memo(function GameTile({
   onActive: (slug: GameSlug | null) => void;
 }) {
   const t = useT();
-  const soon = status === "soon";
+  const demoOnly = status === "demo";
+  // Real money open: the tile plays for real and a separate "Demo" pill (a sibling link) opens the demo.
+  const demoLink = status === "open";
   const title = t(`casino.hub.games.${slug}.title`);
   const fact = t(`casino.hub.games.${slug}.fact`);
   // Cinzel is wide: a long single word ("multiplicateurs") gets a smaller size instead of breaking.
   const longWord = Math.max(...title.split(/\s+/).map((word) => word.length)) > 11;
 
+  // With the Demo pill in the corner, phones have no room left for the shield: it shows from tablet width up.
   const fair = (
-    <span className={l.fair} title={t("casino.common.provablyFair")}>
+    <span className={`${l.fair} ${demoLink ? l.fairWide : ""}`} title={t("casino.common.provablyFair")}>
       <ShieldCheck className="h-3.5 w-3.5" />
       <span className="sr-only">{t("casino.common.provablyFair")}</span>
     </span>
   );
-  const soonChip = (
-    <span className={`${l.chip} ${l.chipSoon}`}>
-      <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6l4 2m5-2a9 9 0 11-18 0 9 9 0 0118 0z" />
-      </svg>
-      {t("casino.hub.comingSoon")}
+  const demoChip = (
+    <span className={`${l.chip} ${l.chipDemo}`}>
+      <span className={l.demoDot} aria-hidden="true" />
+      {t("casino.demo.demoOnly")}
     </span>
   );
 
@@ -88,14 +90,15 @@ const GameTile = memo(function GameTile({
         <GameArt game={slug} active={active} className="absolute inset-0" />
       </div>
       <div className={l.scrim} aria-hidden="true" />
+      {/* The top-right corner is left free for the Demo pill. */}
       <div className={l.top}>
-        <span />
-        {fair}
+        {demoLink ? fair : <span />}
+        {!demoLink && fair}
       </div>
       <div className={l.content}>
         <div>
-          {soon ? (
-            soonChip
+          {demoOnly ? (
+            demoChip
           ) : (
             <span className={l.chip}>
               <span className={l.chipDot} aria-hidden="true" />
@@ -111,14 +114,10 @@ const GameTile = memo(function GameTile({
             {bets && <span className={l.bets}>{bets}</span>}
           </div>
         )}
-        {soon ? (
-          <p className={l.soonNote}>{t("casino.hub.comingSoonNote")}</p>
-        ) : (
-          <span className={l.play}>
-            {t("casino.hub.playNow")}
-            <PlayIcon />
-          </span>
-        )}
+        <span className={l.play}>
+          {demoOnly ? t("casino.demo.tryDemo") : t("casino.hub.playNow")}
+          <PlayIcon />
+        </span>
       </div>
     </>
   ) : (
@@ -128,51 +127,65 @@ const GameTile = memo(function GameTile({
       </div>
       <div className={l.scrim} aria-hidden="true" />
       <div className={l.top}>
-        {soon ? soonChip : rtp ? <span className={l.chip}>{rtp}</span> : <span />}
-        {fair}
+        {demoOnly ? (
+          <>
+            {demoChip}
+            {fair}
+          </>
+        ) : demoLink ? (
+          <span className={l.topGroup}>
+            {rtp && <span className={l.chip}>{rtp}</span>}
+            {fair}
+          </span>
+        ) : (
+          <>
+            <span />
+            {fair}
+          </>
+        )}
       </div>
       <div className={l.content}>
         <h3 className={`${l.title} ${longWord ? l.titleLong : ""}`}>{title}</h3>
         <p className={l.fact}>{fact}</p>
-        {!soon && (
-          <div className={l.foot}>
-            {/* Narrow tile: the range alone shows; the "Bets" label stays for screen readers. */}
-            {bets && range && (
+        <div className={l.foot}>
+          {demoOnly ? (
+            <span className={l.tryLabel}>{t("casino.demo.tryDemo")}</span>
+          ) : (
+            /* Narrow tile: the range alone shows; the "Bets" label stays for screen readers. */
+            bets && range && (
               <span className={l.bets}>
                 <span className="sr-only">{bets.replace(range, "").trim()} </span>
                 {range}
               </span>
-            )}
-            <span className={l.playDot} aria-hidden="true">
-              <PlayIcon className="h-3.5 w-3.5" />
-            </span>
-          </div>
-        )}
+            )
+          )}
+          <span className={l.playDot} aria-hidden="true">
+            <PlayIcon className="h-3.5 w-3.5" />
+          </span>
+        </div>
       </div>
     </>
   );
 
-  const className = `${l.tile} ${featured ? l.featured : ""}`;
-  if (soon) {
-    // Not open yet: a plain card, not a link (the game page would only say it is unavailable).
-    return (
-      <div className={className} data-game={slug} data-soon="">
-        {body}
-      </div>
-    );
-  }
   return (
-    <Link
-      href={`/casino/${slug}`}
-      className={className}
-      data-game={slug}
-      onMouseEnter={() => onActive(slug)}
-      onMouseLeave={() => onActive(null)}
-      onFocus={() => onActive(slug)}
-      onBlur={() => onActive(null)}
-    >
-      {body}
-    </Link>
+    <div className={l.wrap}>
+      <Link
+        href={demoOnly ? `/casino/${slug}?mode=demo` : `/casino/${slug}`}
+        className={`${l.tile} ${featured ? l.featured : ""}`}
+        data-game={slug}
+        onMouseEnter={() => onActive(slug)}
+        onMouseLeave={() => onActive(null)}
+        onFocus={() => onActive(slug)}
+        onBlur={() => onActive(null)}
+      >
+        {body}
+      </Link>
+      {demoLink && (
+        <Link href={`/casino/${slug}?mode=demo`} className={l.demoPill} aria-label={t("casino.demo.demoAria", { game: title })}>
+          {t("casino.demo.demoLink")}
+        </Link>
+      )}
+    </div>
   );
 });
 
@@ -216,7 +229,7 @@ export default function CasinoPage() {
 
   const percent = useMemo(() => new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 }), [locale]);
 
-  const statusOf = (slug: GameSlug): Status => (games === null ? "loading" : games[slug]?.enabled ? "open" : "soon");
+  const statusOf = (slug: GameSlug): Status => (games === null ? "loading" : games[slug]?.enabled ? "open" : "demo");
   // Feature the first game that is open (dice while loading or when none is).
   const featured: GameSlug = (games && GAME_SLUGS.find((slug) => games[slug]?.enabled)) || "dice";
   const order: GameSlug[] = [featured, ...GAME_SLUGS.filter((slug) => slug !== featured)];
@@ -287,9 +300,12 @@ export default function CasinoPage() {
 
       {/* Games */}
       <section aria-labelledby="casino-games">
-        <h2 id="casino-games" className="mb-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-metal-500">
-          {t("casino.hub.allGames")}
-        </h2>
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2 id="casino-games" className="text-[11px] font-semibold uppercase tracking-[0.16em] text-metal-500">
+            {t("casino.hub.allGames")}
+          </h2>
+          <p className="text-xs text-metal-500">{t("casino.demo.lobbyNote")}</p>
+        </div>
         <ul className={l.grid}>
           {order.map((slug, i) => {
             const { rtp, bets, range } = facts(slug);

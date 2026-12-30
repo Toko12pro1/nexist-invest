@@ -37,6 +37,7 @@ const adminNav: { title: string; items: NavItem[] }[] = [
   {
     title: "Engagement",
     items: [
+      { href: "/admin/ambassadors", label: "Ambassadors", icon: "users" },
       { href: "/admin/announcements", label: "Announcements", icon: "megaphone" },
       { href: "/admin/flyers", label: "Flyers", icon: "promo" },
       { href: "/admin/videos", label: "Videos", icon: "video" },

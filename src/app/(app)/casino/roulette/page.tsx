@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useEffect, useMemo, useState, useCallback, useRef, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney } from "@/lib/utils";
 import { useT } from "@/i18n/LanguageProvider";
 import { casinoError } from "../errors";
 import FairnessPanel from "../FairnessPanel";
 import GameHeader from "../GameHeader";
+import { demoConfig } from "../demo/engine";
+import { demoPause, useCasinoMode, useDemoCasino } from "../demo/useDemoCasino";
+import { ConsoleSkeleton, DemoInfoCard, DemoTag, ExcludedNotice, ModeBar, balanceLabel } from "../demo/DemoUI";
 import stage from "../stage.module.css";
 import r from "./roulette.module.css";
 
@@ -258,8 +261,9 @@ export default function RoulettePage() {
   const [balance, setBalance] = useState(0);
   const [userId, setUserId] = useState("");
   const [gameId, setGameId] = useState("");
-  const [minBet, setMinBet] = useState(100);
-  const [maxBet, setMaxBet] = useState(10000);
+  // The casino_games row when readable (players only see enabled games); demo falls back to the live defaults.
+  const [gameRow, setGameRow] = useState<{ house_edge_bps: number; min_bet_cents: number; max_bet_cents: number } | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const [betAmount, setBetAmount] = useState("");
   const [betType, setBetType] = useState<BetType>("red");
   const [betNumber, setBetNumber] = useState(0);
@@ -405,31 +409,46 @@ export default function RoulettePage() {
       setUserId(user.id);
 
       const [gameRes, walletRes, historyRes] = await Promise.all([
-        supabase.from("casino_games").select("*").eq("slug", "roulette").eq("enabled", true).single(),
+        supabase.from("casino_games").select("*").eq("slug", "roulette").maybeSingle(),
         supabase.from("wallets").select("balance_cents").eq("user_id", user.id).single(),
         supabase.from("casino_rounds").select("*").eq("user_id", user.id).eq("result->>game_type", "roulette").order("created_at", { ascending: false }).limit(20),
       ]);
 
       if (gameRes.data) {
-        setGameId(gameRes.data.id);
-        setMinBet(gameRes.data.min_bet_cents);
-        setMaxBet(gameRes.data.max_bet_cents);
+        setGameRow(gameRes.data);
+        if (gameRes.data.enabled) setGameId(gameRes.data.id);
       }
       setBalance(walletRes.data?.balance_cents || 0);
       setHistory(historyRes.data || []);
+      setLoaded(true);
     }
     load();
   }, []);
 
+  // Real money only when the game is enabled; otherwise (or on request) the demo.
+  const { mode, isDemo, setMode } = useCasinoMode(!!gameId);
+  const demo = useDemoCasino(userId);
+  const cfg = useMemo(() => demoConfig("roulette", gameRow), [gameRow]);
+  const minBet = cfg.min_bet_cents;
+  const maxBet = cfg.max_bet_cents;
+  const shownBalance = isDemo ? demo.balance : balance;
+  const shownHistory: any[] = isDemo ? demo.history("roulette") : history;
+
+  // A result from one mode is never shown in the other.
+  useEffect(() => {
+    setResult(null);
+    setError("");
+  }, [mode]);
+
   const placeBet = useCallback(async () => {
-    if (!gameId || !userId || spinning) return;
+    if (!userId || spinning || (!isDemo && !gameId)) return;
     setError("");
     setResult(null);
     const cents = Math.floor(parseFloat(betAmount)) * 100; // whole francs
     if (isNaN(cents) || cents <= 0) { setError(t("casino.common.invalidAmount")); return; }
     if (cents < minBet) { setError(t("casino.common.minBet", { amount: formatMoney(minBet) })); return; }
     if (cents > maxBet) { setError(t("casino.common.maxBet", { amount: formatMoney(maxBet) })); return; }
-    if (cents > balance) { setError(t("casino.common.insufficientBalance")); return; }
+    if (cents > shownBalance) { setError(t("casino.common.insufficientBalance")); return; }
 
     setSpinning(true);
     startSpin();
@@ -437,15 +456,24 @@ export default function RoulettePage() {
     // Outcomes come from the committed seed pair (FairnessPanel); the server
     // only validates this argument, which older clients still send.
     const clientSeed = "committed-pair";
+    const betValue = betType === "number" ? betNumber : 0;
 
-    const { data, error: rpcError } = await supabase.rpc("play_roulette", {
-      p_user_id: userId,
-      p_game_id: gameId,
-      p_stake_cents: cents,
-      p_client_seed: clientSeed,
-      p_bet_type: betType,
-      p_bet_value: betType === "number" ? betNumber : 0,
-    });
+    // Demo: same maths in the browser, play money only (never the wallet or the ledger).
+    let outcome;
+    if (isDemo) {
+      outcome = demo.roulette(cfg, cents, betType, betValue);
+      if (!outcome.error) await demoPause(); // the wheel winds up as it would while the server answers
+    } else {
+      outcome = await supabase.rpc("play_roulette", {
+        p_user_id: userId,
+        p_game_id: gameId,
+        p_stake_cents: cents,
+        p_client_seed: clientSeed,
+        p_bet_type: betType,
+        p_bet_value: betValue,
+      });
+    }
+    const { data, error: rpcError } = outcome;
 
     if (rpcError) { coast(); setError(casinoError(t, rpcError)); setSpinning(false); return; }
     setFairKey((k: number) => k + 1);
@@ -457,13 +485,15 @@ export default function RoulettePage() {
       setSpinning(false);
       if (data.won && typeof navigator !== "undefined" && typeof navigator.vibrate === "function") navigator.vibrate(30);
 
+      if (isDemo) { demo.refresh(); return; }
+
       const walletRes = await supabase.from("wallets").select("balance_cents").eq("user_id", userId).single();
       if (walletRes.data) setBalance(walletRes.data.balance_cents);
 
       const historyRes = await supabase.from("casino_rounds").select("*").eq("user_id", userId).eq("result->>game_type", "roulette").order("created_at", { ascending: false }).limit(20);
       setHistory(historyRes.data || []);
     });
-  }, [gameId, userId, spinning, betAmount, betType, betNumber, balance, minBet, maxBet, t, startSpin, land, coast]);
+  }, [gameId, userId, spinning, isDemo, demo, cfg, betAmount, betType, betNumber, shownBalance, minBet, maxBet, t, startSpin, land, coast]);
 
   const resultColor = result ? numberColor(result.number) : null;
   const stakeFrancs = Math.max(0, Math.floor(parseFloat(betAmount) || 0));
@@ -504,17 +534,27 @@ export default function RoulettePage() {
     );
   };
 
-  const recentNumbers: number[] = history.slice(0, 14).map((h: any) => Number(h.result?.number ?? 0));
+  const recentNumbers: number[] = shownHistory.slice(0, 14).map((h: any) => Number(h.result?.number ?? 0));
 
   return (
     <div>
-      <GameHeader game="roulette" title={t("casino.roulette.title")} subtitle={t("casino.roulette.subtitle")} playing={spinning} />
+      <GameHeader game="roulette" title={t("casino.roulette.title")} subtitle={t("casino.roulette.subtitle")} playing={spinning} demo={loaded && isDemo && !demo.excludedUntil} />
 
-      {!gameId ? (
-        <div className="card max-w-lg"><p className="py-8 text-center text-sm text-metal-500">{t("casino.common.unavailable")}</p></div>
+      {!loaded || !demo.ready ? (
+        <ConsoleSkeleton game="roulette" />
+      ) : demo.excludedUntil ? (
+        <ExcludedNotice />
       ) : (
         <div className="space-y-6">
           <section className={`${stage.console} p-3 sm:p-5`} data-game="roulette" aria-label={t("casino.roulette.title")}>
+            <ModeBar
+              mode={mode}
+              onMode={setMode}
+              realOpen={!!gameId}
+              locked={spinning}
+              onReset={demo.reset}
+              className="mb-3 sm:mb-4"
+            />
             <div className={r.layout}>
               {/* Stage: wheel + result */}
               <div className={`${stage.stage} ${r.areaStage}`}>
@@ -634,7 +674,7 @@ export default function RoulettePage() {
               {/* Bet amount + spin */}
               <div className={`${stage.panel} ${r.areaPanel} flex flex-col gap-4 p-4`}>
                 <span className={`${stage.balance} self-start`}>
-                  {t("common.money.balance")} <strong>{formatMoney(balance)}</strong>
+                  {balanceLabel(t, isDemo)} <strong className={isDemo ? "text-[#fde68a]!" : ""}>{formatMoney(shownBalance)}</strong>
                 </span>
 
                 {error && <div role="alert" className={stage.error}>{error}</div>}
@@ -683,13 +723,13 @@ export default function RoulettePage() {
           <div className="grid items-start gap-6 lg:grid-cols-3">
             <div className="card overflow-hidden p-0!">
               <div className="border-b border-metal-100 px-5 py-4">
-                <h2 className="text-sm font-semibold text-metal-900">{t("casino.roulette.recent")}</h2>
+                <h2 className="flex items-center gap-2 text-sm font-semibold text-metal-900">{t("casino.roulette.recent")}{isDemo && <DemoTag />}</h2>
               </div>
-              {history.length === 0 ? (
+              {shownHistory.length === 0 ? (
                 <p className="px-5 py-10 text-center text-sm text-metal-500">{t("casino.roulette.empty")}</p>
               ) : (
                 <ul className="max-h-96 divide-y divide-metal-100 overflow-y-auto">
-                  {history.map((h: any) => {
+                  {shownHistory.map((h: any) => {
                     const n = h.result?.number ?? 0;
                     const c = numberColor(n);
                     return (
@@ -718,7 +758,7 @@ export default function RoulettePage() {
                 <div className="flex justify-between py-2"><span className="text-metal-500">{t("casino.roulette.payout.exact")}</span><span className="font-semibold tabular-nums text-amber-700">36×</span></div>
               </div>
             </div>
-            <FairnessPanel userId={userId} game="roulette" refreshKey={fairKey} />
+            {isDemo ? <DemoInfoCard game="roulette" /> : <FairnessPanel userId={userId} game="roulette" refreshKey={fairKey} />}
           </div>
         </div>
       )}

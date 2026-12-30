@@ -9,6 +9,7 @@ import { legal } from "./dictionaries/legal";
 import { limits } from "./dictionaries/limits";
 import { markets } from "./dictionaries/markets";
 import { payments } from "./dictionaries/payments";
+import { referral } from "./dictionaries/referral";
 import { simulator } from "./dictionaries/simulator";
 
 export type Dictionary = Record<string, unknown>;
@@ -20,7 +21,7 @@ export type Dictionary = Record<string, unknown>;
  */
 export type Namespace = Partial<Record<Locale, Dictionary>>;
 
-const NAMESPACES: Record<string, Namespace> = { common, landing, auth, app, casino, limits, payments, simulator, legal, markets, invest };
+const NAMESPACES: Record<string, Namespace> = { common, landing, auth, app, casino, limits, payments, simulator, legal, markets, invest, referral };
 
 function buildDictionary(locale: Locale): Dictionary {
   const dict: Dictionary = {};

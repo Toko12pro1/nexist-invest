@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useT } from "@/i18n/LanguageProvider";
 import { createClient } from "@/lib/supabase/client";
 import { DEFAULT_COUNTRY, phoneAuthEmail, toE164, type Country } from "@/lib/phone";
@@ -19,6 +19,18 @@ type Notice = { tone: "error" | "warning"; text: string; ref?: string } | null;
 /** Minimum password length enforced on this form. */
 const MIN_PASSWORD = 8;
 
+/** Where an invitation code from ?ref= is kept for the visit (e.g. after a detour to /login). */
+const REF_STORAGE_KEY = "nx-ref";
+
+/**
+ * An invitation code as the database stores it: letters and digits, upper case, at
+ * most 16 characters (anything else is dropped). The server ignores codes it doesn't
+ * know, so nothing here ever blocks sign-up.
+ */
+function cleanInviteCode(value: string | null | undefined): string {
+  return (value ?? "").replace(/[^A-Za-z0-9]/g, "").slice(0, 16).toUpperCase();
+}
+
 export default function RegisterPage() {
   const t = useT();
   const router = useRouter();
@@ -30,10 +42,50 @@ export default function RegisterPage() {
   const [password, setPassword] = useState("");
   const [promoOpen, setPromoOpen] = useState(false);
   const [promoCode, setPromoCode] = useState("");
+  // Invitation (referral) code: optional, prefilled and shown when the page opens with ?ref=.
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteCode, setInviteCode] = useState("");
+  const [inviteFromLink, setInviteFromLink] = useState(false);
+  const inviteInputRef = useRef<HTMLInputElement | null>(null);
   const [acceptedRisk, setAcceptedRisk] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [notice, setNotice] = useState<Notice>(null);
   const [loading, setLoading] = useState(false);
+
+  // Read ?ref= once on load (window, not useSearchParams, so the page needs no Suspense
+  // boundary) and keep it for the visit; fall back to a code kept earlier in the visit.
+  useEffect(() => {
+    let code = "";
+    try {
+      code = cleanInviteCode(new URLSearchParams(window.location.search).get("ref"));
+    } catch {
+      code = "";
+    }
+    if (code) {
+      try {
+        window.sessionStorage.setItem(REF_STORAGE_KEY, code);
+      } catch {
+        /* storage blocked: the field still carries the code */
+      }
+    } else {
+      try {
+        code = cleanInviteCode(window.sessionStorage.getItem(REF_STORAGE_KEY));
+      } catch {
+        code = "";
+      }
+    }
+    if (code) {
+      setInviteCode(code);
+      setInviteOpen(true);
+      setInviteFromLink(true);
+    }
+  }, []);
+
+  function openInvite() {
+    setInviteOpen(true);
+    // Focus only when the visitor asked for the field (never on load: no surprise keyboard).
+    window.setTimeout(() => inviteInputRef.current?.focus(), 0);
+  }
 
   function clearError(key: FieldKey) {
     if (!fieldErrors[key]) return;
@@ -67,6 +119,8 @@ export default function RegisterPage() {
           full_name: name,
           phone: e164,
           promo_code: promoCode.trim().toUpperCase() || undefined,
+          // Unknown codes are ignored by the server (handle_new_user), never an error here.
+          ref: cleanInviteCode(inviteCode) || undefined,
         },
       },
     });
@@ -192,39 +246,97 @@ export default function RegisterPage() {
             error={fieldErrors.password}
           />
 
-          <div>
-            {promoOpen ? (
-              <>
-                <label htmlFor="promoCode" className="l-label">
-                  {t("common.field.promoCode")}{" "}
-                  <span className="font-normal text-metal-400">({t("common.field.optional")})</span>
-                </label>
-                <input
-                  id="promoCode"
-                  type="text"
-                  value={promoCode}
-                  onChange={(e) => setPromoCode(e.target.value)}
-                  autoComplete="off"
-                  autoCapitalize="characters"
-                  spellCheck={false}
-                  placeholder={t("auth.register.promoPlaceholder")}
-                  autoFocus
-                  className="l-input min-h-12 uppercase tracking-wide placeholder:normal-case placeholder:tracking-normal"
-                />
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setPromoOpen(true)}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded text-sm font-medium text-emerald-700 hover:text-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-              >
-                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-                </svg>
-                {t("auth.register.promoToggle")}
-              </button>
-            )}
-          </div>
+          {inviteOpen && (
+            <div>
+              <label htmlFor="inviteCode" className="l-label">
+                {t("referral.register.label")}{" "}
+                <span className="font-normal text-metal-400">({t("common.field.optional")})</span>
+              </label>
+              <input
+                id="inviteCode"
+                ref={inviteInputRef}
+                type="text"
+                value={inviteCode}
+                onChange={(e) => {
+                  setInviteCode(e.target.value);
+                  setInviteFromLink(false);
+                  try {
+                    const kept = cleanInviteCode(e.target.value);
+                    if (kept) window.sessionStorage.setItem(REF_STORAGE_KEY, kept);
+                    else window.sessionStorage.removeItem(REF_STORAGE_KEY);
+                  } catch {
+                    /* storage blocked: nothing to keep */
+                  }
+                }}
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                maxLength={16}
+                placeholder={t("referral.register.placeholder")}
+                aria-describedby={inviteFromLink ? "inviteCode-hint" : undefined}
+                className="l-input min-h-12 uppercase tracking-wide placeholder:normal-case placeholder:tracking-normal"
+              />
+              {inviteFromLink && (
+                <p id="inviteCode-hint" className="mt-1.5 flex items-center gap-1.5 text-xs text-emerald-700">
+                  <svg className="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                  </svg>
+                  {t("referral.register.fromLink")}
+                </p>
+              )}
+            </div>
+          )}
+
+          {promoOpen && (
+            <div>
+              <label htmlFor="promoCode" className="l-label">
+                {t("common.field.promoCode")}{" "}
+                <span className="font-normal text-metal-400">({t("common.field.optional")})</span>
+              </label>
+              <input
+                id="promoCode"
+                type="text"
+                value={promoCode}
+                onChange={(e) => setPromoCode(e.target.value)}
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                placeholder={t("auth.register.promoPlaceholder")}
+                autoFocus
+                className="l-input min-h-12 uppercase tracking-wide placeholder:normal-case placeholder:tracking-normal"
+              />
+            </div>
+          )}
+
+          {(!inviteOpen || !promoOpen) && (
+            // Optional codes stay one small link each until asked for.
+            <div className="flex flex-wrap items-center gap-x-5">
+              {!inviteOpen && (
+                <button
+                  type="button"
+                  onClick={openInvite}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded text-sm font-medium text-emerald-700 hover:text-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                >
+                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                  </svg>
+                  {t("referral.register.toggle")}
+                </button>
+              )}
+              {!promoOpen && (
+                <button
+                  type="button"
+                  onClick={() => setPromoOpen(true)}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded text-sm font-medium text-emerald-700 hover:text-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                >
+                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                  </svg>
+                  {t("auth.register.promoToggle")}
+                </button>
+              )}
+            </div>
+          )}
 
           <div>
             <label

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useT } from "@/i18n/LanguageProvider";
 import { createClient } from "@/lib/supabase/client";
+import { AMBASSADOR_HOME, writeRoleHint } from "@/components/referral/roles";
 import { DEFAULT_COUNTRY, phoneAuthEmail, toE164, type Country } from "@/lib/phone";
 import AuthShell from "../_components/AuthShell";
 import { FormAlert, PasswordField, PhoneField, Spinner } from "../_components/fields";
@@ -86,7 +87,7 @@ export default function LoginPage() {
 
     setLoading(true);
     const supabase = createClient();
-    const { error } = await supabase.auth.signInWithPassword({
+    const { data: signIn, error } = await supabase.auth.signInWithPassword({
       email: phoneAuthEmail(e164),
       password,
     });
@@ -111,7 +112,15 @@ export default function LoginPage() {
       return;
     }
 
-    router.push("/dashboard");
+    // Ambassadors have their own home; send them straight there (no dashboard flash).
+    let home = "/dashboard";
+    const uid = signIn.user?.id;
+    if (uid) {
+      const { data: profile } = await supabase.from("profiles").select("role").eq("id", uid).maybeSingle();
+      writeRoleHint(uid, profile?.role);
+      if (profile?.role === "ambassador") home = AMBASSADOR_HOME;
+    }
+    router.push(home);
     router.refresh();
   }
 

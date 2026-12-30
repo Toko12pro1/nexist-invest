@@ -95,6 +95,7 @@ const ENTRY_STYLE: Record<string, { tone: Tone; icon: string }> = {
   casino_stake: { tone: "violet", icon: ICONS.dice },
   casino_win: { tone: "violet", icon: ICONS.dice },
   promo_bonus: { tone: "amber", icon: ICONS.gift },
+  referral_reward: { tone: "amber", icon: ICONS.gift },
   admin_adjustment: { tone: "slate", icon: ICONS.wrench },
 };
 

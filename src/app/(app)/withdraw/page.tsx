@@ -30,14 +30,60 @@ interface Rules {
 }
 
 /**
- * request_withdrawal refusals that have their own wording here (0017), read
+ * An amount the server put in a refusal (per-account limits, 0019), in cents:
+ * "…_cents=5000000" / "5000000 cents", or "50 000 FCFA" in the message or details.
+ * Null when there is none; the wording then simply leaves the amount out.
+ */
+function refusalAmountCents(error: { message?: string | null; details?: string | null }): number | null {
+  // 0019 refusals carry {"limit_cents": N} in `details`.
+  try {
+    const parsed: unknown = error.details ? JSON.parse(error.details) : null;
+    if (parsed && typeof parsed === "object" && "limit_cents" in parsed) {
+      const cents = Number((parsed as { limit_cents: unknown }).limit_cents);
+      if (Number.isFinite(cents) && cents > 0) return cents;
+    }
+  } catch {
+    /* not JSON: fall through to the text patterns */
+  }
+  const text = `${error.message ?? ""} ${error.details ?? ""}`;
+  const explicitCents = text.match(/_cents\s*[=:]\s*(\d+)|(\d+)\s*cents\b/i);
+  if (explicitCents) return Number(explicitCents[1] ?? explicitCents[2]);
+  const francs = text.match(/(\d[\d   ]*\d|\d)\s*(?:FCFA|XAF|XOF)\b/i);
+  if (francs) {
+    const value = Number(francs[1].replace(/\D/g, ""));
+    return Number.isFinite(value) && value > 0 ? value * 100 : null;
+  }
+  // A bare number in `details` is taken as cents (the database's unit).
+  if (error.details && /^\s*\d+\s*$/.test(error.details)) return Number(error.details.trim());
+  return null;
+}
+
+/**
+ * request_withdrawal refusals that have their own wording here (0017, 0019), read
  * from the error hint, or the message when an older server sends no hint.
+ * A blocked account only ever sees "paused, contact support": the admin's
+ * internal reason is never shown.
  */
 function withdrawRefusal(
   t: (key: string, values?: Record<string, string | number>) => string,
-  error: { message?: string | null; hint?: string | null }
+  error: { message?: string | null; hint?: string | null; details?: string | null }
 ): string | null {
   const message = error.message ?? "";
+  if (error.hint === "withdrawals_blocked" || /withdrawals are (paused|blocked|suspended) (on|for) (your|this) account/i.test(message)) {
+    return t("invest.withdrawSchedule.accountPaused");
+  }
+  if (error.hint === "user_daily_max_exceeded" || /daily (withdrawal )?limit/i.test(message)) {
+    const cents = refusalAmountCents(error);
+    return cents !== null
+      ? t("invest.withdrawSchedule.userDailyMaxAmount", { amount: formatMoney(cents) })
+      : t("invest.withdrawSchedule.userDailyMax");
+  }
+  if (error.hint === "user_max_exceeded" || /above your (maximum|limit)/i.test(message)) {
+    const cents = refusalAmountCents(error);
+    return cents !== null
+      ? t("invest.withdrawSchedule.userMaxAmount", { amount: formatMoney(cents) })
+      : t("invest.withdrawSchedule.userMax");
+  }
   if (error.hint === "deposit_required" || /deposit before your first withdrawal/i.test(message)) {
     return t("invest.withdrawSchedule.depositRequired");
   }

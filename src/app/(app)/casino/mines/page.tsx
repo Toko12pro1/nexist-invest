@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback, type CSSProperties } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney } from "@/lib/utils";
 import { useLanguage } from "@/i18n/LanguageProvider";
@@ -8,6 +8,9 @@ import { casinoError } from "../errors";
 import FairnessPanel from "../FairnessPanel";
 import GameHeader from "../GameHeader";
 import { formatMultiplier, formatPercent } from "../format";
+import { demoConfig } from "../demo/engine";
+import { useCasinoMode, useDemoCasino } from "../demo/useDemoCasino";
+import { ConsoleSkeleton, DemoInfoCard, ExcludedNotice, ModeBar, balanceLabel } from "../demo/DemoUI";
 import stage from "../stage.module.css";
 import m from "./mines.module.css";
 
@@ -16,6 +19,9 @@ const QUICK_AMOUNTS = [500, 1000, 5000, 25000];
 const MINE_PRESETS = [1, 3, 5, 10, 24];
 
 type TileState = "hidden" | "safe" | "mine";
+
+/** An open round to resume (get_active_mines_round, or the demo engine's equivalent). */
+type ActiveRound = { round_id: string; stake_cents: number; mine_count: number; revealed: number[] | null };
 
 function calcMultiplier(mineCount: number, revealed: number, houseEdgeBps: number): number {
   if (revealed === 0) return 1;
@@ -115,9 +121,9 @@ export default function MinesPage() {
   const [balance, setBalance] = useState(0);
   const [userId, setUserId] = useState("");
   const [gameId, setGameId] = useState("");
-  const [houseEdgeBps, setHouseEdgeBps] = useState(200);
-  const [minBet, setMinBet] = useState(100);
-  const [maxBet, setMaxBet] = useState(10000);
+  // The casino_games row when readable (players only see enabled games); demo falls back to the live defaults.
+  const [gameRow, setGameRow] = useState<{ house_edge_bps: number; min_bet_cents: number; max_bet_cents: number } | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const [betAmount, setBetAmount] = useState("");
   const [mineCount, setMineCount] = useState(5);
   const [roundId, setRoundId] = useState<string | null>(null);
@@ -141,32 +147,30 @@ export default function MinesPage() {
       setUserId(user.id);
 
       const [gameRes, walletRes] = await Promise.all([
-        supabase.from("casino_games").select("*").eq("slug", "mines").eq("enabled", true).single(),
+        supabase.from("casino_games").select("*").eq("slug", "mines").maybeSingle(),
         supabase.from("wallets").select("balance_cents").eq("user_id", user.id).single(),
       ]);
 
       if (gameRes.data) {
-        setGameId(gameRes.data.id);
-        setHouseEdgeBps(gameRes.data.house_edge_bps);
-        setMinBet(gameRes.data.min_bet_cents);
-        setMaxBet(gameRes.data.max_bet_cents);
+        setGameRow(gameRes.data);
+        if (gameRes.data.enabled) setGameId(gameRes.data.id);
       }
       setBalance(walletRes.data?.balance_cents || 0);
-
-      const { data: active } = await supabase.rpc("get_active_mines_round", { p_user_id: user.id });
-      if (active) {
-        const revealed: number[] = active.revealed || [];
-        const resumed: TileState[] = Array(GRID_SIZE).fill("hidden");
-        revealed.forEach((i) => { resumed[i] = "safe"; });
-        setRoundId(active.round_id);
-        setMineCount(active.mine_count);
-        setBetAmount(String(active.stake_cents / 100));
-        setTiles(resumed);
-        setRevealedCount(revealed.length);
-      }
+      setLoaded(true);
+      // An open round (real or demo) is resumed by the mode effect below.
     }
     load();
   }, []);
+
+  // Real money only when the game is enabled; otherwise (or on request) the demo.
+  const { mode, isDemo, setMode } = useCasinoMode(!!gameId);
+  const demo = useDemoCasino(userId);
+  const cfg = useMemo(() => demoConfig("mines", gameRow), [gameRow]);
+  const minBet = cfg.min_bet_cents;
+  const maxBet = cfg.max_bet_cents;
+  const houseEdgeBps = cfg.house_edge_bps;
+  const shownBalance = isDemo ? demo.balance : balance;
+  const readyToPlay = loaded && demo.ready;
 
   const currentMultiplier = calcMultiplier(mineCount, revealedCount, houseEdgeBps);
   const nextMultiplier = calcMultiplier(mineCount, revealedCount + 1, houseEdgeBps);
@@ -175,13 +179,13 @@ export default function MinesPage() {
   const nextPayout = Math.floor(stakeCents * nextMultiplier);
 
   const startGame = useCallback(async () => {
-    if (!gameId || !userId) return;
+    if (!userId || (!isDemo && !gameId)) return;
     setError("");
     const cents = Math.floor(parseFloat(betAmount)) * 100; // whole francs
     if (isNaN(cents) || cents <= 0) { setError(t("casino.common.invalidAmount")); return; }
     if (cents < minBet) { setError(t("casino.common.minBet", { amount: formatMoney(minBet) })); return; }
     if (cents > maxBet) { setError(t("casino.common.maxBet", { amount: formatMoney(maxBet) })); return; }
-    if (cents > balance) { setError(t("casino.common.insufficientBalance")); return; }
+    if (cents > shownBalance) { setError(t("casino.common.insufficientBalance")); return; }
 
     setLoading(true);
     const supabase = createClient();
@@ -189,13 +193,16 @@ export default function MinesPage() {
     // only validates this argument, which older clients still send.
     const clientSeed = "committed-pair";
 
-    const { data, error: rpcError } = await supabase.rpc("start_mines", {
-      p_user_id: userId,
-      p_game_id: gameId,
-      p_stake_cents: cents,
-      p_client_seed: clientSeed,
-      p_mine_count: mineCount,
-    });
+    // Demo: the engine draws the board now and keeps the mines to itself until the round ends.
+    const { data, error: rpcError } = isDemo
+      ? demo.minesStart(cfg, cents, mineCount)
+      : await supabase.rpc("start_mines", {
+          p_user_id: userId,
+          p_game_id: gameId,
+          p_stake_cents: cents,
+          p_client_seed: clientSeed,
+          p_mine_count: mineCount,
+        });
 
     if (rpcError) { setError(casinoError(t, rpcError)); setLoading(false); return; }
 
@@ -206,21 +213,27 @@ export default function MinesPage() {
     setWon(false);
     setPayout(0);
     setLastPick(null);
-    setBalance((prev) => prev - cents);
     setLoading(false);
-    setFairKey((k: number) => k + 1);
-  }, [gameId, userId, betAmount, mineCount, balance, minBet, maxBet, t]);
+    if (isDemo) {
+      demo.refresh();
+    } else {
+      setBalance((prev) => prev - cents);
+      setFairKey((k: number) => k + 1);
+    }
+  }, [gameId, userId, isDemo, demo, cfg, betAmount, mineCount, shownBalance, minBet, maxBet, t]);
 
   const revealTile = useCallback(async (index: number) => {
     if (!roundId || gameOver || tiles[index] !== "hidden" || loading) return;
     setLoading(true);
     const supabase = createClient();
 
-    const { data, error: rpcError } = await supabase.rpc("reveal_mine_tile", {
-      p_user_id: userId,
-      p_round_id: roundId,
-      p_tile_index: index,
-    });
+    const { data, error: rpcError } = isDemo
+      ? demo.minesReveal(roundId, index)
+      : await supabase.rpc("reveal_mine_tile", {
+          p_user_id: userId,
+          p_round_id: roundId,
+          p_tile_index: index,
+        });
 
     if (rpcError) { setError(casinoError(t, rpcError)); setLoading(false); return; }
 
@@ -235,23 +248,26 @@ export default function MinesPage() {
       setTiles(newTiles);
       setGameOver(true);
       setWon(false);
+      if (isDemo) demo.refresh();
     } else {
       newTiles[index] = "safe";
       setTiles(newTiles);
       setRevealedCount((prev) => prev + 1);
     }
     setLoading(false);
-  }, [roundId, gameOver, tiles, loading, userId, t]);
+  }, [roundId, gameOver, tiles, loading, userId, isDemo, demo, t]);
 
   const cashOut = useCallback(async () => {
     if (!roundId || gameOver || loading) return;
     setLoading(true);
     const supabase = createClient();
 
-    const { data, error: rpcError } = await supabase.rpc("cashout_mines", {
-      p_user_id: userId,
-      p_round_id: roundId,
-    });
+    const { data, error: rpcError } = isDemo
+      ? demo.minesCashout(roundId)
+      : await supabase.rpc("cashout_mines", {
+          p_user_id: userId,
+          p_round_id: roundId,
+        });
 
     if (rpcError) { setError(casinoError(t, rpcError)); setLoading(false); return; }
 
@@ -266,11 +282,12 @@ export default function MinesPage() {
     setGameOver(true);
     setWon(true);
     if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") navigator.vibrate(30);
-    setBalance(data.new_balance);
+    if (isDemo) demo.refresh();
+    else setBalance(data.new_balance);
     setLoading(false);
-  }, [roundId, gameOver, tiles, loading, userId, t]);
+  }, [roundId, gameOver, tiles, loading, userId, isDemo, demo, t]);
 
-  const resetGame = () => {
+  const resetGame = useCallback(() => {
     setRoundId(null);
     setTiles(Array(GRID_SIZE).fill("hidden"));
     setRevealedCount(0);
@@ -279,13 +296,45 @@ export default function MinesPage() {
     setPayout(0);
     setLastPick(null);
     setError("");
-  };
+  }, []);
 
   async function refreshBalance() {
+    if (isDemo) { demo.refresh(); return; }
     const supabase = createClient();
     const walletRes = await supabase.from("wallets").select("balance_cents").eq("user_id", userId).single();
     if (walletRes.data) setBalance(walletRes.data.balance_cents);
   }
+
+  /* Each mode has its own open round: real ones resume from the server (as before),
+     demo ones from the engine. Switching mode clears the board first. */
+  useEffect(() => {
+    if (!readyToPlay) return;
+    let cancelled = false;
+    const resume = (open: ActiveRound | null) => {
+      if (cancelled || !open) return;
+      const revealed: number[] = open.revealed || [];
+      const resumed: TileState[] = Array(GRID_SIZE).fill("hidden");
+      revealed.forEach((i: number) => { resumed[i] = "safe"; });
+      setRoundId(open.round_id);
+      setMineCount(open.mine_count);
+      setBetAmount(String(open.stake_cents / 100));
+      setTiles(resumed);
+      setRevealedCount(revealed.length);
+    };
+    resetGame();
+    if (isDemo) {
+      resume(demo.minesActive());
+    } else {
+      (async () => {
+        const supabase = createClient();
+        const { data: open } = await supabase.rpc("get_active_mines_round", { p_user_id: userId });
+        resume((open as ActiveRound | null) ?? null);
+      })();
+    }
+    return () => { cancelled = true; };
+    // Only on load and on a mode change; `demo` and `userId` are settled by then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readyToPlay, isDemo]);
 
   const active = !!roundId && !gameOver;
   const safeTotal = GRID_SIZE - mineCount;
@@ -306,13 +355,23 @@ export default function MinesPage() {
 
   return (
     <div>
-      <GameHeader game="mines" title={t("casino.mines.title")} subtitle={t("casino.mines.subtitle")} playing={active} />
+      <GameHeader game="mines" title={t("casino.mines.title")} subtitle={t("casino.mines.subtitle")} playing={active} demo={loaded && isDemo && !demo.excludedUntil} />
 
-      {!gameId ? (
-        <div className="card max-w-lg"><p className="py-8 text-center text-sm text-metal-500">{t("casino.common.unavailable")}</p></div>
+      {!readyToPlay ? (
+        <ConsoleSkeleton game="mines" />
+      ) : demo.excludedUntil ? (
+        <ExcludedNotice />
       ) : (
         <div className="space-y-6">
           <section className={`${stage.console} p-3 sm:p-5`} data-game="mines" aria-label={t("casino.mines.title")}>
+            <ModeBar
+              mode={mode}
+              onMode={setMode}
+              realOpen={!!gameId}
+              locked={active || loading}
+              onReset={demo.reset}
+              className="mb-3 sm:mb-4"
+            />
             <BoardDefs />
             <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-5">
               {/* Stage: multipliers + board */}
@@ -437,7 +496,7 @@ export default function MinesPage() {
               <div className={`${stage.panel} flex flex-col gap-4 p-4`}>
                 <div className="flex items-center justify-between gap-2">
                   <span className={stage.balance}>
-                    {t("common.money.balance")} <strong>{formatMoney(balance)}</strong>
+                    {balanceLabel(t, isDemo)} <strong className={isDemo ? "text-[#fde68a]!" : ""}>{formatMoney(shownBalance)}</strong>
                   </span>
                 </div>
 
@@ -585,7 +644,7 @@ export default function MinesPage() {
                 })}
               </div>
             </div>
-            <FairnessPanel userId={userId} game="mines" refreshKey={fairKey} />
+            {isDemo ? <DemoInfoCard game="mines" steps={false} /> : <FairnessPanel userId={userId} game="mines" refreshKey={fairKey} />}
           </div>
         </div>
       )}

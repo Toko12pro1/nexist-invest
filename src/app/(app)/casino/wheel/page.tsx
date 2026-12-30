@@ -8,6 +8,9 @@ import { casinoError } from "../errors";
 import FairnessPanel from "../FairnessPanel";
 import GameHeader from "../GameHeader";
 import { wheelSegments, type WheelSegment } from "../fairness";
+import { demoConfig } from "../demo/engine";
+import { demoPause, useCasinoMode, useDemoCasino } from "../demo/useDemoCasino";
+import { ConsoleSkeleton, DemoInfoCard, DemoTag, ExcludedNotice, ModeBar, balanceLabel } from "../demo/DemoUI";
 import stage from "../stage.module.css";
 import w from "./wheel.module.css";
 
@@ -257,8 +260,11 @@ export default function WheelPage() {
   const { t, locale } = useLanguage();
   const [balance, setBalance] = useState(0);
   const [userId, setUserId] = useState("");
-  const [game, setGame] = useState<{ id: string; min_bet_cents: number; max_bet_cents: number; house_edge_bps: number; max_win_cents: number | null } | null>(null);
-  const [segments, setSegments] = useState<WheelSegment[]>([]);
+  // The casino_games row when readable (players only see enabled games); demo falls back to the live defaults.
+  const [game, setGame] = useState<{ id: string; enabled: boolean; min_bet_cents: number; max_bet_cents: number; house_edge_bps: number; max_win_cents: number | null } | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  // The server's table for the real game (casino_wheel_segments).
+  const [serverSegments, setServerSegments] = useState<WheelSegment[]>([]);
   const [betAmount, setBetAmount] = useState("");
   const [spinning, setSpinning] = useState(false);
   const [result, setResult] = useState<SpinResult | null>(null);
@@ -302,26 +308,46 @@ export default function WheelPage() {
       setUserId(user.id);
 
       const [gameRes, walletRes] = await Promise.all([
-        supabase.from("casino_games").select("*").eq("slug", "wheel").eq("enabled", true).maybeSingle(),
+        supabase.from("casino_games").select("*").eq("slug", "wheel").maybeSingle(),
         supabase.from("wallets").select("balance_cents").eq("user_id", user.id).single(),
       ]);
       setBalance(walletRes.data?.balance_cents || 0);
       loadHistory(user.id);
-      if (!gameRes.data) return;
-      setGame(gameRes.data);
-
-      // The server's table is the reference; the local formula is only a fallback.
-      const segRes = await supabase.rpc("casino_wheel_segments", { p_house_edge_bps: gameRes.data.house_edge_bps });
-      setSegments(Array.isArray(segRes.data) && segRes.data.length ? (segRes.data as WheelSegment[]) : wheelSegments(gameRes.data.house_edge_bps));
+      if (gameRes.data) {
+        setGame(gameRes.data);
+        // The server's table is the reference; the local formula is only a fallback.
+        const segRes = await supabase.rpc("casino_wheel_segments", { p_house_edge_bps: gameRes.data.house_edge_bps });
+        setServerSegments(Array.isArray(segRes.data) && segRes.data.length ? (segRes.data as WheelSegment[]) : wheelSegments(gameRes.data.house_edge_bps));
+      }
+      setLoaded(true);
     }
     load();
     return () => { if (timer.current) window.clearTimeout(timer.current); };
   }, [loadHistory]);
 
+  // Real money only when the game is enabled; otherwise (or on request) the demo.
+  const realOpen = !!game?.enabled;
+  const { mode, isDemo, setMode } = useCasinoMode(realOpen);
+  const demo = useDemoCasino(userId);
+  const cfg = useMemo(() => demoConfig("wheel", game), [game]);
+  const shownBalance = isDemo ? demo.balance : balance;
+  const shownHistory: any[] = isDemo ? demo.history("wheel") : history;
+  // Demo spins use the port of casino_wheel_segments (what the demo engine draws from).
+  const segments = useMemo(
+    () => (isDemo || serverSegments.length === 0 ? wheelSegments(cfg.house_edge_bps) : serverSegments),
+    [isDemo, serverSegments, cfg.house_edge_bps]
+  );
+
+  // A result from one mode is never shown in the other.
+  useEffect(() => {
+    setResult(null);
+    setError("");
+  }, [mode]);
+
   const sectors = useMemo(() => buildSectors(segments), [segments]);
   const totalWeight = segments.reduce((s: number, g: WheelSegment) => s + g.weight, 0) || 1;
   const stakeCents = Math.max(0, Math.floor(parseFloat(betAmount) || 0) * 100);
-  const maxWin = game?.max_win_cents ?? null;
+  const maxWin = cfg.max_win_cents;
 
   const payFor = useCallback((stake: number, multiplierBps: number) => {
     const raw = Math.floor((stake * multiplierBps) / 10000);
@@ -429,19 +455,27 @@ export default function WheelPage() {
   }, [paint]);
 
   const spin = useCallback(async () => {
-    if (!game || !userId || spinning) return;
+    if (!userId || spinning || (!isDemo && !realOpen)) return;
     setError("");
     const cents = Math.floor(parseFloat(betAmount)) * 100; // whole francs
     if (isNaN(cents) || cents <= 0) { setError(t("casino.common.invalidAmount")); return; }
-    if (cents < game.min_bet_cents) { setError(t("casino.common.minBet", { amount: formatMoney(game.min_bet_cents) })); return; }
-    if (cents > game.max_bet_cents) { setError(t("casino.common.maxBet", { amount: formatMoney(game.max_bet_cents) })); return; }
-    if (cents > balance) { setError(t("casino.common.insufficientBalance")); return; }
+    if (cents < cfg.min_bet_cents) { setError(t("casino.common.minBet", { amount: formatMoney(cfg.min_bet_cents) })); return; }
+    if (cents > cfg.max_bet_cents) { setError(t("casino.common.maxBet", { amount: formatMoney(cfg.max_bet_cents) })); return; }
+    if (cents > shownBalance) { setError(t("casino.common.insufficientBalance")); return; }
 
     setSpinning(true);
     setResult(null);
     startSpin();
     const supabase = createClient();
-    const { data, error: rpcError } = await supabase.rpc("play_wheel", { p_user_id: userId, p_stake_cents: cents });
+    // Demo: same segments and weights in the browser, play money only (never the wallet or the ledger).
+    let outcome;
+    if (isDemo) {
+      outcome = demo.wheel(cfg, cents);
+      if (!outcome.error) await demoPause(); // the disc winds up as it would while the server answers
+    } else {
+      outcome = await supabase.rpc("play_wheel", { p_user_id: userId, p_stake_cents: cents });
+    }
+    const { data, error: rpcError } = outcome;
     if (rpcError) { coast(); setError(casinoError(t, rpcError)); setSpinning(false); return; }
     setFairKey((k: number) => k + 1);
 
@@ -460,11 +494,12 @@ export default function WheelPage() {
       setResult(settled);
       setSpinning(false);
       if (settled.payout > settled.stake && typeof navigator !== "undefined" && typeof navigator.vibrate === "function") navigator.vibrate(30);
+      if (isDemo) { demo.refresh(); return; }
       const walletRes = await supabase.from("wallets").select("balance_cents").eq("user_id", userId).single();
       if (walletRes.data) setBalance(walletRes.data.balance_cents);
       loadHistory(userId);
     });
-  }, [game, userId, spinning, betAmount, balance, segments, sectors, t, loadHistory, startSpin, land, coast]);
+  }, [realOpen, userId, spinning, isDemo, demo, cfg, betAmount, shownBalance, segments, sectors, t, loadHistory, startSpin, land, coast]);
 
   // Segment under the pointer once the disc has stopped (display only).
   const winSector = useMemo(() => {
@@ -483,21 +518,31 @@ export default function WheelPage() {
 
   return (
     <div>
-      <GameHeader game="wheel" title={t("casino.wheel.title")} subtitle={t("casino.wheel.subtitle")} playing={spinning} />
+      <GameHeader game="wheel" title={t("casino.wheel.title")} subtitle={t("casino.wheel.subtitle")} playing={spinning} demo={loaded && isDemo && !demo.excludedUntil} />
 
-      {!game ? (
-        <div className="card max-w-lg"><p className="py-8 text-center text-sm text-metal-500">{t("casino.common.unavailable")}</p></div>
+      {!loaded || !demo.ready ? (
+        <ConsoleSkeleton game="wheel" />
+      ) : demo.excludedUntil ? (
+        <ExcludedNotice />
       ) : (
         <div className="space-y-6">
           <section className={`${stage.console} p-3 sm:p-5`} data-game="wheel" aria-label={t("casino.wheel.title")}>
+            <ModeBar
+              mode={mode}
+              onMode={setMode}
+              realOpen={realOpen}
+              locked={spinning}
+              onReset={demo.reset}
+              className="mb-3 sm:mb-4"
+            />
             <div className={w.layout}>
               {/* Stage: the wheel */}
               <div className={stage.stage}>
                 {result && result.payout === 0 && !spinning && <span key={`loss-${fairKey}`} className={w.lossFlash} aria-hidden="true" />}
                 <div className={w.stageInner}>
-                  {history.length > 0 && (
+                  {shownHistory.length > 0 && (
                     <ol className={`${w.recent} self-stretch sm:self-center`} aria-label={t("casino.wheel.recent")}>
-                      {history.slice(0, 12).map((h: any, i: number) => {
+                      {shownHistory.slice(0, 12).map((h: any, i: number) => {
                         const seg = Number(h.result?.segment ?? 0);
                         return (
                           <li
@@ -555,7 +600,7 @@ export default function WheelPage() {
               {/* Controls */}
               <div className={`${stage.panel} flex flex-col gap-4 p-4`}>
                 <span className={`${stage.balance} self-start`}>
-                  {t("common.money.balance")} <strong>{formatMoney(balance)}</strong>
+                  {balanceLabel(t, isDemo)} <strong className={isDemo ? "text-[#fde68a]!" : ""}>{formatMoney(shownBalance)}</strong>
                 </span>
 
                 {error && <div role="alert" className={stage.error}>{error}</div>}
@@ -590,7 +635,7 @@ export default function WheelPage() {
                     })}
                   </div>
                   <p className="mt-3 text-xs text-[#9aa6b2]">
-                    {t("casino.wheel.betRange", { min: formatMoney(game.min_bet_cents), max: formatMoney(game.max_bet_cents) })}
+                    {t("casino.wheel.betRange", { min: formatMoney(cfg.min_bet_cents), max: formatMoney(cfg.max_bet_cents) })}
                   </p>
                 </div>
 
@@ -652,13 +697,13 @@ export default function WheelPage() {
 
             <div className="card overflow-hidden p-0!">
               <div className="border-b border-metal-100 px-5 py-4">
-                <h2 className="text-sm font-semibold text-metal-900">{t("casino.wheel.recent")}</h2>
+                <h2 className="flex items-center gap-2 text-sm font-semibold text-metal-900">{t("casino.wheel.recent")}{isDemo && <DemoTag />}</h2>
               </div>
-              {history.length === 0 ? (
+              {shownHistory.length === 0 ? (
                 <p className="px-5 py-10 text-center text-sm text-metal-500">{t("casino.wheel.empty")}</p>
               ) : (
                 <ul className="max-h-96 divide-y divide-metal-100 overflow-y-auto">
-                  {history.map((h: any) => {
+                  {shownHistory.map((h: any) => {
                     const net = h.payout_cents - h.stake_cents;
                     const segment = Number(h.result?.segment ?? 0);
                     return (
@@ -678,7 +723,7 @@ export default function WheelPage() {
                 </ul>
               )}
             </div>
-            <FairnessPanel userId={userId} game="wheel" refreshKey={fairKey} />
+            {isDemo ? <DemoInfoCard game="wheel" /> : <FairnessPanel userId={userId} game="wheel" refreshKey={fairKey} />}
           </div>
         </div>
       )}

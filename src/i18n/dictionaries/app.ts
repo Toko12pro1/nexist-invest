@@ -57,6 +57,7 @@ export const app: Namespace = {
       casino_win: "Casino win",
       promo_bonus: "Promo bonus",
       admin_adjustment: "Admin adjustment",
+      referral_reward: "Referral reward",
     },
 
     dashboard: {
@@ -347,6 +348,7 @@ export const app: Namespace = {
       casino_win: "Gain au casino",
       promo_bonus: "Bonus promotionnel",
       admin_adjustment: "Ajustement administratif",
+      referral_reward: "Récompense de parrainage",
     },
 
     dashboard: {
@@ -651,6 +653,7 @@ export const app: Namespace = {
       casino_win: "Ganancia en el casino",
       promo_bonus: "Bonificación promocional",
       admin_adjustment: "Ajuste administrativo",
+      referral_reward: "Recompensa por invitación",
     },
 
     dashboard: {
@@ -950,6 +953,7 @@ export const app: Namespace = {
       casino_win: "Casino-Gewinn",
       promo_bonus: "Aktionsbonus",
       admin_adjustment: "Verwaltungskorrektur",
+      referral_reward: "Empfehlungsprämie",
     },
 
     dashboard: {
@@ -1250,6 +1254,7 @@ export const app: Namespace = {
       casino_win: "Vincita al casinò",
       promo_bonus: "Bonus promozionale",
       admin_adjustment: "Rettifica amministrativa",
+      referral_reward: "Premio per invito",
     },
 
     dashboard: {

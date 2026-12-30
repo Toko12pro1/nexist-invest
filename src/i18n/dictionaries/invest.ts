@@ -42,6 +42,12 @@ export const invest: Namespace = {
       noDays: "Les retraits sont momentanément fermés. Revenez plus tard.",
       serverHours: "Les retraits sont ouverts de {from} à {to} (heure du Cameroun). Réessayez pendant ces heures.",
       depositRequired: "Faites d’abord un dépôt : un premier dépôt est nécessaire avant tout retrait.",
+      // Per-account withdrawal limits (0019). Never show the admin's internal reason.
+      accountPaused: "Les retraits sont suspendus sur votre compte. Veuillez contacter le support.",
+      userMax: "Ce montant dépasse le maximum autorisé par retrait sur votre compte.",
+      userMaxAmount: "Le maximum par retrait sur votre compte est de {amount}.",
+      userDailyMax: "Ce retrait dépasserait la limite quotidienne de votre compte. Essayez un montant plus petit ou revenez demain.",
+      userDailyMaxAmount: "La limite de retrait quotidienne de votre compte est de {amount}. Essayez un montant plus petit ou revenez demain.",
     },
     videos: {
       claim: "Réclamer la récompense",
@@ -119,6 +125,12 @@ export const invest: Namespace = {
       noDays: "Withdrawals are closed for now. Please check again later.",
       serverHours: "Withdrawals are open from {from} to {to} (Cameroon time). Please try again during those hours.",
       depositRequired: "Make a deposit first: a first deposit is required before any withdrawal.",
+      // Per-account withdrawal limits (0019). Never show the admin's internal reason.
+      accountPaused: "Withdrawals are paused on your account. Please contact support.",
+      userMax: "This amount is above the maximum allowed per withdrawal on your account.",
+      userMaxAmount: "The maximum per withdrawal on your account is {amount}.",
+      userDailyMax: "This withdrawal would go over your account's daily limit. Try a smaller amount or come back tomorrow.",
+      userDailyMaxAmount: "Your account's daily withdrawal limit is {amount}. Try a smaller amount or come back tomorrow.",
     },
     videos: {
       claim: "Claim reward",
@@ -194,6 +206,12 @@ export const invest: Namespace = {
       noDays: "Los retiros están cerrados por ahora. Vuelva más tarde.",
       serverHours: "Los retiros están abiertos de {from} a {to} (hora de Camerún). Inténtelo de nuevo en ese horario.",
       depositRequired: "Haga primero un depósito: se requiere un primer depósito antes de cualquier retiro.",
+      // Per-account withdrawal limits (0019). Never show the admin's internal reason.
+      accountPaused: "Los retiros están suspendidos en su cuenta. Póngase en contacto con el soporte.",
+      userMax: "Este importe supera el máximo permitido por retiro en su cuenta.",
+      userMaxAmount: "El máximo por retiro en su cuenta es {amount}.",
+      userDailyMax: "Este retiro superaría el límite diario de su cuenta. Pruebe con un importe menor o vuelva mañana.",
+      userDailyMaxAmount: "El límite diario de retiro de su cuenta es {amount}. Pruebe con un importe menor o vuelva mañana.",
     },
     videos: {
       claim: "Cobrar la recompensa",
@@ -271,6 +289,12 @@ export const invest: Namespace = {
       noDays: "Auszahlungen sind derzeit geschlossen. Bitte schauen Sie später wieder vorbei.",
       serverHours: "Auszahlungen sind von {from} bis {to} Uhr möglich (Ortszeit Kamerun). Bitte versuchen Sie es in dieser Zeit erneut.",
       depositRequired: "Bitte zahlen Sie zuerst ein: Vor jeder Auszahlung ist eine erste Einzahlung erforderlich.",
+      // Per-account withdrawal limits (0019). Never show the admin's internal reason.
+      accountPaused: "Auszahlungen sind für Ihr Konto pausiert. Bitte wenden Sie sich an den Support.",
+      userMax: "Dieser Betrag liegt über dem Höchstbetrag pro Auszahlung für Ihr Konto.",
+      userMaxAmount: "Der Höchstbetrag pro Auszahlung für Ihr Konto beträgt {amount}.",
+      userDailyMax: "Diese Auszahlung würde das Tageslimit Ihres Kontos überschreiten. Versuchen Sie einen kleineren Betrag oder kommen Sie morgen wieder.",
+      userDailyMaxAmount: "Das tägliche Auszahlungslimit Ihres Kontos beträgt {amount}. Versuchen Sie einen kleineren Betrag oder kommen Sie morgen wieder.",
     },
     videos: {
       claim: "Prämie einlösen",
@@ -348,6 +372,12 @@ export const invest: Namespace = {
       noDays: "I prelievi sono chiusi per ora. Riprovi più tardi.",
       serverHours: "I prelievi sono aperti dalle {from} alle {to} (ora del Camerun). Riprovi in quell’orario.",
       depositRequired: "Effettui prima un deposito: è necessario un primo deposito prima di qualsiasi prelievo.",
+      // Per-account withdrawal limits (0019). Never show the admin's internal reason.
+      accountPaused: "I prelievi sono sospesi sul suo account. Contatti l’assistenza.",
+      userMax: "Questo importo supera il massimo consentito per prelievo sul suo account.",
+      userMaxAmount: "Il massimo per prelievo sul suo account è {amount}.",
+      userDailyMax: "Questo prelievo supererebbe il limite giornaliero del suo account. Provi con un importo minore o torni domani.",
+      userDailyMaxAmount: "Il limite giornaliero di prelievo del suo account è {amount}. Provi con un importo minore o torni domani.",
     },
     videos: {
       claim: "Riscuoti la ricompensa",

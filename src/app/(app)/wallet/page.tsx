@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type CSSProperties } from "react";
+import { readRoleHint } from "@/components/referral/roles";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney, formatDateTime } from "@/lib/utils";
@@ -61,6 +62,7 @@ const ENTRY_ICON_BY_TYPE: Record<string, string> = {
   casino_stake: ENTRY_ICON_PATHS.dice,
   casino_win: ENTRY_ICON_PATHS.dice,
   promo_bonus: ENTRY_ICON_PATHS.gift,
+  referral_reward: ENTRY_ICON_PATHS.gift,
   admin_adjustment: ENTRY_ICON_PATHS.sliders,
 };
 
@@ -119,6 +121,8 @@ export default function WalletPage() {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("all");
   const [loadError, setLoadError] = useState("");
+  // Ambassadors neither deposit nor invest: hide those shortcuts for them.
+  const [isAmbassador, setIsAmbassador] = useState(false);
 
   useEffect(() => { load(); }, []);
 
@@ -126,6 +130,7 @@ export default function WalletPage() {
     setLoadError("");
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
+    if (user) setIsAmbassador(readRoleHint(user.id) === "ambassador");
     if (!user) return;
 
     const [walletRes, ledgerRes] = await Promise.all([
@@ -204,7 +209,7 @@ export default function WalletPage() {
           </div>
         </div>
         <div className="flex gap-3">
-          <Link href="/deposit" className="btn-primary text-sm !py-2.5 !px-5 flex-1 sm:flex-none text-center">{t("common.nav.deposit")}</Link>
+          {!isAmbassador && <Link href="/deposit" className="btn-primary text-sm !py-2.5 !px-5 flex-1 sm:flex-none text-center">{t("common.nav.deposit")}</Link>}
           <Link href="/withdraw" className="btn-secondary text-sm !py-2.5 !px-5 flex-1 sm:flex-none text-center">{t("common.nav.withdraw")}</Link>
         </div>
       </div>
@@ -238,10 +243,10 @@ export default function WalletPage() {
           </div>
           <p className="text-sm font-semibold text-metal-900">{t("app.wallet.emptyTitle")}</p>
           <p className="text-sm text-metal-500 mt-1 mb-6 max-w-sm mx-auto">{t("app.wallet.emptyBody")}</p>
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+          {!isAmbassador && <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
             <Link href="/deposit" className="btn-primary inline-block text-sm !py-2.5 !px-5">{t("app.wallet.emptyCta")}</Link>
             <Link href="/machines" className="btn-secondary inline-block text-sm !py-2.5 !px-5">{t("app.machines.mineEmptyCta")}</Link>
-          </div>
+          </div>}
         </div>
       ) : (
         <>

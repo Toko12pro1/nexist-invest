@@ -12,6 +12,15 @@ import LanguageSwitcher from "@/components/LanguageSwitcher";
 import ThemeToggle from "@/components/ThemeToggle";
 import AnnouncementTicker from "@/components/announcements/AnnouncementTicker";
 import { useT } from "@/i18n/LanguageProvider";
+import {
+  AMBASSADOR_HOME,
+  CUSTOMER_INVITE,
+  ambassadorMayVisit,
+  clearRoleHint,
+  isAmbassadorRoute,
+  readRoleHint,
+  writeRoleHint,
+} from "@/components/referral/roles";
 
 type SidebarUser = { email?: string; phone?: string | null; full_name?: string; role?: string };
 
@@ -34,6 +43,7 @@ const navItems = [
   { href: "/wallet", labelKey: "common.nav.wallet", icon: "wallet" },
   { href: "/videos", labelKey: "common.nav.videos", icon: "play" },
   { href: "/tasks", labelKey: "common.nav.tasks", icon: "check-square" },
+  { href: CUSTOMER_INVITE, labelKey: "referral.nav.invite", icon: "gift" },
   { href: "/casino", labelKey: "common.nav.casino", icon: "dice" },
   { href: "/profile", labelKey: "common.nav.profile", icon: "user" },
 ];
@@ -45,7 +55,21 @@ const tabBarItems = [
   { href: "/deposit", labelKey: "common.nav.deposit", icon: "plus-circle" },
   { href: "/wallet", labelKey: "common.nav.wallet", icon: "wallet" },
 ];
-const tabBarHrefs = tabBarItems.map((item) => item.href);
+
+/** Ambassadors don't invest or play: their app is their income tracker, wallet, withdrawals and profile. */
+const ambassadorNavItems = [
+  { href: AMBASSADOR_HOME, labelKey: "referral.nav.ambassador", icon: "badge" },
+  { href: "/wallet", labelKey: "common.nav.wallet", icon: "wallet" },
+  { href: "/withdraw", labelKey: "common.nav.withdraw", icon: "arrow-down" },
+  { href: "/profile", labelKey: "common.nav.profile", icon: "user" },
+];
+
+const ambassadorTabBarItems = [
+  { href: AMBASSADOR_HOME, labelKey: "app.nav.tabHome", icon: "badge" },
+  { href: "/wallet", labelKey: "common.nav.wallet", icon: "wallet" },
+  { href: "/withdraw", labelKey: "common.nav.withdraw", icon: "arrow-down" },
+  { href: "/profile", labelKey: "common.nav.profile", icon: "user" },
+];
 
 function NavIcon({ name, className }: { name: string; className?: string }) {
   const c = className || "w-5 h-5";
@@ -62,6 +86,8 @@ function NavIcon({ name, className }: { name: string; className?: string }) {
     case "wallet": return <svg {...props}><path strokeLinecap="round" strokeLinejoin="round" d="M21 12a2.25 2.25 0 00-2.25-2.25H15a3 3 0 110-6h5.25A2.25 2.25 0 0121 6v6zm0 0v6a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 18V6a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 6m-19.5 6h19.5m-16.5 0h.008v.008H4.5V12z" /></svg>;
     case "user": return <svg {...props}><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" /></svg>;
     case "menu": return <svg {...props}><path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" /></svg>;
+    case "gift": return <svg {...props}><path strokeLinecap="round" strokeLinejoin="round" d="M21 11.25v8.25a1.5 1.5 0 01-1.5 1.5H5.25a1.5 1.5 0 01-1.5-1.5v-8.25M12 4.875A2.625 2.625 0 109.375 7.5H12m0-2.625V7.5m0-2.625A2.625 2.625 0 1114.625 7.5H12m0 0V21m-8.625-9.75h18c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125h-18c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z" /></svg>;
+    case "badge": return <svg {...props}><path strokeLinecap="round" strokeLinejoin="round" d="M16.5 18.75h-9m9 0a3 3 0 013 3h-15a3 3 0 013-3m9 0v-3.375c0-.621-.503-1.125-1.125-1.125h-.871M7.5 18.75v-3.375c0-.621.504-1.125 1.125-1.125h.872m5.007 0H9.497m5.007 0a7.454 7.454 0 01-.982-3.172M9.497 14.25a7.454 7.454 0 00.981-3.172M5.25 4.236c-.982.143-1.954.317-2.916.52A6.003 6.003 0 007.73 9.728M5.25 4.236V4.5c0 2.108.966 3.99 2.48 5.228M5.25 4.236V2.721C7.456 2.41 9.71 2.25 12 2.25c2.291 0 4.545.16 6.75.47v1.516M7.73 9.728a6.726 6.726 0 002.748 1.35m8.272-6.842V4.5c0 2.108-.966 3.99-2.48 5.228m2.48-5.492a46.32 46.32 0 012.916.52 6.003 6.003 0 01-5.395 4.972m0 0a6.726 6.726 0 01-2.749 1.35m0 0a6.772 6.772 0 01-3.044 0" /></svg>;
     case "shield": return <svg {...props}><path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" /></svg>;
     default: return <svg {...props}><circle cx="12" cy="12" r="8" /></svg>;
   }
@@ -74,9 +100,34 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [user, setUser] = useState<SidebarUser | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
+  // Last role seen on this device for this user: applied until the profile read returns.
+  const [roleHint, setRoleHint] = useState<string | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const lastPathname = useRef(pathname);
   const userIdRef = useRef<string | null>(null);
+
+  const role = user?.role ?? roleHint;
+  const isAmbassador = role === "ambassador";
+  const homeHref = isAmbassador ? AMBASSADOR_HOME : "/dashboard";
+  const sideItems = isAmbassador ? ambassadorNavItems : navItems;
+  const tabItems = isAmbassador ? ambassadorTabBarItems : tabBarItems;
+  const tabHrefs = tabItems.map((item: { href: string }) => item.href);
+  // Ambassadors only keep their home, wallet, withdrawals and profile; everyone else
+  // has no ambassador home. Such a page is not shown while the redirect below runs.
+  const redirectTo =
+    role === null
+      ? null
+      : isAmbassador
+        ? ambassadorMayVisit(pathname)
+          ? null
+          : AMBASSADOR_HOME
+        : user?.role !== undefined && isAmbassadorRoute(pathname)
+          ? CUSTOMER_INVITE
+          : null;
+
+  useEffect(() => {
+    if (redirectTo) router.replace(redirectTo);
+  }, [redirectTo, router]);
 
   // On route change the new page settles in (fade + 8px rise, 320 ms). Runs before paint so
   // the new page never flashes in first; skipped on first load and with reduced motion.
@@ -97,9 +148,15 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const supabase = createClient();
+    // The session is read locally (no network), so the role hint applies before first data.
+    supabase.auth.getSession().then(({ data }) => {
+      const id = data.session?.user.id;
+      if (id) setRoleHint(readRoleHint(id));
+    });
     supabase.auth.getUser().then(({ data }) => {
       if (data.user) {
-        userIdRef.current = data.user.id;
+        const userId = data.user.id;
+        userIdRef.current = userId;
         setUser({
           email: data.user.email,
           phone: data.user.user_metadata?.phone,
@@ -112,6 +169,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           .single()
           .then(({ data: profile }) => {
             if (profile) {
+              writeRoleHint(userId, profile.role);
               setUser((prev: SidebarUser | null) =>
                 prev
                   ? {
@@ -156,6 +214,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
   async function handleLogout() {
     const supabase = createClient();
+    clearRoleHint();
     await supabase.auth.signOut();
     router.push("/login");
     router.refresh();
@@ -179,7 +238,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         sidebarOpen ? "translate-x-0 shadow-xl shadow-metal-900/10" : "-translate-x-full"
       )}>
         <div className="h-16 flex items-center justify-between px-5 border-b border-metal-100 shrink-0">
-          <Link href="/dashboard" onClick={() => setSidebarOpen(false)} className="flex items-center" aria-label={t("app.nav.home")}>
+          <Link href={homeHref} onClick={() => setSidebarOpen(false)} className="flex items-center" aria-label={t("app.nav.home")}>
             <NexisLogo tone="graphite" showInvest={false} className="w-28" />
           </Link>
           <button
@@ -196,7 +255,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
         <nav className="flex-1 overflow-y-auto py-5 px-3 space-y-0.5">
           <div className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-metal-500">{t("app.nav.menu")}</div>
-          {navItems.map((item) => {
+          {sideItems.map((item) => {
             const active = pathname === item.href;
             return (
               <Link
@@ -248,7 +307,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
               {user?.full_name?.[0]?.toUpperCase() || "?"}
             </div>
             <div className="min-w-0">
-              <div className="text-sm font-medium text-metal-900 truncate">{user?.full_name || t("app.nav.investor")}</div>
+              <div className="text-sm font-medium text-metal-900 truncate">{user?.full_name || t(isAmbassador ? "referral.nav.ambassadorRole" : "app.nav.investor")}</div>
               <div className="text-xs text-metal-500 truncate tabular-nums">{user ? contactLine(user) : ""}</div>
             </div>
           </div>
@@ -283,7 +342,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
               <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
             </svg>
           </button>
-          <Link href="/dashboard" className="flex items-center" aria-label={t("app.nav.home")}>
+          <Link href={homeHref} className="flex items-center" aria-label={t("app.nav.home")}>
             <NexisLogo tone="graphite" showInvest={false} className="w-24" />
           </Link>
           <Link
@@ -302,20 +361,31 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
         <main className="flex-1 px-4 pt-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-8 sm:pb-[calc(6rem+env(safe-area-inset-bottom))] lg:px-10 lg:pt-10 lg:pb-[calc(2.5rem+env(safe-area-inset-bottom))]">
           <div ref={contentRef} className="mx-auto w-full max-w-6xl">
-            {children}
+            {/* A page this account doesn't use (e.g. the investor dashboard for an
+                ambassador) is never shown: a quiet placeholder holds its place while
+                the redirect above runs. */}
+            {redirectTo ? (
+              <div role="status" aria-busy="true" className="flex h-48 items-center justify-center">
+                <span className="sr-only">{t("common.status.loading")}</span>
+                <span aria-hidden="true" className="h-7 w-7 rounded-full border-2 border-emerald-600 border-t-transparent animate-spin" />
+              </div>
+            ) : (
+              children
+            )}
           </div>
         </main>
       </div>
 
       {/* Phone bottom tab bar: the five destinations an investor reaches for most.
-          Everything else (markets, videos, tasks, casino, profile) lives behind "More",
-          which opens the same drawer as the sidebar. Hidden at lg, where the sidebar is always visible. */}
+          Everything else (markets, videos, tasks, invite, casino, profile) lives behind "More",
+          which opens the same drawer as the sidebar. Ambassadors get their own four
+          (home, wallet, withdraw, profile). Hidden at lg, where the sidebar is always visible. */}
       <nav
         aria-label={t("app.nav.menu")}
         className="lg:hidden fixed inset-x-0 bottom-0 z-30 border-t border-metal-100 bg-white/95 backdrop-blur pb-[env(safe-area-inset-bottom)]"
       >
         <div className="grid grid-cols-5">
-          {tabBarItems.map((item) => {
+          {tabItems.map((item) => {
             const active = pathname === item.href;
             return (
               <Link
@@ -339,10 +409,10 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             aria-expanded={sidebarOpen}
             className={cn(
               "flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium leading-none transition-colors duration-150 active:scale-95",
-              sidebarOpen || !tabBarHrefs.includes(pathname) ? "text-emerald-700" : "text-metal-500 hover:text-metal-800"
+              sidebarOpen || !tabHrefs.includes(pathname) ? "text-emerald-700" : "text-metal-500 hover:text-metal-800"
             )}
           >
-            <NavIcon name="menu" className={cn("w-5 h-5", sidebarOpen || !tabBarHrefs.includes(pathname) ? "text-emerald-700" : "text-metal-400")} />
+            <NavIcon name="menu" className={cn("w-5 h-5", sidebarOpen || !tabHrefs.includes(pathname) ? "text-emerald-700" : "text-metal-400")} />
             <span className="truncate px-1">{t("app.nav.tabMore")}</span>
           </button>
         </div>
