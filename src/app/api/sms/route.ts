@@ -288,5 +288,6 @@ export async function POST(request: Request) {
   const result = (data ?? {}) as { status?: string };
 
   // Deliberately terse: the phone has no business knowing who was credited.
-  return NextResponse.json({ ok: true, handled: true, status: result.status ?? "unknown" });
+  // amountCents lets the forwarder show "last payment: 500 FCFA" without re-reading the SMS.
+  return NextResponse.json({ ok: true, handled: true, status: result.status ?? "unknown", amountCents: parsed.amountCents ?? null });
 }

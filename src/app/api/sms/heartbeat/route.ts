@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { countryFromPayload, getCountrySmsConfig } from "@/lib/sms/parsers";
+import { loadForwarderOperators } from "@/lib/sms/operators";
 import { verifyForwarderSignature } from "@/lib/sms/signature";
 
 export const runtime = "nodejs";
@@ -17,6 +18,9 @@ export const dynamic = "force-dynamic";
  * sms_device_heartbeats.note as "country=XX", followed by "; <note>" when the
  * app sends one. The reply echoes the country and whether the server has SMS
  * parsers for it, which the app shows under "Last heartbeat".
+ *
+ * 0020: the reply also carries `operators` (see src/lib/sms/operators.ts), the
+ * same list POST /api/sms/pair returns, so the app follows Admin > Settings.
  */
 
 type Heartbeat = {
@@ -104,10 +108,16 @@ export async function POST(request: Request) {
     console.error("[api/sms/heartbeat] sms_flag_stale_payments failed:", flagError.message);
   }
 
+  // 0020: the operators to watch, so a merchant number added later in Admin >
+  // Settings reaches the app by itself. Left out (not []) when the read fails,
+  // so the app keeps the list it has.
+  const operators = await loadForwarderOperators(admin);
+
   return NextResponse.json({
     ok: true,
     handled: true,
     country,
     countrySupported: country !== null && getCountrySmsConfig(country) !== null,
+    ...(operators !== null ? { operators } : {}),
   });
 }

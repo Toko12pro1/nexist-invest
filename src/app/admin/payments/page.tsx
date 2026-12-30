@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import { formatMoney, formatDateTime, statusColor } from "@/lib/utils";
 import { DEFAULT_COUNTRY, formatPhone, toE164 } from "@/lib/phone";
 import { EmptyState, FieldHint, FilterTabs, rowBtn } from "../_components/ui";
+import { ConnectPhoneCard } from "../_components/ConnectPhone";
 
 /**
  * Admin > Payments — every Mobile Money SMS the owner's phone forwarded.
@@ -22,6 +23,9 @@ import { EmptyState, FieldHint, FilterTabs, rowBtn } from "../_components/ui";
  * add up) show why, every payment shows its balance check, and the SMS the
  * server did not record as payments are listed below the payments, where a
  * genuine one can be recorded and then credited by hand.
+ *
+ * 0020: "Connect a phone" creates a one-time pairing code (text + QR) for the
+ * forwarder app, and lists every phone that has checked in.
  */
 
 type SmsPaymentRow = {
@@ -122,7 +126,30 @@ type HeartbeatRow = {
   app_version: string | null;
   battery: number | null;
   queued_count: number | null;
+  /** "country=CM" then "; <the app's own note>" (see /api/sms/heartbeat). */
+  note: string | null;
 };
+
+const HEARTBEAT_COLUMNS = "device_id, last_seen_at, app_version, battery, queued_count, note";
+
+/** Long Android ids shortened for the list; the full id is in the tooltip. */
+function shortDevice(id: string): string {
+  return id.length > 12 ? `${id.slice(0, 8)}…` : id;
+}
+
+/** SIM country and, when the app reports them, the operators it watches. */
+function heartbeatInfo(note: string | null): { country: string | null; operators: string | null } {
+  let country: string | null = null;
+  let operators: string | null = null;
+  for (const part of (note ?? "").split(";")) {
+    const [key, ...rest] = part.split("=");
+    const value = rest.join("=").trim();
+    if (value === "") continue;
+    if (key.trim() === "country" && /^[A-Z]{2}$/.test(value)) country = value;
+    if (key.trim() === "operators") operators = value.split(",").map((op: string) => op.trim()).filter(Boolean).join(", ");
+  }
+  return { country, operators };
+}
 
 type ClaimRow = {
   transaction_id: string;
@@ -238,7 +265,7 @@ export default function AdminPaymentsPage() {
       query,
       supabase
         .from("sms_device_heartbeats")
-        .select("device_id, last_seen_at, app_version, battery, queued_count")
+        .select(HEARTBEAT_COLUMNS)
         .order("last_seen_at", { ascending: false })
         .limit(20),
       supabase
@@ -297,6 +324,17 @@ export default function AdminPaymentsPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // The phone list alone, polled while a pairing code is on screen.
+  const refreshDevices = useCallback(async () => {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from("sms_device_heartbeats")
+      .select(HEARTBEAT_COLUMNS)
+      .order("last_seen_at", { ascending: false })
+      .limit(20);
+    if (!error) setDevices((data ?? []) as HeartbeatRow[]);
+  }, []);
 
   useEffect(() => {
     if (!dialog) return;
@@ -563,7 +601,7 @@ export default function AdminPaymentsPage() {
             </p>
             <p className={`text-xs ${forwarderHealthy ? "text-emerald-800/80" : "text-red-800/80"}`}>
               {staleMinutes === null
-                ? "No heartbeat received yet — deposits will not credit automatically."
+                ? "No heartbeat received yet — deposits will not credit automatically. Connect the phone below."
                 : forwarderHealthy
                   ? "Payments are being forwarded normally."
                   : `No heartbeat for over ${STALE_MINUTES} minutes — check the phone is on, charged and online.`}
@@ -572,50 +610,12 @@ export default function AdminPaymentsPage() {
         </div>
 
         {heartbeat && (
-          <dl className="flex flex-wrap items-center gap-x-6 gap-y-1 text-xs text-metal-600">
-            <div>
-              <dt className="inline font-medium text-metal-500">Device: </dt>
-              <dd className="inline font-mono">{heartbeat.device_id}</dd>
-            </div>
-            {heartbeat.app_version && (
-              <div>
-                <dt className="inline font-medium text-metal-500">App: </dt>
-                <dd className="inline">{heartbeat.app_version}</dd>
-              </div>
-            )}
-            {heartbeat.battery !== null && (
-              <div>
-                <dt className="inline font-medium text-metal-500">Battery: </dt>
-                <dd className="inline">{heartbeat.battery}%</dd>
-              </div>
-            )}
-            {heartbeat.queued_count !== null && (
-              <div>
-                <dt className="inline font-medium text-metal-500">Queued: </dt>
-                <dd className="inline">{heartbeat.queued_count}</dd>
-              </div>
-            )}
-          </dl>
+          <a href="#connect-phone-title" className="text-xs font-medium text-metal-600 underline underline-offset-2 hover:text-metal-900">
+            {devices.length === 1 ? "1 phone" : `${devices.length} phones`}
+            {staleDevices.length > 0 ? `, ${staleDevices.length} silent` : ""}
+          </a>
         )}
       </div>
-
-      {staleDevices.length > 0 && (
-        <div className="card mb-6 border border-amber-200 bg-amber-50/60">
-          <p className="text-sm font-semibold text-amber-900">
-            Stale devices ({staleDevices.length}) — no heartbeat for over {STALE_MINUTES} minutes
-          </p>
-          <ul className="mt-2 space-y-1 text-xs text-amber-900/90">
-            {staleDevices.map((device: HeartbeatRow) => (
-              <li key={device.device_id} className="flex flex-wrap gap-x-4">
-                <span className="font-mono">{device.device_id}</span>
-                <span>last seen {describeAge(minutesSince(device.last_seen_at))}</span>
-                {device.battery !== null && <span>battery {device.battery}%</span>}
-                {device.queued_count !== null && <span>{device.queued_count} queued</span>}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
 
       {held.length > 0 && (
         <div role="status" className="card mb-6 border border-amber-200 bg-amber-50/60">
@@ -633,6 +633,50 @@ export default function AdminPaymentsPage() {
           </p>
         </div>
       )}
+
+      <ConnectPhoneCard onRefresh={refreshDevices}>
+        <h3 className="text-sm font-semibold text-metal-900">
+          Phones{devices.length > 0 ? ` (${devices.length})` : ""}
+        </h3>
+        {devices.length === 0 ? (
+          <p className="mt-1 text-sm text-metal-500">No phone has checked in yet.</p>
+        ) : (
+          <ul className="mt-2 divide-y divide-metal-100 rounded-xl border border-metal-100">
+            {devices.map((device: HeartbeatRow) => {
+              const age = minutesSince(device.last_seen_at);
+              const silent = age >= STALE_MINUTES;
+              const info = heartbeatInfo(device.note);
+              return (
+                <li
+                  key={device.device_id}
+                  className={`flex flex-wrap items-center gap-x-5 gap-y-1 px-3 py-2.5 text-xs text-metal-600 ${
+                    silent ? "bg-amber-50/60" : ""
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    <span
+                      aria-hidden="true"
+                      className={`inline-block h-2 w-2 shrink-0 rounded-full ${silent ? "bg-amber-500" : "bg-emerald-600"}`}
+                    />
+                    <span className="font-mono text-sm text-metal-900" title={device.device_id}>
+                      {shortDevice(device.device_id)}
+                    </span>
+                  </span>
+                  <span className={silent ? "font-medium text-amber-900" : ""}>
+                    Last check-in {describeAge(age)}
+                    {silent ? ` · silent for over ${STALE_MINUTES} minutes` : ""}
+                  </span>
+                  {device.app_version && <span>App {device.app_version}</span>}
+                  {device.battery !== null && <span>Battery {device.battery}%</span>}
+                  {device.queued_count !== null && <span>{device.queued_count} queued</span>}
+                  {info.country && <span>SIM {info.country}</span>}
+                  {info.operators && <span>Watching {info.operators}</span>}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </ConnectPhoneCard>
 
       {notice && (
         <div role="status" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
