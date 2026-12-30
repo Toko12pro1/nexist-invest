@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import NexisLogo from "@/components/brand/NexisLogo";
-import { createClient } from "@/lib/supabase/client";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import ThemeToggle from "@/components/ThemeToggle";
 import { useT } from "@/i18n/LanguageProvider";
@@ -35,16 +34,21 @@ export default function Header() {
   const [open, setOpen] = useState(false);
   /* The public pages are statically cached, so the session is read in the browser
      after hydration: a signed-in customer gets a way back to the app instead of
-     "Sign in / Open an account". Null until known, so nothing flickers. */
+     "Sign in / Open an account". Null until known, so nothing flickers.
+     The Supabase client is deliberately not imported here: it would add ~70 kB to
+     every public page, including the landing page most visitors arrive on. Its
+     auth cookie is readable (the browser client reads it the same way), and an
+     expired one only shows the wrong button: /dashboard sends them to sign in. */
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
-    createClient()
-      .auth.getUser()
-      .then(({ data }) => { if (!cancelled) setSignedIn(Boolean(data.user)); })
-      .catch(() => { if (!cancelled) setSignedIn(false); });
-    return () => { cancelled = true; };
+    try {
+      setSignedIn(
+        document.cookie.split("; ").some((c: string) => c.startsWith("sb-") && c.includes("-auth-token"))
+      );
+    } catch {
+      setSignedIn(false);
+    }
   }, []);
 
   useEffect(() => {
