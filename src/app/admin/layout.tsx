@@ -29,7 +29,7 @@ const adminNav: { title: string; items: NavItem[] }[] = [
     title: "Products",
     items: [
       { href: "/admin/machines", label: "Machines", icon: "machines" },
-      { href: "/admin/withdrawal-rules", label: "Rules", icon: "rules" },
+      { href: "/admin/withdrawal-rules", label: "Withdrawal rules", icon: "rules" },
       { href: "/admin/promo-codes", label: "Promo Codes", icon: "promo" },
       { href: "/admin/casino", label: "Casino", icon: "casino" },
     ],
@@ -132,11 +132,13 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
 
         <div className="border-t border-metal-100 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] space-y-0.5">
           <Link
-            href="/dashboard"
+            href="/admin/account"
+            onClick={() => setSidebarOpen(false)}
+            aria-current={pathname === "/admin/account" ? "page" : undefined}
             className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-metal-600 hover:text-metal-900 hover:bg-metal-50 transition-colors"
           >
-            <AdminIcon name="arrow-left" className="w-4.5 h-4.5 text-metal-500" />
-            Back to App
+            <AdminIcon name="users" className="w-4.5 h-4.5 text-metal-500" />
+            My account
           </Link>
           <button
             type="button"

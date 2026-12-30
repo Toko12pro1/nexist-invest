@@ -112,13 +112,14 @@ export default function LoginPage() {
       return;
     }
 
-    // Ambassadors have their own home; send them straight there (no dashboard flash).
+    // Ambassadors and admins have their own home; send them straight there (no dashboard flash).
     let home = "/dashboard";
     const uid = signIn.user?.id;
     if (uid) {
       const { data: profile } = await supabase.from("profiles").select("role").eq("id", uid).maybeSingle();
       writeRoleHint(uid, profile?.role);
       if (profile?.role === "ambassador") home = AMBASSADOR_HOME;
+      else if (profile?.role === "admin") home = "/admin";
     }
     router.push(home);
     router.refresh();

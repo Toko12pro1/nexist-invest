@@ -114,10 +114,13 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const tabHrefs = tabItems.map((item: { href: string }) => item.href);
   // Ambassadors only keep their home, wallet, withdrawals and profile; everyone else
   // has no ambassador home. Such a page is not shown while the redirect below runs.
+  // Admins run the platform from /admin: they neither invest, deposit nor play.
   const redirectTo =
     role === null
       ? null
-      : isAmbassador
+      : role === "admin"
+        ? "/admin"
+        : isAmbassador
         ? ambassadorMayVisit(pathname)
           ? null
           : AMBASSADOR_HOME
